@@ -13,6 +13,7 @@ function adminAccountsFromEnv() {
   const accounts = [
     [process.env.ADMIN_EMAIL_1 || process.env.ADMIN_EMAIL, process.env.ADMIN_PASSWORD_1 || process.env.ADMIN_PASSWORD],
     [process.env.ADMIN_EMAIL_2, process.env.ADMIN_PASSWORD_2],
+    [process.env.ADMIN_EMAIL_3, process.env.ADMIN_PASSWORD_3],
   ];
   const admins = {};
   for (const [email, password] of accounts) {

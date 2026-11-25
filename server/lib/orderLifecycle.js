@@ -1,3 +1,4 @@
+import { enqueueOrderCreated, fxForCharge } from './discordLogs.js';
 // ---------------------------------------------------------------------------
 // Customer order lifecycle: reserve → submit → settle. Every money movement is
 // one transaction guarded by a conditional status change, so it happens at most
@@ -172,9 +173,10 @@ export function reserveOrder({ db, user, service, provider, quantity, link, pric
 export function settleAccepted({ db, orderId, providerOrderId, initialStatus, charge, currency, now = Date.now() }) {
   try {
     const r = db.prepare(
-      `UPDATE orders SET provider_order_id=?, status=?, provider_charge=?, provider_currency=?, updated_at=?
+      `UPDATE orders SET provider_order_id=?, status=?, provider_charge=?, provider_currency=?, provider_fx_rate=?, updated_at=?
        WHERE id=? AND status=?`
-    ).run(providerOrderId, initialStatus, Number.isFinite(charge) ? charge : null, currency || null, now, orderId, STATUS_SUBMITTING);
+    ).run(providerOrderId, initialStatus, Number.isFinite(charge) ? charge : null, currency || null,
+      fxForCharge(db, currency, Number.isFinite(charge) ? charge : null), now, orderId, STATUS_SUBMITTING);
     if (r.changes !== 1) return { ok: false, category: 'not_submitting' };
     return { ok: true };
   } catch (e) {
@@ -259,6 +261,8 @@ export function reconcileOrder({ db, admin, orderId, action, providerOrderId, no
       throw e;
     }
     outcome = { status: 'PENDING', refunded: false, refund: 0 };
+    try { enqueueOrderCreated(db, orderId, now); }
+    catch (e) { console.error('[discord-logs] order-created queue failed:', String(e.message).slice(0, 160)); }
   } else if (action === 'reject') {
     const r = rejectAndRefund({ db, orderId, fromStatus: STATUS_AMBIGUOUS, reason: 'admin_reconciled_rejected', now });
     if (!r.refunded) throw new LifecycleError('NOT_AMBIGUOUS', 'Only ambiguous orders can be reconciled.');

@@ -6,7 +6,7 @@
 //   G2  the production VC Gateway adapter makes ZERO network calls while its
 //       contract is unconfirmed, even if a transport is supplied
 //   G3  automatic INR crediting is off by configuration and by the gate
-//   G4  the INR fee rule: ₹100 credit → ₹10 surcharge → ₹110 total, with the
+//   G4  the INR fee rule: ₹100 credit → ₹0 surcharge → ₹100 total, with the
 //       surcharge never added to the wallet credit
 //   G5  the deposit credit is computed only from a stored credit amount, and
 //       invalid or unsafe amounts are refused
@@ -99,11 +99,11 @@ await test('G3 automatic INR crediting is not allowed by the gate', () => {
 });
 
 // ---- G4 -------------------------------------------------------------------
-await test('G4 ₹100 credit → ₹10 surcharge → ₹110 total', () => {
+await test('G4 ₹100 credit → ₹0 surcharge → ₹100 total', () => {
   const credit = inrCreditPaise('100');
   assert.strictEqual(credit, 10000);
-  assert.strictEqual(inrSurchargePaise(credit), 1000);
-  assert.strictEqual(inrTotalPaise(credit), 11000);
+  assert.strictEqual(inrSurchargePaise(credit), 0);
+  assert.strictEqual(inrTotalPaise(credit), 10000);
 });
 
 await test('G4 the surcharge is never part of the wallet credit (credit + surcharge = total)', () => {
@@ -114,8 +114,8 @@ await test('G4 the surcharge is never part of the wallet credit (credit + surcha
   }
 });
 
-await test('G4 minimum ₹1 credit gives a ₹1.10 total', () => {
-  assert.strictEqual(inrTotalPaise(inrCreditPaise('1')), 110);
+await test('G4 minimum ₹1 credit gives a ₹1.00 total', () => {
+  assert.strictEqual(inrTotalPaise(inrCreditPaise('1')), 100);
 });
 
 // ---- G5 -------------------------------------------------------------------

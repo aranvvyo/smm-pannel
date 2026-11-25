@@ -248,11 +248,11 @@ await t('production gate: contract is null, adapter is unconfirmed, and no netwo
   assert.strictEqual(unexpectedFetch, 0);
 });
 
-await t('deposit: ₹100 credit creates a PENDING ₹110 order; verification leaves it pending and the wallet unchanged', async () => {
+await t('deposit: ₹100 credit creates a PENDING ₹100 order; verification leaves it pending and the wallet unchanged', async () => {
   const out = inr.createInrDeposit({ userId: uid, rupees: '100' });
   assert.ok(out.ok, out.reason);
   const d = out.deposit;
-  assert.strictEqual(d.total_paise, 11000);
+  assert.strictEqual(d.total_paise, 10000);
   assert.strictEqual(d.credit_paise, 10000);
   assert.ok(order.isValidOrderId(d.order_id));
   const before = wallet();

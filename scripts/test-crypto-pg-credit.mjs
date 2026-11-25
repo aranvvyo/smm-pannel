@@ -36,7 +36,7 @@ const { Client } = pgMod.default ?? pgMod;
 // The shipped statement, not a copy: extract the template from apirone.js.
 const apironeSrc = readFileSync(path.join(ROOT, 'server', 'lib', 'apirone.js'), 'utf8');
 const start = apironeSrc.indexOf('`UPDATE deposits SET status=?, paid_usd=?');
-const end = apironeSrc.indexOf('WHERE id=?`', start) + 'WHERE id=?'.length;
+const end = apironeSrc.indexOf('`', start + 1);
 assert.ok(start > 0 && end > start, 'credit UPDATE not found in apirone.js');
 const SHIPPED = toPgSql(apironeSrc.slice(start + 1, end)).replace(/\s+/g, ' ').trim();
 
@@ -63,35 +63,41 @@ try {
     tx_hash TEXT, provider_event TEXT)`);
   const { rows: [{ id }] } = await client.query(
     "INSERT INTO deposits (status, paid_usd, amount_inr) VALUES ('pending', 0, 0) RETURNING id");
-  const values = (status, paidUsd, inr, minor, hash, event) =>
+  const legacyValues = (status, paidUsd, inr, minor, hash, event) =>
     [status, paidUsd, inr, 1700000000000, status === 'confirmed' ? 1700000000000 : null,
       minor, minor, hash, hash, hash, event, id];
+  const values = async (...args) => {
+    const {rows:[row]}=await client.query('SELECT status,paid_usd FROM deposits WHERE id=$1',[id]);
+    return [...legacyValues(...args),row.status,row.paid_usd];
+  };
 
   await check('pre-fix statement is rejected by PostgreSQL (negative control)', async () => {
     await client.query('SAVEPOINT neg');
     await assert.rejects(
-      () => client.query({ text: PRE_FIX, values: values('confirmed', 500, 5000, 0, null, 'x') }),
+      () => client.query({ text: PRE_FIX, values: legacyValues('confirmed', 500, 5000, 0, null, 'x') }),
       /could not determine data type of parameter/);
     await client.query('ROLLBACK TO SAVEPOINT neg');
   });
 
   await check('shipped statement: manual confirm (no tx hash) completes the deposit', async () => {
-    const r = await client.query({ text: SHIPPED, values: values('confirmed', 500, 5000, 0, null, 'credited by verified payment') });
+    const stale = await values('confirmed', 500, 5000, 0, null, 'credited by verified payment');
+    const r = await client.query({ text: SHIPPED, values: stale });
     assert.strictEqual(r.rowCount, 1);
     const { rows } = await client.query('SELECT status, paid_usd, amount_inr FROM deposits WHERE id=$1', [id]);
     assert.deepStrictEqual(rows[0], { status: 'confirmed', paid_usd: '500', amount_inr: '5000' });
+    assert.strictEqual((await client.query({text:SHIPPED,values:stale})).rowCount,0,'stale credit snapshot cannot claim the deposit twice');
   });
 
   await check('shipped statement: verified webhook slice stores minor units and tx hash', async () => {
     await client.query("UPDATE deposits SET status='pending', paid_usd=0, amount_inr=0, received_minor=NULL, tx_hash=NULL, provider_event=NULL, confirmed_at=NULL WHERE id=$1", [id]);
-    const r = await client.query({ text: SHIPPED, values: values('in_progress', 100, 1000, 123456, 'abc123', null) });
+    const r = await client.query({ text: SHIPPED, values: await values('in_progress', 100, 1000, 123456, 'abc123', null) });
     assert.strictEqual(r.rowCount, 1);
     const { rows } = await client.query('SELECT status, received_minor, tx_hash FROM deposits WHERE id=$1', [id]);
     assert.deepStrictEqual(rows[0], { status: 'in_progress', received_minor: 123456, tx_hash: 'abc123' });
   });
 
   await check('shipped statement: a null tx hash never overwrites a stored hash', async () => {
-    const r = await client.query({ text: SHIPPED, values: values('in_progress', 100, 1000, 0, null, null) });
+    const r = await client.query({ text: SHIPPED, values: await values('in_progress', 100, 1000, 0, null, null) });
     assert.strictEqual(r.rowCount, 1);
     const { rows } = await client.query('SELECT tx_hash FROM deposits WHERE id=$1', [id]);
     assert.strictEqual(rows[0].tx_hash, 'abc123');

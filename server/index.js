@@ -1,3 +1,4 @@
+import observationRoutes from './routes/admin.observation.js';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import { existsSync } from 'node:fs';
@@ -27,16 +28,24 @@ import adminUserRoutes from './routes/admin.users.js';
 import adminServiceRoutes from './routes/admin.services.js';
 import adminProviderRoutes from './routes/admin.providers.js';
 import adminOrderRoutes from './routes/admin.orders.js';
+import adminOrderRecoveryRoutes from './routes/admin.orderRecovery.js';
 import adminCouponRoutes from './routes/admin.coupons.js';
 import { dashboardRouter, depositsRouter } from './routes/admin.finance.js';
 import adminTicketRoutes from './routes/admin.tickets.js';
 import adminLogRoutes from './routes/admin.logs.js';
 import adminSettingsRoutes from './routes/admin.settings.js';
+import adminBackupRoutes from './routes/admin.backup.js';
+import adminDiscordLogsRoutes from './routes/admin.discordLogs.js';
+import { setSecurityListener } from './middleware/auth.js';
+import { onSecurityEvent, startDiscordWorker } from './lib/discordLogs.js';
+import { getBackupService } from './lib/dbBackupRuntime.js';
 import adminWithdrawRoutes from './routes/admin.withdraw.js';
 import adminInrDepositRoutes from './routes/admin.inrDeposits.js';
 import adminDepositMaintenanceRoutes from './routes/admin.depositMaintenance.js';
 import depositStatusRoutes from './routes/depositStatus.js';
 import webhooks from './routes/webhooks.js';
+import youpiWebhook from './routes/youpi.js';
+import { initializeYoupi } from './lib/youpi.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -54,6 +63,8 @@ app.use((req, res, next) => {
 
 // --- webhooks first (they need the RAW body, not the JSON parser) ---
 app.use('/webhooks', webhooks);
+initializeYoupi(getDb());
+app.use('/api/youpi-webhook', youpiWebhook);
 
 app.use(cookieParser());
 app.use(express.json({ limit: '1mb' }));
@@ -105,10 +116,14 @@ app.use('/api/admin/users', adminUserRoutes);
 app.use('/api/admin/services', adminServiceRoutes);
 app.use('/api/admin/providers', adminProviderRoutes);
 app.use('/api/admin/orders', adminOrderRoutes);
+app.use('/api/admin/order-recovery', adminOrderRecoveryRoutes);
+app.use('/api/admin/payment-observation', observationRoutes);
 app.use('/api/admin/coupons', adminCouponRoutes);
 app.use('/api/admin/tickets', adminTicketRoutes);
 app.use('/api/admin/logs', adminLogRoutes);
 app.use('/api/admin/settings', adminSettingsRoutes);
+app.use('/api/admin/backup', adminBackupRoutes);
+app.use('/api/admin/discord-logs', adminDiscordLogsRoutes);
 app.use('/api/admin/withdrawals', adminWithdrawRoutes);
 
 // --- 404 for unknown API paths (never leak anything) ---
@@ -147,14 +162,32 @@ if (managedProvider.status === 'error') {
 }
 startOrderTicker();
 startProviderAutoSync();
+
+// Discord logging. Every instance runs the worker; the outbox lease makes sure one
+// event is sent by one instance only. Startup failures never stop the server.
+try {
+  setSecurityListener((e) => onSecurityEvent(getDb(), e));
+  startDiscordWorker(getDb(), { env: process.env, instanceId: `${process.pid}-${Math.random().toString(36).slice(2, 8)}` });
+} catch (e) { console.error('[discord-logs] could not start:', String(e.message).slice(0, 160)); }
+// Hourly PostgreSQL backup to Discord. Independent of supplier sync; the first
+// run is 2 minutes after boot so the site starts without waiting for it.
+try {
+  if (String(process.env.BACKUP_SCHEDULER || '').trim().toLowerCase() === 'off') {
+    console.log('[instasmm] automatic database backups are off on this instance (BACKUP_SCHEDULER=off). Manual backups still work.');
+  } else {
+    getBackupService().start({ initialDelayMs: 2 * 60 * 1000 });
+  }
+} catch (err) {
+  console.warn('[instasmm] database backup scheduler not started:', String(err?.message || '').slice(0, 200));
+}
 setupPaymentSimulator();
 setupApironeMonitor();
 // Returns null unless automatic INR crediting is allowed (contract confirmed AND
 // autoCreditEnabled). Today it always returns null, so no poll runs.
 startInrVerificationPoller();
 
-app.listen(config.port, '0.0.0.0', () => {
+app.listen(config.port, process.env.HOST || '127.0.0.1', () => {
   console.log(`\n  ${config.brand.name} ready  →  http://localhost:${config.port}`);
   console.log(`     Client UI & API on the same origin. Admin at /admin`);
-  console.log(`     Bound to 0.0.0.0 — reachable on the LAN at http://<this-host-ip>:${config.port}\n`);
+  console.log(`     Bound to ${process.env.HOST || '127.0.0.1'}:${config.port}\n`);
 });

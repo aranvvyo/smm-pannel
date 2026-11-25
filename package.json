@@ -9,9 +9,16 @@
     "build": "cd client && vite build",
     "start": "node server/index.js",
     "package": "node scripts/package.js",
-    "test": "node scripts/test-money.mjs && node scripts/test-global-markup.mjs && node scripts/test-withdrawal-execution.mjs && node scripts/test-order-lifecycle.mjs && node scripts/test-regressions.mjs && node scripts/test-categories.mjs && node scripts/test-env-config.mjs && node scripts/test-inr-gateway.mjs && node scripts/test-pg-dialect.mjs && node scripts/test-pg-bridge-safety.mjs && node scripts/test-crypto-deposits.mjs && node scripts/test-inr-auto-verify.mjs && node scripts/test-inr-safety-guards.mjs && node scripts/test-balance-race.mjs && node scripts/test-pg-balance-race.mjs && node scripts/test-deposit-maintenance.mjs && node scripts/test-inr-order.mjs && node scripts/test-vc-protocol.mjs && node scripts/test-schema-migration.mjs && node scripts/test-quote-race.mjs && node scripts/test-demo-cleanup.mjs && node scripts/test-service-pricing-categories.mjs && node scripts/test-policy-pages.mjs",
+    "test": "node scripts/test-money.mjs && node scripts/test-global-markup.mjs && node scripts/test-withdrawal-execution.mjs && node scripts/test-order-lifecycle.mjs && node scripts/test-regressions.mjs && node scripts/test-categories.mjs && node scripts/test-env-config.mjs && node scripts/test-inr-gateway.mjs && node scripts/test-pg-dialect.mjs && node scripts/test-pg-bridge-safety.mjs && node scripts/test-crypto-deposits.mjs && node scripts/test-inr-auto-verify.mjs && node scripts/test-inr-safety-guards.mjs && node scripts/test-balance-race.mjs && node scripts/test-pg-balance-race.mjs && node scripts/test-deposit-maintenance.mjs && node scripts/test-inr-order.mjs && node scripts/test-vc-protocol.mjs && node scripts/test-schema-migration.mjs && node scripts/test-quote-race.mjs && node scripts/test-demo-cleanup.mjs && node scripts/test-service-pricing-categories.mjs && node scripts/test-sync-pricing.mjs && node scripts/test-sync-schedule.mjs && node scripts/test-client-catalog.mjs && node scripts/test-tos-content.mjs && node scripts/test-policy-pages.mjs && node scripts/test-provider-deposit-gate.mjs && node scripts/test-provider-event-schema.mjs && node scripts/test-inr-deposit-controls.mjs && node scripts/test-inr-payment-ref-db.mjs && node scripts/test-inr-payment-ref-behaviour.mjs && node scripts/test-payment-observation.mjs && node scripts/test-youpi.mjs && node scripts/test-customer-refills.mjs && node scripts/test-recovered-refill.mjs && node scripts/test-backup-secretbox.mjs",
     "test:pg": "node scripts/test-pg-integration.mjs",
-    "seed": "node server/db.js"
+    "seed": "node server/db.js",
+    "test:inr-pg": "bash scripts/test-inr-payment-ref-pg.sh",
+    "test:inr-pg-app": "node scripts/test-inr-payment-ref-pg-app.mjs",
+    "test:recovery": "RECOVERY_ISOLATED_TEST=1 node --experimental-loader ./scripts/support/recovery-db-loader.mjs scripts/test-order-recovery.mjs",
+    "test:observation": "node scripts/test-payment-observation.mjs && node scripts/test-youpi.mjs",
+    "test:refill": "node scripts/test-customer-refills.mjs",
+    "test:backup": "node scripts/test-backup-secretbox.mjs && node scripts/test-db-backup.mjs",
+    "test:ui": "node scripts/test-backup-admin-ui.mjs && node scripts/test-services-ui.mjs"
   },
   "engines": {
     "node": ">=22.5.0 <25"
@@ -26,12 +33,17 @@
   "devDependencies": {
     "@react-three/drei": "^9.114.3",
     "@react-three/fiber": "^8.17.10",
-    "@vitejs/plugin-react": "^4.3.4",
-    "adm-zip": "^0.5.16",
+    "@vitejs/plugin-react": "5.0.4",
+    "adm-zip": "0.6.1",
+    "jsqr": "1.4.0",
+    "playwright": "1.56.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.28.0",
+    "react-router-dom": "7.18.4",
     "three": "^0.169.0",
-    "vite": "^5.4.11"
+    "vite": "7.3.7"
+  },
+  "overrides": {
+    "esbuild": "0.28.1"
   }
 }

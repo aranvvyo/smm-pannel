@@ -80,6 +80,7 @@ function ensureColumns() {
 
   add('orders', 'provider_charge', 'REAL');
   add('orders', 'provider_currency', 'TEXT');
+  add('orders', 'provider_fx_rate', 'REAL');
   add('orders', 'provider_meta', 'TEXT');
 
   add('deposits', 'provider_event', 'TEXT');
@@ -147,6 +148,7 @@ function ensureColumnsPg() {
   add('services', 'quality', 'TEXT');
 
   add('orders', 'provider_charge', 'DOUBLE PRECISION');
+  add('orders', 'provider_fx_rate', 'DOUBLE PRECISION');
   add('orders', 'provider_currency', 'TEXT');
   add('orders', 'provider_meta', 'TEXT');
 

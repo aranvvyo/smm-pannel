@@ -1,3 +1,5 @@
+import { requestRefill, requestRecoveredRefill, recoveredNumericId, recoveredRefillView, RefillError } from '../lib/refills.js';
+import { publicRecovery } from '../lib/orderRecovery.js';
 import { Router } from 'express';
 import { getDb } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -80,9 +82,26 @@ r.get('/', requireAuth, (req, res) => {
   return res.json({ orders: userOrders(getDb(), req.user.id) });
 });
 
+// Refill is always authenticated and ownership is checked again in the service.
+r.post('/:id/refill', requireAuth, ah(async (req,res) => {
+  if(req.headers.origin){try{const origin=new URL(req.headers.origin);if(!['http:','https:'].includes(origin.protocol)||origin.host!==req.get('host'))return sendErr(res,403,'Cross-origin request rejected.');}catch{return sendErr(res,403,'Invalid origin.');}}
+  const recoveredId=recoveredNumericId(req.params.id);
+  if(recoveredId){
+    try { return res.json(await requestRecoveredRefill({db:getDb(),user:req.user,recoveredId})); }
+    catch(e){if(e instanceof RefillError)return sendErr(res,e.status,e.message,e.code);throw e;}
+  }
+  try { return res.json(await requestRefill({db:getDb(),user:req.user,orderId:Number(req.params.id)})); }
+  catch(e){if(e instanceof RefillError)return sendErr(res,e.status,e.message,e.code);throw e;}
+}));
+
 // GET /api/orders/:id
 r.get('/:id', requireAuth, (req, res) => {
   const db = getDb();
+  if (/^recovered-[1-9]\d*$/.test(req.params.id)) {
+    const historical = db.prepare('SELECT * FROM recovered_orders WHERE id=? AND user_id=?').get(Number(req.params.id.slice(10)), req.user.id);
+    if (!historical) return sendErr(res, 404, 'Order not found.');
+    return res.json({ order: { ...publicRecovery(historical), refill: recoveredRefillView(db, historical) } });
+  }
   const order = db.prepare('SELECT id, user_id FROM orders WHERE id=?').get(req.params.id);
   if (!order || order.user_id !== req.user.id) return sendErr(res, 404, 'Order not found.');
   return res.json({ order: orderWithService(db, order.id) });

@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS orders (
   remains          INTEGER NOT NULL DEFAULT 0,
   provider_charge  REAL,                   -- provider-charged amount (status sync)
   provider_currency TEXT,                  -- provider billing currency for charge
+  provider_fx_rate  REAL,                  -- INR per USD when provider_charge was recorded (NULL = not stored)
   provider_meta    TEXT,                   -- JSON extras from provider (supplier id, etc)
   created_at       INTEGER NOT NULL,
   updated_at       INTEGER NOT NULL
@@ -226,6 +227,25 @@ CREATE TABLE IF NOT EXISTS settings (
   value TEXT NOT NULL
 );
 
+-- Hourly database backups (see server/lib/dbBackup.js). Metadata only: the
+-- archives themselves live in data/backups and are removed after delivery.
+CREATE TABLE IF NOT EXISTS db_backups (
+  id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+  started_at         INTEGER NOT NULL,
+  finished_at        INTEGER,
+  trigger            TEXT NOT NULL,                              -- automatic | manual
+  status             TEXT NOT NULL,                              -- running | created | delivered | failed | interrupted
+  delivery_status    TEXT NOT NULL DEFAULT 'not_attempted',      -- not_attempted | uploading | delivered | failed
+  file_name          TEXT,
+  size_bytes         INTEGER,
+  duration_ms        INTEGER,
+  delivery_attempts  INTEGER NOT NULL DEFAULT 0,
+  delivered_at       INTEGER,
+  discord_message_id TEXT,
+  error              TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_db_backups_started ON db_backups(started_at);
+
 -- Admin crypto withdrawal / sweep history. Real provider transfers only — the
 -- transfer reference (or an explicit failure) is always recorded, and a tx hash
 -- is NEVER fabricated. Idempotency: one key per submission attempt, and the
@@ -289,3 +309,117 @@ CREATE TABLE IF NOT EXISTS inr_deposits (
 CREATE INDEX IF NOT EXISTS idx_inr_deposits_user ON inr_deposits(user_id, status);
 -- The UNIQUE index on order_id is created by the db.js migration (ensureColumns),
 -- after the column is added. Creating it here would fail on existing databases.
+-- Provider payment-event log (INR gate). A NEW table: created with IF NOT
+-- EXISTS on every boot, no ALTER and no index on an existing table, so it is
+-- safe on existing databases. Idempotency: a provider event can be recorded
+-- once. Recording an event never credits a wallet; crediting remains with
+-- the transactional verify path.
+CREATE TABLE IF NOT EXISTS provider_payment_events (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  provider      TEXT NOT NULL,
+  event_id      TEXT NOT NULL,
+  deposit_id    INTEGER REFERENCES inr_deposits(id),
+  order_id      TEXT,
+  event_status  TEXT NOT NULL,
+  amount_paise  INTEGER,
+  currency      TEXT,
+  source        TEXT NOT NULL,
+  decision      TEXT NOT NULL,
+  received_at   INTEGER NOT NULL,
+  UNIQUE (provider, event_id)
+);
+
+-- Historical records only: never used by order submission, status polling or wallets.
+CREATE TABLE IF NOT EXISTS recovered_orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  service_name TEXT NOT NULL,
+  service_id INTEGER REFERENCES services(id) ON DELETE SET NULL,
+  provider_id INTEGER REFERENCES providers(id) ON DELETE SET NULL,
+  provider_service_id TEXT,
+  provider_order_id TEXT,
+  original_order_id TEXT,
+  link TEXT,
+  quantity INTEGER,
+  ordered_at INTEGER,
+  status TEXT NOT NULL DEFAULT 'UNKNOWN',
+  payment_method TEXT NOT NULL DEFAULT 'UNKNOWN',
+  evidence TEXT NOT NULL,
+  fingerprint TEXT NOT NULL UNIQUE,
+  imported_by INTEGER NOT NULL REFERENCES users(id),
+  imported_by_email TEXT NOT NULL,
+  imported_at INTEGER NOT NULL,
+  refill_state TEXT NOT NULL DEFAULT 'NONE',
+  refill_requested_at INTEGER,
+  refill_requested_by INTEGER,
+  refill_reference TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_recovered_user ON recovered_orders(user_id, imported_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_recovered_original ON recovered_orders(user_id, LOWER(original_order_id)) WHERE original_order_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_recovered_provider_order ON recovered_orders(provider_id, provider_order_id) WHERE provider_id IS NOT NULL AND provider_order_id IS NOT NULL;
+
+-- Atomic payment-reference arbitration shared by manual review and YouPI.
+-- Additive: existing deposits and balances are not changed.
+CREATE TABLE IF NOT EXISTS inr_reference_claims (
+  reference TEXT PRIMARY KEY,
+  deposit_id BIGINT NOT NULL REFERENCES inr_deposits(id),
+  created_at BIGINT NOT NULL
+);
+
+-- Durable refill claims; separate from delivery and wallet status.
+CREATE TABLE IF NOT EXISTS order_refills (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id INTEGER NOT NULL REFERENCES orders(id),
+  requested_by INTEGER NOT NULL REFERENCES users(id),
+  state TEXT NOT NULL CHECK(state IN ('REQUESTING','REQUESTED','UNKNOWN','REJECTED')),
+  provider_reference TEXT,
+  reason_code TEXT,
+  requested_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_refills_open_order ON order_refills(order_id) WHERE state IN ('REQUESTING','REQUESTED','UNKNOWN');
+CREATE INDEX IF NOT EXISTS idx_refills_history ON order_refills(order_id,requested_at);
+
+-- Discord logging (lib/discordLogs.js). Additive: nothing existing is changed.
+-- Outbox: every Discord log event is written here first, then sent by a worker.
+-- The idempotency key is unique, so one business event yields at most one row.
+CREATE TABLE IF NOT EXISTS discord_outbox (
+  id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+  idem_key           TEXT NOT NULL UNIQUE,
+  kind               TEXT NOT NULL,             -- order | auth | profit
+  event              TEXT NOT NULL,
+  payload_json       TEXT NOT NULL,             -- the finished Discord embed (whitelisted fields only)
+  status             TEXT NOT NULL DEFAULT 'pending',  -- pending | sending | delivered | failed | skipped
+  attempts           INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at    INTEGER NOT NULL,
+  lease_until        INTEGER,
+  lease_owner        TEXT,
+  discord_message_id TEXT,
+  last_error         TEXT,
+  created_at         INTEGER NOT NULL,
+  updated_at         INTEGER NOT NULL,
+  delivered_at       INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_discord_outbox_due ON discord_outbox(status, next_attempt_at);
+
+-- Realized financials for an order at the moment it closes. One row per (order, status),
+-- so a closure is calculated and stored exactly once.
+CREATE TABLE IF NOT EXISTS order_financial_snapshots (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id          INTEGER NOT NULL REFERENCES orders(id),
+  order_ref         TEXT NOT NULL,
+  status            TEXT NOT NULL,
+  revenue_inr       INTEGER,                    -- customer debit, paise (NULL if no ledger row)
+  refunds_inr       INTEGER NOT NULL DEFAULT 0, -- refunds recorded for this order, paise
+  realized_inr      INTEGER,                    -- revenue minus refunds, paise
+  cost_status       TEXT NOT NULL,              -- verified | missing | demo_unverified | unsupported_currency | no_ledger
+  cost_inr          INTEGER,                    -- actual provider cost, paise (verified only)
+  provider_charge   REAL,
+  provider_currency TEXT,
+  fx_rate           REAL,                       -- INR per 1 USD used at closure (USD charges only)
+  fx_source         TEXT,                       -- stored_at_charge | closure_rate_fallback | NULL
+  profit_inr        INTEGER,
+  margin_pct        REAL,
+  closed_at         INTEGER NOT NULL,
+  UNIQUE (order_id, status)
+);

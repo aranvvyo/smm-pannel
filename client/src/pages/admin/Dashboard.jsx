@@ -4,10 +4,16 @@ import { usePoll, fmtInr, fmtUsd, timeAgo, StatusBadge, LineChart, BarChart } fr
 
 export default function AdminDashboard() {
   const [d, setD] = useState(null);
+  const [err, setErr] = useState('');
 
-  usePoll(async () => { setD(await get('/api/admin/dashboard')); }, 20000);
+  usePoll(async () => {
+    try { setD(await get('/api/admin/dashboard')); setErr(''); }
+    catch (x) { setErr(x.message || 'Could not load the dashboard.'); }
+  }, 20000);
 
-  if (!d) return <div className="faint">Loading dashboard…</div>;
+  if (!d) return err
+    ? <div className="field-error">{err} <span className="faint">It retries automatically every 20 seconds.</span></div>
+    : <div className="faint">Loading dashboard…</div>;
 
   const m = d.metrics;
   const series = d.series || [];

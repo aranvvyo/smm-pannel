@@ -88,8 +88,8 @@ export default function ClientDashboard() {
                     <td><Link to={`/orders#o${o.id}`} className="mono faint" style={{ color: 'var(--info)' }}>{o.order_ref}</Link></td>
                     <td>{o.service_name}<div className="faint" style={{ fontSize: '0.8rem' }}>{o.category_name}</div></td>
                     <td><StatusBadge status={o.status} /></td>
-                    <td>{fmtInr(o.price_inr)}</td>
-                    <td className="faint">{timeAgo(o.created_at)}</td>
+                    <td>{o.price_inr == null ? 'Not recorded' : fmtInr(o.price_inr)}</td>
+                    <td className="faint">{o.created_at ? timeAgo(o.created_at) : 'Date unknown'}</td>
                   </tr>
                 ))}
               </tbody>

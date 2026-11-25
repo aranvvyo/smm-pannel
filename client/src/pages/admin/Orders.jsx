@@ -10,10 +10,16 @@ export default function AdminOrders() {
   const [q, setQ] = useState('');
   const [orders, setOrders] = useState([]);
   const [loaded, setLoaded] = useState(false);
+  const [err, setErr] = useState('');
+  const [busyId, setBusyId] = useState(null);
 
   const load = async (st = status, query = q) => {
-    const d = await get(`/api/admin/orders?status=${st}${query ? `&q=${encodeURIComponent(query)}` : ''}`);
-    setOrders(d.orders); setLoaded(true);
+    try {
+      const d = await get(`/api/admin/orders?status=${st}${query ? `&q=${encodeURIComponent(query)}` : ''}`);
+      setOrders(d.orders || []); setErr('');
+    } catch (x) {
+      setErr(x.message || 'Could not load orders.');
+    } finally { setLoaded(true); }
   };
   useEffect(() => { load('ALL', ''); }, []);
 
@@ -21,14 +27,17 @@ export default function AdminOrders() {
   const onSearch = (e) => { e.preventDefault(); load(status, q); };
 
   const act = async (o, kind) => {
+    if (busyId) return; // one action at a time: a double click must not send it twice
     if (kind === 'cancel' && !window.confirm(`Cancel #${o.order_ref}? The provider is called; the unused portion may be refunded.`)) return;
+    if (kind === 'refill' && !window.confirm(`Request a refill for #${o.order_ref}?`)) return;
+    setBusyId(o.id);
     try {
       const d = await post(`/api/admin/orders/${o.id}/${kind}`, {});
       const refundNote = kind === 'cancel' && d.refund_inr > 0
         ? ` — ${fmtInr(d.refund_inr)} refunded.` : '';
       toast(`Order ${d.status}.${refundNote}`, 'success');
       load(status, q);
-    } catch (x) { toast(x.message, 'error'); }
+    } catch (x) { toast(x.message, 'error'); } finally { setBusyId(null); }
   };
 
   return (
@@ -47,6 +56,7 @@ export default function AdminOrders() {
         <button className="btn btn-outline">Search</button>
       </form>
 
+      {err && <div className="field-error" style={{ margin: '12px 0' }}>{err}</div>}
       {loaded && orders.length === 0 ? (
         <div className="card"><Empty icon="package" text="No orders match." /></div>
       ) : (
@@ -62,7 +72,7 @@ export default function AdminOrders() {
                     <td className="mono" style={{ color: 'var(--info)' }}>{o.order_ref}</td>
                     <td>{o.email}</td>
                     <td>{o.service_name}</td>
-                    <td>{o.quantity.toLocaleString()}</td>
+                    <td>{Number(o.quantity || 0).toLocaleString()}</td>
                     <td>{fmtInr(o.price_inr)}</td>
                     <td className="faint">{fmtInr(o.base_cost_inr)}</td>
                     <td><StatusBadge status={o.status} /></td>
@@ -71,10 +81,10 @@ export default function AdminOrders() {
                     <td>
                       <div className="flex">
                         {['PENDING', 'IN_PROGRESS'].includes(o.status) && Number(o.cancel) === 1 && (
-                          <button className="btn btn-ghost btn-sm" onClick={() => act(o, 'cancel')}>Cancel</button>
+                          <button className="btn btn-ghost btn-sm" disabled={busyId === o.id} onClick={() => act(o, 'cancel')}>Cancel</button>
                         )}
-                        {['PENDING', 'IN_PROGRESS'].includes(o.status) && Number(o.refill) === 1 && (
-                          <button className="btn btn-ghost btn-sm" onClick={() => act(o, 'refill')}>Refill</button>
+                        {['COMPLETED', 'PARTIAL'].includes(o.status) && Number(o.refill) === 1 && (
+                          <button className="btn btn-ghost btn-sm" disabled={busyId === o.id} onClick={() => act(o, 'refill')}>Refill</button>
                         )}
                       </div>
                     </td>

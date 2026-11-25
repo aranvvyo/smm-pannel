@@ -1,8 +1,8 @@
 // ---------------------------------------------------------------------------
 // INR deposit money math — integer paise only, never floating point.
 //
-// The 10% customer surcharge (GST) is added on top of the wallet credit:
-//   credit ₹100  →  surcharge ₹10  →  customer pays ₹110
+// Customer surcharge: 0% (no surcharge). The wallet credit equals the amount paid:
+//   credit ₹100  →  surcharge ₹0  →  customer pays ₹100
 // The surcharge is separate from the wallet credit: a successful,
 // server-verified payment always credits exactly the CREDIT amount, never
 // the total the customer paid.
@@ -20,15 +20,19 @@
 // Documented minimum wallet credit in integer paise (₹1.00).
 export const INR_MIN_CREDIT_PAISE = 100;
 
-// 10% customer surcharge, expressed in basis points (1000 bp = 10%).
-export const SURCHARGE_BPS = 1000;
+// Customer surcharge in basis points (1000 bp = 10%). Currently 0%: no surcharge.
+export const SURCHARGE_BPS = 0;
+
+// Fixed precision basis for the integer guard below. It does NOT set the fee,
+// so changing SURCHARGE_BPS never removes the precision cap.
+const PRECISION_BPS = 1000;
 
 // There is NO business maximum on deposits. The only ceiling is an
 // integer-precision guard: the surcharge is computed as credit × 1000
 // (basis points), which stays exact only while that product is within
 // Number.MAX_SAFE_INTEGER. Derived from that arithmetic, never shown to
 // customers, and far above any real deposit. It is not a limit to display.
-export const MAX_CREDIT_PAISE_EXACT = Math.floor(Number.MAX_SAFE_INTEGER / SURCHARGE_BPS);
+export const MAX_CREDIT_PAISE_EXACT = Math.floor(Number.MAX_SAFE_INTEGER / PRECISION_BPS);
 
 // Validate a customer-entered rupee amount and convert it to integer paise.
 // Accepts a plain decimal number or numeric string with at most two decimal

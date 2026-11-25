@@ -1,10 +1,12 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { get, post } from '../../api.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast, fmtInr, StatusBadge, Icon, Empty } from '../../ui.jsx';
 import { createQuoteFlow } from '../../lib/quoteFlow.js';
-import { fmtRatePer1k, flagLabel, platformIcon, serviceIdLabel, serviceOptionLabel, usableCategories } from '../../lib/serviceFormat.js';
+import { fmtRatePer1k, flagLabel, platformIcon, serviceIdLabel, usableCategories } from '../../lib/serviceFormat.js';
+import ServiceCombobox from '../../components/ServiceCombobox.jsx';
 import { filterServices } from '../../lib/serviceSearch.js';
 import { commentLines, commentProblem } from '../../lib/commentLines.js';
 
@@ -104,6 +106,22 @@ export default function OrderPage() {
     if (svc && !matched.some((s) => s.id === svc.id)) return [svc, ...matched];
     return matched;
   }, [allServices, catId, search, svc]);
+
+  // Reorder link: /order?service=<id>&qty=<n> opens with that service chosen once
+  // the catalog has loaded. Unknown ids are ignored, so a stale link is harmless.
+  const [params] = useSearchParams();
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (prefilled.current || !allServices.length) return;
+    const sid = params.get('service');
+    if (!sid) return;
+    prefilled.current = true;
+    if (allServices.some((s) => s.id === Number(sid))) {
+      selectService(sid);
+      const q = params.get('qty');
+      if (q && /^\d+$/.test(q)) setQty(q);
+    }
+  }, [allServices, params]);
 
   const selectService = (id) => {
     setServiceId(id);
@@ -281,14 +299,6 @@ export default function OrderPage() {
       )}
 
       <form onSubmit={place} className="card order-form" style={{ maxWidth: 700 }}>
-        {/* 1. Search — finds services by provider ID or by name. */}
-        <label className="label" htmlFor="svc-search">Search services</label>
-        <div className="input-shell">
-          <Icon name="search" size={16} style={{ color: 'var(--faint)' }} />
-          <input id="svc-search" className="input-inner" value={search} onChange={(e) => setSearch(e.target.value)}
-            placeholder="Service ID or name, e.g. 6197 or likes" autoComplete="off" />
-        </div>
-
         {/* 2. Category — compact native dropdown (opens only when tapped). */}
         <label className="label" htmlFor="cat-select">Category</label>
         {providerConfigured === null ? (
@@ -314,16 +324,17 @@ export default function OrderPage() {
           <Empty icon="package" text="No services available — provider not configured." />
         )}
 
-        {/* 3. Service — one compact dropdown; the ID leads each option. */}
-        <label className="label" htmlFor="svc-select">Service</label>
-        <select id="svc-select" className="select" value={serviceId} onChange={(e) => selectService(e.target.value)}>
-          <option value="">{serviceEmptyMessage}</option>
-          {services.map((s) => (
-            <option key={s.id} value={s.id}>
-              {serviceOptionLabel(s)}
-            </option>
-          ))}
-        </select>
+        {/* 3. Service — smart search: type an ID or words and pick a suggestion. */}
+        <label className="label" htmlFor="svc-search">Service</label>
+        <ServiceCombobox
+          options={services}
+          query={search}
+          onQuery={setSearch}
+          selected={svc}
+          onSelect={selectService}
+          onClear={() => selectService('')}
+          emptyMessage={serviceEmptyMessage}
+        />
 
         {/* 5. Average time and quantity limits for the selected service. Only
             values the provider actually supplied are shown. */}

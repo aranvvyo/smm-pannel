@@ -1,0 +1,724 @@
+// ---------------------------------------------------------------------------
+// Discord logging integration.
+//
+//   Business code writes an event row (discord_outbox) inside or right after
+//   the state change it describes. A worker sends the rows to Discord later.
+//   A logging failure never throws into order, payment or login code.
+//
+//   - Bot token: AES-256-GCM via lib/secretBox.js (key from BACKUP_ENCRYPTION_KEY).
+//     Stored only as ciphertext in the settings table. Never returned.
+//   - Each event has a unique idempotency key, so a repeated call writes one row.
+//   - Profit uses the ledger (customer debit and refunds) and the supplier's
+//     reported charge. Estimated costs are never used.
+//   - This module imports no config, database or express code, so it is tested
+//     directly against node:sqlite.
+// ---------------------------------------------------------------------------
+import { randomUUID } from 'node:crypto';
+import { encryptSecret, decryptSecret, secretKeyConfigured } from './secretBox.js';
+import { discordJson, DiscordError, validChannelId, validBotToken } from './discordClient.js';
+
+export class DiscordLogError extends Error {
+  constructor(status, message) { super(message); this.name = 'DiscordLogError'; this.status = status; }
+}
+
+export const CHANNEL_KINDS = Object.freeze({
+  order: 'Order Logs',
+  auth: 'Login / Logout Logs',
+  profit: 'Product Cost & Profit Logs',
+});
+const KIND_KEYS = Object.keys(CHANNEL_KINDS);
+export const CLOSED_STATUSES = Object.freeze(['COMPLETED', 'PARTIAL', 'CANCELED', 'FAILED', 'REFUNDED']);
+
+export const MAX_ATTEMPTS = 8;
+const BACKOFF_BASE_MS = 30 * 1000;
+const BACKOFF_CAP_MS = 60 * 60 * 1000;
+const RETRY_AFTER_CAP_MS = 30 * 1000;
+const TEST_INTERVAL_MS = 30 * 1000;
+const BRAND_TZ = 'Asia/Kolkata';
+const COLORS = { ok: 0x10b981, info: 0x3b82f6, warn: 0xf59e0b, bad: 0xef4444, muted: 0x64748b };
+
+const K = {
+  token: 'discord_logs_token_enc',
+  botId: 'discord_logs_bot_id',
+  botName: 'discord_logs_bot_username',
+  botStatus: 'discord_logs_bot_status',
+  botCheckedAt: 'discord_logs_bot_checked_at',
+  botError: 'discord_logs_bot_error',
+};
+const chKey = (kind, field) => `discord_logs_${kind}_${field}`;
+
+// ---- settings helpers (same table as db.js getSetting/setSetting) -----------
+function getS(db, key) {
+  const r = db.prepare('SELECT value FROM settings WHERE key=?').get(key);
+  return r ? r.value : undefined;
+}
+function setS(db, key, value) {
+  db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+    .run(key, String(value));
+}
+function delS(db, key) { db.prepare('DELETE FROM settings WHERE key=?').run(key); }
+const num = (v) => (v === undefined || v === null || v === '' ? null : Number(v));
+
+function assertKind(kind) {
+  if (!KIND_KEYS.includes(kind)) throw new DiscordLogError(404, 'Unknown log channel.');
+}
+const toBool = (v) => v === true || v === 'true' || v === 1 || v === '1';
+
+// ---- configuration view (never the token) -----------------------------------
+// True when the saved token decrypts with the current server key. Never returns the token.
+function tokenDecrypts(db, env) {
+  const stored = getS(db, K.token);
+  if (!stored || !secretKeyConfigured(env)) return false;
+  try { decryptSecret(stored, env); return true; } catch { return false; }
+}
+
+export function readConfig(db, env = process.env) {
+  const tokenSaved = Boolean(getS(db, K.token));
+  const channels = {};
+  for (const kind of KIND_KEYS) {
+    const id = getS(db, chKey(kind, 'channel_id')) || '';
+    channels[kind] = {
+      kind,
+      label: CHANNEL_KINDS[kind],
+      enabled: getS(db, chKey(kind, 'enabled')) === '1',
+      channel_id: id,
+      channel_valid: validChannelId(id),
+      status: getS(db, chKey(kind, 'status')) || 'not_checked',
+      checked_at: num(getS(db, chKey(kind, 'checked_at'))),
+      error: getS(db, chKey(kind, 'error')) || null,
+    };
+  }
+  return {
+    key_configured: secretKeyConfigured(env),
+    bot: {
+      token_saved: tokenSaved,
+      token_usable: tokenSaved && tokenDecrypts(db, env),
+      id: getS(db, K.botId) || null,
+      username: getS(db, K.botName) || null,
+      status: getS(db, K.botStatus) || (tokenSaved ? 'not_tested' : 'not_configured'),
+      checked_at: num(getS(db, K.botCheckedAt)),
+      error: getS(db, K.botError) || null,
+    },
+    channels,
+  };
+}
+
+export function queueStats(db, now = Date.now()) {
+  const c = (sql, ...a) => Number(db.prepare(sql).get(...a).c);
+  const day = now - 24 * 60 * 60 * 1000;
+  return {
+    pending: c("SELECT COUNT(*) c FROM discord_outbox WHERE status='pending'"),
+    failed_24h: c("SELECT COUNT(*) c FROM discord_outbox WHERE status='failed' AND updated_at>=?", day),
+    delivered_24h: c("SELECT COUNT(*) c FROM discord_outbox WHERE status='delivered' AND delivered_at>=?", day),
+  };
+}
+
+// ---- bot token --------------------------------------------------------------
+export function saveBotToken(db, rawToken, env = process.env) {
+  const token = String(rawToken ?? '').trim();
+  if (!validBotToken(token)) {
+    throw new DiscordLogError(400, 'That does not look like a Discord bot token. Paste the full token from the Developer Portal.');
+  }
+  if (!secretKeyConfigured(env)) {
+    throw new DiscordLogError(503, 'Server is missing BACKUP_ENCRYPTION_KEY. Add it to the server environment and restart before saving a bot token.');
+  }
+  setS(db, K.token, encryptSecret(token, env));
+  delS(db, K.botId);
+  delS(db, K.botName);
+  delS(db, K.botCheckedAt);
+  delS(db, K.botError);
+  setS(db, K.botStatus, 'not_tested');
+  for (const kind of KIND_KEYS) { setS(db, chKey(kind, 'status'), 'not_checked'); delS(db, chKey(kind, 'error')); }
+  return readConfig(db, env);
+}
+
+function loadToken(db, env) {
+  const stored = getS(db, K.token);
+  if (!stored) throw new DiscordLogError(400, 'Save the bot token first.');
+  if (!secretKeyConfigured(env)) throw new DiscordLogError(503, 'Server is missing BACKUP_ENCRYPTION_KEY.');
+  try { return decryptSecret(stored, env); } catch {
+    throw new DiscordLogError(500, 'The saved bot token could not be decrypted. Save the token again.');
+  }
+}
+
+// Returns the decrypted token, or null when none is usable. Used by the worker only.
+function usableToken(db, env) {
+  if (!getS(db, K.token) || !secretKeyConfigured(env)) return null;
+  try { return decryptSecret(getS(db, K.token), env); } catch { return null; }
+}
+
+function mapBotError(err) {
+  if (err.status === 401) return 'invalid_token';
+  if (!err.status || err.status === 429 || err.status >= 500) return 'unreachable';
+  return 'error';
+}
+
+export async function testBot(db, env = process.env, opts = {}) {
+  const token = loadToken(db, env);
+  const now = opts.now ?? Date.now();
+  try {
+    const me = await discordJson({ method: 'GET', route: '/users/@me', token, apiBase: opts.apiBase, fetchImpl: opts.fetchImpl });
+    setS(db, K.botId, String(me.id ?? ''));
+    setS(db, K.botName, String(me.username ?? 'bot').slice(0, 80));
+    setS(db, K.botStatus, 'connected');
+    setS(db, K.botCheckedAt, now);
+    delS(db, K.botError);
+    return { ok: true, status: 'connected', username: String(me.username ?? '').slice(0, 80) };
+  } catch (err) {
+    const status = mapBotError(err);
+    setS(db, K.botStatus, status);
+    setS(db, K.botCheckedAt, now);
+    setS(db, K.botError, err.message);
+    return { ok: false, status, error: err.message };
+  }
+}
+
+export function disconnectBot(db, now = Date.now()) {
+  delS(db, K.token);
+  delS(db, K.botId);
+  delS(db, K.botName);
+  delS(db, K.botCheckedAt);
+  delS(db, K.botError);
+  setS(db, K.botStatus, 'disconnected');
+  for (const kind of KIND_KEYS) { setS(db, chKey(kind, 'status'), 'bot_missing'); delS(db, chKey(kind, 'error')); }
+  const r = db.prepare(
+    "UPDATE discord_outbox SET status='skipped', last_error='Bot disconnected before this event was sent.', updated_at=? WHERE status='pending'"
+  ).run(now);
+  return { skipped: Number(r.changes) };
+}
+
+// ---- channels ---------------------------------------------------------------
+export function saveChannel(db, kind, input = {}, env = process.env) {
+  assertKind(kind);
+  const id = input.channel_id !== undefined
+    ? String(input.channel_id ?? '').trim()
+    : (getS(db, chKey(kind, 'channel_id')) || '');
+  const enabled = input.enabled !== undefined ? toBool(input.enabled) : getS(db, chKey(kind, 'enabled')) === '1';
+  if (id && !validChannelId(id)) {
+    throw new DiscordLogError(400, 'Channel ID must be 17 to 20 digits. Copy it with Developer Mode → Copy Channel ID.');
+  }
+  if (enabled && !id) throw new DiscordLogError(400, 'Enter a Channel ID before enabling this log.');
+  setS(db, chKey(kind, 'channel_id'), id);
+  setS(db, chKey(kind, 'enabled'), enabled ? '1' : '0');
+  setS(db, chKey(kind, 'status'), 'not_checked');
+  delS(db, chKey(kind, 'error'));
+  return readConfig(db, env);
+}
+
+function channelIdOrThrow(db, kind) {
+  const id = getS(db, chKey(kind, 'channel_id')) || '';
+  if (!validChannelId(id)) throw new DiscordLogError(400, 'Save a valid Channel ID for this log first.');
+  return id;
+}
+
+function mapChannelError(err, { send = false } = {}) {
+  if (err.status === 401) return 'invalid_token';
+  if (err.status === 403) return send ? 'no_send_permission' : 'no_access';
+  if (err.status === 404) return 'not_found';
+  if (!err.status || err.status === 429 || err.status >= 500) return 'unreachable';
+  return 'error';
+}
+
+function setChannelResult(db, kind, status, error, now) {
+  setS(db, chKey(kind, 'status'), status);
+  setS(db, chKey(kind, 'checked_at'), now);
+  if (error) setS(db, chKey(kind, 'error'), error); else delS(db, chKey(kind, 'error'));
+}
+
+export async function checkChannel(db, kind, env = process.env, opts = {}) {
+  assertKind(kind);
+  const id = channelIdOrThrow(db, kind);
+  const token = loadToken(db, env);
+  const now = opts.now ?? Date.now();
+  try {
+    const ch = await discordJson({ method: 'GET', route: `/channels/${id}`, token, apiBase: opts.apiBase, fetchImpl: opts.fetchImpl });
+    setChannelResult(db, kind, 'ok', null, now);
+    return { ok: true, status: 'ok', channel_name: ch?.name ? String(ch.name).slice(0, 100) : null };
+  } catch (err) {
+    const status = mapChannelError(err);
+    setChannelResult(db, kind, status, err.message, now);
+    return { ok: false, status, error: err.message };
+  }
+}
+
+// Rate limiting for admin test actions. Single-process only (documented).
+const lastAction = new Map();
+export function claimAction(key, minIntervalMs = TEST_INTERVAL_MS, now = Date.now()) {
+  const last = lastAction.get(key);
+  if (last !== undefined && now - last < minIntervalMs) return false;
+  lastAction.set(key, now);
+  return true;
+}
+
+// Cross-instance rate limit. The timestamp lives in the shared settings table, so a second
+// application instance cannot bypass it. Returns true when the action may run now.
+export function claimActionDb(db, key, minIntervalMs = TEST_INTERVAL_MS, now = Date.now()) {
+  const k = `discord_logs_rl_${String(key)}`.slice(0, 120);
+  db.prepare("INSERT INTO settings (key,value) VALUES (?, '0') ON CONFLICT (key) DO NOTHING").run(k);
+  const r = db.prepare('UPDATE settings SET value=? WHERE key=? AND CAST(value AS INTEGER) <= ?')
+    .run(String(now), k, now - minIntervalMs);
+  return Number(r.changes) === 1;
+}
+
+export async function sendTestLog(db, kind, env = process.env, opts = {}) {
+  assertKind(kind);
+  const id = channelIdOrThrow(db, kind);
+  const token = loadToken(db, env);
+  const now = opts.now ?? Date.now();
+  const embed = buildTestEmbed(kind, now);
+  try {
+    await discordJson({ method: 'POST', route: `/channels/${id}/messages`, token, body: { embeds: [embed] }, apiBase: opts.apiBase, fetchImpl: opts.fetchImpl });
+    setChannelResult(db, kind, 'ok', null, now);
+    return { ok: true, status: 'ok' };
+  } catch (err) {
+    const status = mapChannelError(err, { send: true });
+    setChannelResult(db, kind, status, err.message, now);
+    return { ok: false, status, error: err.message };
+  }
+}
+
+// ---- formatting ------------------------------------------------------------
+export function fmtInr(paise) {
+  if (paise === null || paise === undefined || !Number.isFinite(Number(paise))) return 'Not available';
+  const n = Number(paise) / 100;
+  const neg = n < 0;
+  const s = Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${neg ? '-' : ''}₹${s}`;
+}
+export function fmtTime(ms) {
+  if (!Number.isFinite(Number(ms))) return 'Not available';
+  return `${new Intl.DateTimeFormat('en-IN', { timeZone: BRAND_TZ, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(Number(ms)))} IST`;
+}
+const clip = (s, n = 1000) => String(s ?? '').slice(0, n);
+const field = (name, value, inline = false) => ({ name: clip(name, 256), value: clip(value || '—', 1024), inline });
+
+// Masks an email for Discord: a***@d***.com. Input that is not an email is not echoed.
+export function maskEmail(email) {
+  const s = String(email ?? '').trim();
+  const at = s.lastIndexOf('@');
+  if (!s) return 'unknown';
+  if (at < 1 || at === s.length - 1) return '(not an email address)';
+  const local = s.slice(0, at);
+  const dom = s.slice(at + 1);
+  const dot = dom.lastIndexOf('.');
+  const tld = dot > 0 ? dom.slice(dot) : '';
+  return `${local[0]}***@${dom[0]}***${tld}`;
+}
+
+// ---- embeds (pure; every field is an explicit whitelisted value) ------------
+export function buildOrderCreatedEmbed(p) {
+  return {
+    title: '🟢 New order placed',
+    color: COLORS.ok,
+    fields: [
+      field('Order ID', p.order_ref, true),
+      field('Customer ID', String(p.user_id), true),
+      field('Customer', p.customer_name, true),
+      field('Service name', p.service_name, true),
+      field('Service ID', p.service_id == null ? 'Not available (service removed)' : String(p.service_id), true),
+      field('Provider', p.provider_name, true),
+      field('Quantity', String(p.quantity), true),
+      field('Customer selling price', fmtInr(p.charged_inr), true),
+      field('Initial status', p.status, true),
+      field('Created', fmtTime(p.created_at), false),
+    ],
+    footer: { text: 'InstaSMM · Order logs' },
+    timestamp: new Date(Number(p.created_at)).toISOString(),
+  };
+}
+
+function costText(f) {
+  switch (f.cost_status) {
+    case 'verified': {
+      const usd = f.provider_currency === 'USD' && f.fx_rate
+        ? ` (supplier charge ${Number(f.provider_charge).toFixed(4)} USD at ₹${Number(f.fx_rate).toFixed(2)} per USD)`
+        : ` (supplier charge ${Number(f.provider_charge).toFixed(4)} ${f.provider_currency || ''})`;
+      return `${fmtInr(f.cost_inr)}${usd}`;
+    }
+    case 'missing': return 'Missing. The supplier did not report a charge. Profit not calculated.';
+    case 'demo_unverified': return 'Not an actual cost: demo supplier. Profit not calculated.';
+    case 'unsupported_currency': return `Unsupported supplier currency (${f.provider_currency || 'unknown'}). Profit not calculated.`;
+    case 'no_ledger': return 'No customer ledger entry found. Profit not calculated.';
+    default: return 'Not available';
+  }
+}
+
+export function buildOrderClosedEmbed(p) {
+  const completed = p.status === 'COMPLETED';
+  const verified = p.cost_status === 'verified';
+  const margin = p.margin_pct == null ? 'Not calculated (no revenue)' : `${Number(p.margin_pct).toFixed(2)}%`;
+  let profitText = 'Not calculated';
+  if (verified && p.profit_inr !== null && p.profit_inr !== undefined) {
+    profitText = completed ? fmtInr(p.profit_inr) : `${fmtInr(p.profit_inr)} (not final: order was not completed)`;
+  }
+  const fields = [
+    field('Order ID', p.order_ref, true),
+    field('Customer', p.customer_name, true),
+    field('Service', p.service_name, true),
+    field('Quantity', String(p.quantity), true),
+    field('Status', p.status, true),
+    field('Customer amount charged', fmtInr(p.revenue_inr), true),
+    field('Refunded', fmtInr(p.refunds_inr ?? 0), true),
+    field('Realized revenue', fmtInr(p.realized_inr), true),
+    field('Actual provider cost', costText(p), false),
+    field('Actual profit', completed ? profitText : (verified ? profitText : 'Not calculated'), true),
+    field('Profit margin', completed && verified ? margin : (verified ? margin : 'Not calculated'), true),
+    field(completed ? 'Completed at' : 'Closed at', fmtTime(p.closed_at), false),
+  ];
+  if (!completed) {
+    fields.push(field('Notice', 'This order did not complete. It is not a completed sale and must not be counted as completed profit.', false));
+  }
+  if (p.status === 'PARTIAL') {
+    fields.push(field('Partial order', 'No partial refund is recorded in the ledger for this order. Revenue may include undelivered quantity.', false));
+  }
+  if (p.refund_exceeds_revenue) {
+    fields.push(field('Notice', 'Refunds exceed the customer charge in the ledger. Check this order before relying on the figures.', false));
+  }
+  if (p.fx_source === 'closure_rate_fallback') {
+    fields.push(field('FX warning', 'No exchange rate was stored when the supplier charge was recorded. The closure rate was used, so the INR cost is approximate.', false));
+  }
+  if (p.fx_rate && p.provider_currency === 'USD') {
+    fields.push(field('Exchange rate used', `₹${Number(p.fx_rate).toFixed(2)} per USD (rate at closure)`, false));
+  }
+  const title = completed ? '💰 Order profit · completed' : `⚠️ Order closed · ${p.status}`;
+  return {
+    title,
+    color: completed ? COLORS.ok : COLORS.warn,
+    fields,
+    footer: { text: 'InstaSMM · Cost & profit logs' },
+    timestamp: new Date(Number(p.closed_at)).toISOString(),
+  };
+}
+
+const AUTH_EVENTS = {
+  login: { label: 'Customer login', icon: '🔐', tone: 'ok' },
+  logout: { label: 'Customer logout', icon: '🚪', tone: 'muted' },
+  failed_login: { label: 'Customer login failed', icon: '⛔', tone: 'bad' },
+  failed_client_login: { label: 'Customer login failed (admin account used the customer portal)', icon: '⛔', tone: 'bad' },
+  blocked_banned_login: { label: 'Customer login blocked (account disabled)', icon: '🚫', tone: 'bad' },
+  admin_login: { label: 'Admin login', icon: '🛡️', tone: 'info' },
+  admin_logout: { label: 'Admin logout', icon: '🚪', tone: 'muted' },
+  failed_admin_login: { label: 'Admin login failed', icon: '⛔', tone: 'bad' },
+  blocked_admin_login: { label: 'Admin login blocked (account disabled)', icon: '🚫', tone: 'bad' },
+  admin_login_rate_limited: { label: 'Admin login rate-limited', icon: '⏳', tone: 'warn' },
+};
+export const AUTH_ACTIONS = Object.freeze(Object.keys(AUTH_EVENTS));
+
+export function buildAuthEmbed(p) {
+  const spec = AUTH_EVENTS[p.action];
+  return {
+    title: `${spec.icon} ${spec.label}`,
+    color: COLORS[spec.tone],
+    fields: [
+      field('User ID', p.user_id == null ? 'unknown' : String(p.user_id), true),
+      field('Account', maskEmail(p.email), true),
+      field('Event', spec.label, true),
+      field('Time', fmtTime(p.at), false),
+    ],
+    footer: { text: 'InstaSMM · Login / logout logs' },
+    timestamp: new Date(Number(p.at)).toISOString(),
+  };
+}
+
+export function buildTestEmbed(kind, now = Date.now()) {
+  return {
+    title: '🧪 InstaSMM test message',
+    color: COLORS.info,
+    description: `This is a test message for **${CHANNEL_KINDS[kind] || kind}**. No order, customer or payment data is included.`,
+    footer: { text: 'InstaSMM · Test' },
+    timestamp: new Date(Number(now)).toISOString(),
+  };
+}
+
+// ---- enqueue ----------------------------------------------------------------
+function channelReady(db, kind) {
+  return getS(db, chKey(kind, 'enabled')) === '1' && validChannelId(getS(db, chKey(kind, 'channel_id')) || '');
+}
+
+function enqueue(db, { idemKey, kind, event, embed, now }) {
+  const r = db.prepare(
+    `INSERT INTO discord_outbox (idem_key, kind, event, payload_json, status, attempts, next_attempt_at, created_at, updated_at)
+     VALUES (?,?,?,?,'pending',0,?,?,?) ON CONFLICT (idem_key) DO NOTHING`
+  ).run(idemKey, kind, event, JSON.stringify(embed), now, now, now);
+  return Number(r.changes) === 1;
+}
+
+function orderRow(db, orderId) {
+  return db.prepare(
+    `SELECT o.id, o.order_ref, o.user_id, o.service_id, o.provider_id, o.quantity, o.status, o.created_at,
+            o.price_inr, o.discount_inr, o.provider_charge, o.provider_currency, o.provider_fx_rate,
+            u.name AS user_name, s.name AS service_name, p.name AS provider_name, p.adapter AS provider_adapter,
+            p.currency AS provider_default_currency
+     FROM orders o
+     LEFT JOIN users u ON u.id = o.user_id
+     LEFT JOIN services s ON s.id = o.service_id
+     LEFT JOIN providers p ON p.id = o.provider_id
+     WHERE o.id = ?`
+  ).get(orderId);
+}
+
+// The customer's real debit for an order (ledger), in paise, positive.
+function debitInr(db, o) {
+  const d = db.prepare("SELECT amount_inr FROM transactions WHERE type='order' AND ref_id=? AND user_id=? LIMIT 1").get(o.id, o.user_id);
+  return d ? (-Number(d.amount_inr) || 0) : null; // || 0 avoids -0 for zero-value orders
+}
+
+function customerName(o) {
+  return o.user_name ? String(o.user_name).slice(0, 80) : `Customer #${o.user_id}`;
+}
+
+export function enqueueOrderCreated(db, orderId, now = Date.now()) {
+  const o = orderRow(db, orderId);
+  if (!o) return { queued: false, reason: 'no_order' };
+  if (!channelReady(db, 'order')) return { queued: false, reason: 'disabled' };
+  const charged = debitInr(db, o);
+  const embed = buildOrderCreatedEmbed({
+    order_ref: o.order_ref,
+    user_id: o.user_id,
+    customer_name: customerName(o),
+    service_name: o.service_name || 'Service removed',
+    service_id: o.service_id,
+    provider_name: o.provider_name || 'Provider removed',
+    quantity: o.quantity,
+    charged_inr: charged ?? (Number(o.price_inr) - Number(o.discount_inr || 0)),
+    status: o.status,
+    created_at: o.created_at,
+  });
+  return { queued: enqueue(db, { idemKey: `order:${o.id}`, kind: 'order', event: 'order_created', embed, now }) };
+}
+
+// ---- financial calculation (realized, from the ledger) ----------------------
+export function readFxRate(db) {
+  const n = Number(getS(db, 'exchange_rate'));
+  return Number.isFinite(n) && n > 0 ? n : NaN;
+}
+
+// Exchange rate to store with a supplier charge (INR per USD). Only USD charges need one.
+export function fxForCharge(db, currency, charge) {
+  if (String(currency || '').toUpperCase() !== 'USD') return null;
+  if (charge === null || charge === undefined || !Number.isFinite(Number(charge))) return null;
+  const r = readFxRate(db);
+  return Number.isFinite(r) ? r : null;
+}
+
+export function calcFinancials(db, o, status, fxRate = readFxRate(db)) {
+  const revenue = debitInr(db, o);
+  const refunds = Number(db.prepare("SELECT COALESCE(SUM(amount_inr),0) AS s FROM transactions WHERE type='refund' AND ref_id=?").get(o.id).s);
+  const base = { revenue_inr: revenue, refunds_inr: refunds };
+  if (revenue === null) {
+    return { ...base, realized_inr: null, cost_status: 'no_ledger', cost_inr: null, provider_charge: null, provider_currency: o.provider_currency || null, fx_rate: null, profit_inr: null, margin_pct: null };
+  }
+  const realized = revenue - refunds;
+  const currency = String(o.provider_currency || o.provider_default_currency || '').toUpperCase() || null;
+  let costStatus = 'verified';
+  let costInr = null;
+  let fx = null;
+  let fxSource = null;
+  if (o.provider_adapter === 'demo') {
+    costStatus = 'demo_unverified';
+  } else if (o.provider_charge === null || o.provider_charge === undefined || !Number.isFinite(Number(o.provider_charge))) {
+    costStatus = 'missing';
+  } else if (currency === 'USD') {
+    // Prefer the rate stored when the supplier charge was recorded (historical).
+    // Otherwise use the rate at closure and label it, so the INR cost is marked approximate.
+    const stored = Number(o.provider_fx_rate);
+    if (Number.isFinite(stored) && stored > 0) { fx = stored; fxSource = 'stored_at_charge'; }
+    else if (Number.isFinite(fxRate) && fxRate > 0) { fx = fxRate; fxSource = 'closure_rate_fallback'; }
+    if (fx === null) costStatus = 'unsupported_currency';
+    else costInr = Math.round(Number(o.provider_charge) * 100 * fx); // cents × INR per USD = paise
+  } else if (currency === 'INR') {
+    costInr = Math.round(Number(o.provider_charge) * 100);
+  } else {
+    costStatus = 'unsupported_currency';
+  }
+  const verified = costStatus === 'verified' && costInr !== null;
+  const profit = verified ? realized - costInr : null;
+  const margin = verified && realized > 0 ? Math.round((profit / realized) * 10000) / 100 : null;
+  return {
+    ...base,
+    realized_inr: realized,
+    cost_status: costStatus,
+    cost_inr: costInr,
+    provider_charge: o.provider_charge == null ? null : Number(o.provider_charge),
+    provider_currency: currency,
+    fx_rate: fx,
+    fx_source: fxSource,
+    refund_exceeds_revenue: revenue !== null && refunds > revenue,
+    profit_inr: profit,
+    margin_pct: margin,
+  };
+}
+
+// Called once per closure. The snapshot insert is the guard: a repeated call for
+// the same (order, status) changes nothing and queues nothing.
+export function recordOrderClosed(db, orderId, status, now = Date.now()) {
+  if (!CLOSED_STATUSES.includes(status)) return { recorded: false, reason: 'not_closed' };
+  const o = orderRow(db, orderId);
+  if (!o) return { recorded: false, reason: 'no_order' };
+  const f = calcFinancials(db, o, status);
+  const ins = db.prepare(
+    `INSERT INTO order_financial_snapshots
+       (order_id, order_ref, status, revenue_inr, refunds_inr, realized_inr, cost_status, cost_inr,
+        provider_charge, provider_currency, fx_rate, profit_inr, margin_pct, closed_at, fx_source)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+     ON CONFLICT (order_id, status) DO NOTHING`
+  ).run(o.id, o.order_ref, status, f.revenue_inr, f.refunds_inr, f.realized_inr, f.cost_status, f.cost_inr,
+    f.provider_charge, f.provider_currency, f.fx_rate, f.profit_inr, f.margin_pct, now, f.fx_source ?? null);
+  if (Number(ins.changes) !== 1) return { recorded: false, reason: 'already_recorded' };
+  if (!channelReady(db, 'profit')) return { recorded: true, queued: false, reason: 'disabled', financials: f };
+  const embed = buildOrderClosedEmbed({
+    order_ref: o.order_ref,
+    customer_name: customerName(o),
+    service_name: o.service_name || 'Service removed',
+    quantity: o.quantity,
+    status,
+    closed_at: now,
+    ...f,
+  });
+  const queued = enqueue(db, {
+    idemKey: `close:${o.id}:${status}`,
+    kind: 'profit',
+    event: status === 'COMPLETED' ? 'profit_completed' : 'order_closed',
+    embed,
+    now,
+  });
+  return { recorded: true, queued, financials: f };
+}
+
+// Login / logout / admin events, from the security log. The caller passes the
+// security_logs row id, which makes the idempotency key unique per event.
+export function onSecurityEvent(db, entry, now = Date.now()) {
+  if (!AUTH_ACTIONS.includes(entry.action)) return { queued: false, reason: 'not_auth' };
+  if (!channelReady(db, 'auth')) return { queued: false, reason: 'disabled' };
+  const embed = buildAuthEmbed({
+    action: entry.action,
+    user_id: entry.userId ?? null,
+    email: entry.email ?? null,
+    at: entry.at ?? now,
+  });
+  const queued = enqueue(db, {
+    idemKey: `auth:${Number(entry.id) > 0 ? entry.id : randomUUID()}`,
+    kind: 'auth',
+    event: entry.action,
+    embed,
+    now,
+  });
+  return { queued };
+}
+
+// ---- outbox delivery ---------------------------------------------------------
+export function retryDelayMs(attempts, retryAfterMs = null) {
+  if (retryAfterMs !== null && retryAfterMs !== undefined) {
+    return Math.min(RETRY_AFTER_CAP_MS, Math.max(1000, retryAfterMs));
+  }
+  return Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** Math.max(0, attempts - 1));
+}
+
+export async function deliverDueEvents(db, opts = {}) {
+  const env = opts.env ?? process.env;
+  const now = opts.now ?? Date.now;
+  const instanceId = opts.instanceId ?? 'instance';
+  const batch = opts.batch ?? 10;
+  const leaseMs = opts.leaseMs ?? 60 * 1000;
+  const maxAttempts = opts.maxAttempts ?? MAX_ATTEMPTS;
+  const summary = { delivered: 0, retried: 0, failed: 0, skipped: 0, deferred: 0 };
+
+  const t = now();
+  const due = db.prepare(
+    `SELECT id, kind, payload_json, attempts FROM discord_outbox
+     WHERE (status='pending' AND next_attempt_at <= ?) OR (status='sending' AND lease_until < ?)
+     ORDER BY id ASC LIMIT ?`
+  ).all(t, t, batch);
+  if (!due.length) return summary;
+
+  const token = usableToken(db, env);
+  if (!token) {
+    // Bot not connected: events wait. They are not dropped and not sent.
+    return { ...summary, deferred: due.length };
+  }
+
+  for (const row of due) {
+    const at = now();
+    const claim = db.prepare(
+      `UPDATE discord_outbox SET status='sending', lease_until=?, lease_owner=?, attempts=attempts+1, updated_at=?
+       WHERE id=? AND ((status='pending' AND next_attempt_at <= ?) OR (status='sending' AND lease_until < ?))`
+    ).run(at + leaseMs, instanceId, at, row.id, at, at);
+    if (Number(claim.changes) !== 1) continue; // another instance took this row
+
+    if (!channelReady(db, row.kind)) {
+      db.prepare("UPDATE discord_outbox SET status='skipped', last_error='Channel disabled or not configured.', lease_until=NULL, lease_owner=NULL, updated_at=? WHERE id=?")
+        .run(at, row.id);
+      summary.skipped++;
+      continue;
+    }
+    const channelId = getS(db, chKey(row.kind, 'channel_id'));
+    const attempts = row.attempts + 1;
+    try {
+      const embed = JSON.parse(row.payload_json);
+      const msg = await discordJson({
+        method: 'POST', route: `/channels/${channelId}/messages`, token,
+        body: { embeds: [embed] }, apiBase: opts.apiBase, fetchImpl: opts.fetchImpl,
+      });
+      db.prepare(
+        `UPDATE discord_outbox SET status='delivered', discord_message_id=?, delivered_at=?, last_error=NULL,
+                lease_until=NULL, lease_owner=NULL, updated_at=? WHERE id=?`
+      ).run(String(msg?.id ?? ''), now(), now(), row.id);
+      summary.delivered++;
+    } catch (err) {
+      const message = clip(err.message || 'Delivery failed.', 300);
+      if (err instanceof DiscordError && err.status === 401) setS(db, K.botStatus, 'invalid_token');
+      if (err instanceof DiscordError && (err.status === 403 || err.status === 404)) {
+        setChannelResult(db, row.kind, mapChannelError(err, { send: true }), message, now());
+      }
+      const permanent = !(err instanceof DiscordError) ? true : !err.retryable;
+      if (permanent) {
+        db.prepare("UPDATE discord_outbox SET status='failed', last_error=?, lease_until=NULL, lease_owner=NULL, updated_at=? WHERE id=?")
+          .run(message, now(), row.id);
+        summary.failed++;
+      } else if (attempts >= maxAttempts) {
+        db.prepare("UPDATE discord_outbox SET status='failed', last_error=?, lease_until=NULL, lease_owner=NULL, updated_at=? WHERE id=?")
+          .run(`Gave up after ${attempts} attempts: ${message}`.slice(0, 300), now(), row.id);
+        summary.failed++;
+      } else {
+        const next = now() + retryDelayMs(attempts, err.retryAfterMs ?? null);
+        db.prepare("UPDATE discord_outbox SET status='pending', next_attempt_at=?, last_error=?, lease_until=NULL, lease_owner=NULL, updated_at=? WHERE id=?")
+          .run(next, message, now(), row.id);
+        summary.retried++;
+        // Discord rate limit: stop this tick. Rows not yet claimed stay pending.
+        if (err instanceof DiscordError && err.status === 429) break;
+      }
+    }
+  }
+  return summary;
+}
+
+// Delivered rows older than 30 days are removed. Failed and skipped rows are
+// kept as an audit trail.
+export function pruneDelivered(db, now = Date.now(), keepMs = 30 * 24 * 60 * 60 * 1000) {
+  const r = db.prepare("DELETE FROM discord_outbox WHERE status='delivered' AND delivered_at < ?").run(now - keepMs);
+  return Number(r.changes);
+}
+
+// Failed and skipped rows are kept for audit for 90 days, then removed.
+export function pruneClosedFailures(db, now = Date.now(), keepMs = 90 * 24 * 60 * 60 * 1000) {
+  const r = db.prepare("DELETE FROM discord_outbox WHERE status IN ('failed','skipped') AND updated_at < ?").run(now - keepMs);
+  return Number(r.changes);
+}
+
+let workerTimer = null;
+export function startDiscordWorker(db, opts = {}) {
+  if (workerTimer) return false;
+  const interval = opts.intervalMs ?? 15 * 1000;
+  let last = 0;
+  const run = () => {
+    deliverDueEvents(db, opts).catch((e) => console.error('[discord-logs] worker error:', clip(e.message, 200)));
+    if (Date.now() - last > 60 * 60 * 1000) { last = Date.now(); try { pruneDelivered(db); pruneClosedFailures(db); } catch { /* best effort */ } }
+  };
+  workerTimer = setInterval(run, interval);
+  workerTimer.unref?.();
+  return true;
+}
+export function stopDiscordWorker() {
+  if (workerTimer) clearInterval(workerTimer);
+  workerTimer = null;
+}

@@ -9,10 +9,16 @@ export default function AdminUsers() {
   const [loaded, setLoaded] = useState(false);
   const [edit, setEdit] = useState(null); // {user, amount, mode}
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [togglingId, setTogglingId] = useState(null);
 
   const load = async (query = q) => {
-    const d = await get(`/api/admin/users${query ? `?q=${encodeURIComponent(query)}` : ''}`);
-    setUsers(d.users); setLoaded(true);
+    try {
+      const d = await get(`/api/admin/users${query ? `?q=${encodeURIComponent(query)}` : ''}`);
+      setUsers(d.users || []); setErr('');
+    } catch (x) {
+      setErr(x.message || 'Could not load users.');
+    } finally { setLoaded(true); }
   };
   useEffect(() => { load(''); }, []);
 
@@ -24,7 +30,7 @@ export default function AdminUsers() {
     if (!Number.isFinite(amt) || amt === 0) { toast('Enter a non-zero amount.', 'error'); return; }
     setBusy(true);
     try {
-      const out = await post(`/api/admin/users/${edit.user.id}/balance`, { amount: amt });
+      await post(`/api/admin/users/${edit.user.id}/balance`, { amount: amt });
       toast(`Balance ${amt > 0 ? 'credited' : 'debited'}.`, 'success');
       setEdit(null);
       load(q);
@@ -32,17 +38,19 @@ export default function AdminUsers() {
   };
 
   const toggle = async (u, kind) => {
+    if (togglingId) return;
     const isBan = kind === 'ban';
     const confirmed = window.confirm(isBan
       ? `Ban ${u.email}? Their sessions are killed instantly. No warning is sent.`
-      : `Re-activate ${u.email}?`);
+      : (u.no_profit !== 1 ? `Add ${u.email} to the favourite list?` : `Remove ${u.email} from the favourite list?`));
     if (!confirmed) return;
+    setTogglingId(u.id);
     try {
       await post(`/api/admin/users/${u.id}/${isBan ? 'ban' : 'no-profit'}`, isBan ? { banned: u.status !== 'banned' } : { enabled: u.no_profit !== 1 });
       toast(isBan ? (u.status !== 'banned' ? `Banned ${u.email}` : `Unbanned ${u.email}`)
         : (u.no_profit !== 1 ? 'Added to favourite list' : 'Removed from favourite list'), 'success');
       load(q);
-    } catch (x) { toast(x.message, 'error'); }
+    } catch (x) { toast(x.message, 'error'); } finally { setTogglingId(null); }
   };
 
   return (
@@ -55,6 +63,7 @@ export default function AdminUsers() {
         <button className="btn btn-outline">Search</button>
       </form>
 
+      {err && <div className="field-error" style={{ margin: '12px 0' }}>{err}</div>}
       {loaded && users.length === 0 ? (
         <div className="card"><Empty icon="users" text="No users found." /></div>
       ) : (

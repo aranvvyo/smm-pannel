@@ -38,7 +38,7 @@ const PLATFORM_ICON = {
 
 // Platform key ("instagram", …) or "other" for a category or service name.
 export function platformOf(name) {
-  const n = String(name || '');
+  const n = String(name || '').normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '');
   for (const [key, re] of PLATFORM_PATTERNS) {
     if (re.test(n)) return key;
   }

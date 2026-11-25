@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // INR gateway (VCGetaway) — verification suite:
-//   I1  the shared INR money math: ₹100 credit → ₹10 surcharge → ₹110 total
+//   I1  the shared INR money math: ₹100 credit → ₹0 surcharge → ₹100 total
 //   I2  fractional rupees round to whole paise; invalid amounts are rejected
 //   I3  the wallet credit is never the total the customer pays
 //   I4  the deposit page stays disconnected (GATEWAY_CONNECTED = false)
@@ -8,12 +8,12 @@
 //   I6  the proposed VCGETAWAY_* variable names are read into configuration
 //   I7  the deposit page uses the shared INR math (single source of truth)
 //   I8  a client can request an INR deposit — a PENDING record with the
-//       correct credit / 10% surcharge / total; nothing is credited
+//       correct credit / 0% surcharge / total; nothing is credited
 //   I9  invalid amounts are rejected (400) and create nothing
 //   I10 a customer "I have paid" claim is RECORDED, never treated as
 //       proof — the wallet stays untouched
 //   I11 admin verification of the actual payment credits the wallet the
-//       CREDIT amount (₹100, never ₹110), atomically with the ledger
+//       CREDIT amount (₹100, never ₹100), atomically with the ledger
 //   I12 verification is idempotent — a second verify credits nothing
 //   I13 a denied deposit credits nothing and can never be verified
 //   I14 clients cannot verify (403) and cannot read or claim another
@@ -152,12 +152,12 @@ const otherCookies = makeSession(otherUser.id);
 
 console.log('I1/I2/I3 — INR money math (integer paise only)');
 
-await t('I1: ₹100 credit → ₹10 surcharge → ₹110 total', () => {
+await t('I1: ₹100 credit → ₹0 surcharge → ₹100 total', () => {
   const credit = inrCreditPaise(100);
   assert.strictEqual(credit, 10000, '₹100 is 10000 paise');
-  assert.strictEqual(inrSurchargePaise(credit), 1000, 'the 10% surcharge on ₹100 is ₹10');
-  assert.strictEqual(inrTotalPaise(credit), 11000, 'the customer pays ₹110 total');
-  assert.strictEqual(SURCHARGE_BPS, 1000, 'the surcharge is 10% expressed in basis points');
+  assert.strictEqual(inrSurchargePaise(credit), 0, 'the 0% surcharge on ₹100 is ₹0');
+  assert.strictEqual(inrTotalPaise(credit), 10000, 'the customer pays ₹100 total');
+  assert.strictEqual(SURCHARGE_BPS, 0, 'the surcharge is 0% expressed in basis points');
 });
 
 await t('I2: fractional rupees round to whole paise; invalid and excessive amounts are rejected', () => {
@@ -175,10 +175,10 @@ await t('I3: the wallet credit is never the total the customer pays', () => {
     const credit = inrCreditPaise(rupees);
     const total = inrTotalPaise(credit);
     assert.ok(Number.isInteger(credit) && Number.isInteger(total), 'all money is integer paise');
-    assert.notStrictEqual(total, credit, 'the total must always exceed the credit');
+    assert.strictEqual(total, credit, 'the total equals the credit with zero fee');
     assert.strictEqual(total - credit, inrSurchargePaise(credit),
       'the difference between total and credit is exactly the surcharge');
-    assert.ok(total > credit, 'the customer pays more than the wallet receives');
+    assert.ok(total === credit, 'the customer pays exactly the wallet credit');
   }
 });
 
@@ -242,8 +242,8 @@ await t('I8: a client can request an INR deposit — pending record, correct mat
   const d = r.body.deposit;
   assert.strictEqual(d.status, 'pending');
   assert.strictEqual(d.credit_paise, 10000);
-  assert.strictEqual(d.surcharge_paise, 1000);
-  assert.strictEqual(d.total_paise, 11000, 'the customer pays ₹110 for a ₹100 credit');
+  assert.strictEqual(d.surcharge_paise, 0);
+  assert.strictEqual(d.total_paise, 10000, 'the customer pays ₹100 for a ₹100 credit');
   assert.ok(d.created_at > 0);
   assert.strictEqual(walletBalance(clientUser.id), before, 'creating a deposit request must never credit the wallet');
   assert.strictEqual(db.prepare('SELECT COUNT(*) c FROM transactions WHERE user_id=?').get(clientUser.id).c, 0);
@@ -276,7 +276,7 @@ await t('I10: a customer "I have paid" claim is recorded, never treated as proof
 
 console.log('I11/I12 — admin verification credits the CREDIT amount, once');
 
-await t('I11: admin verification credits the wallet the CREDIT amount (₹100, never ₹110), atomically', async () => {
+await t('I11: admin verification credits the wallet the CREDIT amount (₹100, never ₹100), atomically', async () => {
   const before = walletBalance(clientUser.id);
   const created = await call(clientInrRoutes, { method: 'POST', url: '/', body: { rupees: 100 }, cookies: clientCookies });
   const id = created.body.deposit.id;
@@ -289,13 +289,13 @@ await t('I11: admin verification credits the wallet the CREDIT amount (₹100, n
     cookies: adminCookies,
   });
   assert.strictEqual(r.statusCode, 200, JSON.stringify(r.body));
-  assert.strictEqual(r.body.inr, 10000, 'the wallet must receive the CREDIT (₹100), never the total (₹110)');
+  assert.strictEqual(r.body.inr, 10000, 'the wallet must receive the CREDIT (₹100), never the total (₹100)');
   assert.strictEqual(walletBalance(clientUser.id), before + 10000);
   const row = db.prepare('SELECT * FROM inr_deposits WHERE id=?').get(id);
   assert.strictEqual(row.status, 'verified');
   assert.strictEqual(Number(row.verified_by), adminUser.id);
   assert.ok(row.verified_at > 0);
-  assert.strictEqual(row.payment_ref, 'upi-ref-test-0001');
+  assert.strictEqual(row.payment_ref, 'UPI-REF-TEST-0001');
   assert.strictEqual(row.invoice_ref, 'INV-TEST-0001');
   assert.ok(String(row.verify_note).includes('UPI payment received'));
   const tx = db.prepare('SELECT * FROM transactions WHERE user_id=? AND ref_id=? AND type=?').get(clientUser.id, id, 'deposit');
@@ -304,19 +304,19 @@ await t('I11: admin verification credits the wallet the CREDIT amount (₹100, n
   assert.strictEqual(tx.balance_after, before + 10000);
   const meta = JSON.parse(tx.meta_json);
   assert.strictEqual(meta.method, 'inr_manual');
-  assert.strictEqual(meta.total_paise, 11000, 'the ledger records what the customer paid');
-  assert.strictEqual(meta.surcharge_paise, 1000);
+  assert.strictEqual(meta.total_paise, 10000, 'the ledger records what the customer paid');
+  assert.strictEqual(meta.surcharge_paise, 0);
 });
 
 await t('I12: verification is idempotent — a second verify credits nothing', async () => {
   const before = walletBalance(clientUser.id);
   const created = await call(clientInrRoutes, { method: 'POST', url: '/', body: { rupees: 25 }, cookies: clientCookies });
   const id = created.body.deposit.id;
-  const first = await call(adminInrRoutes, { method: 'POST', url: `/${id}/verify`, body: { reason: 'verified once' }, cookies: adminCookies });
+  const first = await call(adminInrRoutes, { method: 'POST', url: `/${id}/verify`, body: { reason: 'verified once', payment_ref: 'UTR-I12-000001' }, cookies: adminCookies });
   assert.strictEqual(first.statusCode, 200);
   assert.strictEqual(walletBalance(clientUser.id), before + 2500);
-  const second = await call(adminInrRoutes, { method: 'POST', url: `/${id}/verify`, body: { reason: 'verified twice' }, cookies: adminCookies });
-  assert.strictEqual(second.statusCode, 400);
+  const second = await call(adminInrRoutes, { method: 'POST', url: `/${id}/verify`, body: { reason: 'verified twice', payment_ref: 'UTR-I12-000001' }, cookies: adminCookies });
+  assert.strictEqual(second.statusCode, 409);
   assert.strictEqual(walletBalance(clientUser.id), before + 2500, 'the wallet may be credited exactly once');
   const txs = db.prepare('SELECT COUNT(*) c FROM transactions WHERE user_id=? AND ref_id=?').get(clientUser.id, id).c;
   assert.strictEqual(txs, 1, 'exactly one ledger entry may exist');
@@ -387,11 +387,11 @@ await t('I16: concurrent verification credits the wallet exactly once; audit det
   // transaction lets exactly one of them win — the other is refused
   // and the wallet is credited exactly once.
   const [a, b] = await Promise.all([
-    call(adminInrRoutes, { method: 'POST', url: `/${id}/verify`, body: { reason: 'first verifier' }, cookies: adminCookies }),
-    call(adminInrRoutes, { method: 'POST', url: `/${id}/verify`, body: { reason: 'second verifier' }, cookies: adminCookies }),
+    call(adminInrRoutes, { method: 'POST', url: `/${id}/verify`, body: { reason: 'first verifier', payment_ref: 'UTR-I-RACE-0001' }, cookies: adminCookies }),
+    call(adminInrRoutes, { method: 'POST', url: `/${id}/verify`, body: { reason: 'second verifier', payment_ref: 'UTR-I-RACE-0001' }, cookies: adminCookies }),
   ]);
   assert.strictEqual([a, b].filter((r) => r.statusCode === 200).length, 1, 'exactly one concurrent verify may succeed');
-  assert.strictEqual([a, b].filter((r) => r.statusCode === 400).length, 1, 'the racing verify must be refused');
+  assert.strictEqual([a, b].filter((r) => r.statusCode === 409).length, 1, 'the racing verify must be refused');
   assert.strictEqual(walletBalance(clientUser.id), before + 10000, 'the wallet may be credited exactly once');
   const txs = db.prepare('SELECT COUNT(*) c FROM transactions WHERE user_id=? AND ref_id=?').get(clientUser.id, id).c;
   assert.strictEqual(txs, 1, 'exactly one ledger entry may exist');

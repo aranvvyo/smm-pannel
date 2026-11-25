@@ -4,7 +4,7 @@ import { requireAdmin } from '../middleware/auth.js';
 import { createAdapter, maskedProvider } from '../lib/provider.js';
 import '../lib/providers/demo.js';
 import '../lib/providers/smmpost.js';
-import { syncProviderServices } from '../lib/providerSync.js';
+import { syncProviderServices, tryAcquireSyncLock, releaseSyncLock } from '../lib/providerSync.js';
 import { logSecurity } from '../middleware/auth.js';
 import { ah, sendErr } from './_helpers.js';
 import { getSetting } from '../db.js';
@@ -130,7 +130,7 @@ r.post('/:id/test', ah(async (req, res) => {
 // provider and upsert into the catalog. New services carry the provider markup
 // (falling back to global settings); existing services KEEP their admin-set
 // per-service markup so an admin override is never clobbered by a re-sync.
-r.post('/:id/sync-services', ah(async (req, res) => {
+async function runSyncServices(req, res) {
   const db = getDb();
   const p = db.prepare('SELECT * FROM providers WHERE id=?').get(req.params.id);
   if (!p) return sendErr(res, 404, 'Provider not found.');
@@ -165,6 +165,17 @@ r.post('/:id/sync-services', ah(async (req, res) => {
     pulled: list.length, added: out.added, updated: out.updated, skipped: out.skipped || 0,
     message: `Synced ${list.length} services from ${p.name}.`,
   });
+}
+
+// Admin sync and the hourly timer share one lock; a run already in progress
+// returns 409 instead of starting a second fetch+write.
+r.post('/:id/sync-services', ah(async (req, res) => {
+  if (!tryAcquireSyncLock()) return sendErr(res, 409, 'A provider sync is already running. Try again in a minute.');
+  try {
+    return await runSyncServices(req, res);
+  } finally {
+    releaseSyncLock();
+  }
 }));
 
 export default r;

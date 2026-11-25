@@ -26,7 +26,7 @@ export function startSession(res, user, ip) {
   res.cookie(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'strict',
-    secure: false, // local http hosting; flip behind reverse proxy TLS if needed
+    secure: process.env.NODE_ENV === 'production',
     maxAge: config.sessionTtlMs,
     path: '/',
   });
@@ -114,7 +114,18 @@ export function rateLimitIp(req) {
 // `detail` (optional) carries audit context — the stated reason,
 // deposit references, amounts — for events that require one. It is
 // stored in its own column so `ip` always holds an address.
+// Optional listener for security events (Discord logging). Registered once at
+// startup from index.js so this module does not depend on Discord code. A
+// listener failure never affects the security log write.
+let securityListener = null;
+export function setSecurityListener(fn) { securityListener = typeof fn === 'function' ? fn : null; }
+
 export function logSecurity(userId, email, action, ip, detail = null) {
-  getDb().prepare('INSERT INTO security_logs (user_id, email, action, ip, detail, created_at) VALUES (?,?,?,?,?,?)')
-    .run(userId || null, email || null, action, ip || null, detail, Date.now());
+  const at = Date.now();
+  const r = getDb().prepare('INSERT INTO security_logs (user_id, email, action, ip, detail, created_at) VALUES (?,?,?,?,?,?)')
+    .run(userId || null, email || null, action, ip || null, detail, at);
+  if (securityListener) {
+    try { securityListener({ id: Number(r?.lastInsertRowid) || 0, userId: userId || null, email: email || null, action, at }); }
+    catch { /* logging must never break the request */ }
+  }
 }

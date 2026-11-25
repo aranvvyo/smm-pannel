@@ -4,6 +4,7 @@ import { requireAdmin, logSecurity } from '../middleware/auth.js';
 import { config } from '../config.js';
 import { apironeCreds, apironeTestConnection } from '../lib/apirone.js';
 import { ah, sendErr } from './_helpers.js';
+import { isHiddenSettingKey } from '../lib/settingsVisibility.js';
 
 const r = Router();
 r.use(requireAdmin);
@@ -32,7 +33,8 @@ function apironeSection() {
 // GET /api/admin/settings — all non-secret config rows + masked apirone status.
 r.get('/', (req, res) => {
   const rows = getDb().prepare('SELECT key,value FROM settings WHERE key NOT IN (?,?,?)')
-    .all('apirone_account_id', 'apirone_transfer_key', 'apirone_webhook_token');
+    .all('apirone_account_id', 'apirone_transfer_key', 'apirone_webhook_token')
+    .filter((x) => !isHiddenSettingKey(x.key)); // backup_* and discord_logs_* have their own masked endpoints
   return res.json({
     settings: Object.fromEntries(rows.map((x) => [x.key, x.value])),
     payment_mode: apironeSection().mode,

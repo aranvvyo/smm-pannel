@@ -16,9 +16,11 @@ r.use(expressRaw());
 function expressRaw() {
   return (req, res, next) => {
     let data = '';
+    let size=0,rejected=false;
     req.setEncoding('utf8');
-    req.on('data', (c) => { data += c; });
+    req.on('data', (c) => {if(rejected)return;size+=Buffer.byteLength(c);if(size>65536){rejected=true;res.status(413).send('payload too large');return;}data += c;});
     req.on('end', () => {
+      if(rejected)return;
       try { req.body = data ? JSON.parse(data) : {}; } catch { req.body = {}; }
       next();
     });

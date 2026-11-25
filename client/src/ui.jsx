@@ -186,8 +186,10 @@ export function ToastProvider({ children }) {
   return (
     <ToastCtx.Provider value={toast}>
       {children}
-      <div className="toasts">
-        {items.map((t) => <div key={t.id} className={`toast ${t.kind}`}>{t.msg}</div>)}
+      <div className="toasts" role="region" aria-label="Notifications" aria-live="polite">
+        {items.map((t) => (
+          <div key={t.id} className={`toast ${t.kind}`} role={t.kind === 'error' ? 'alert' : 'status'}>{t.msg}</div>
+        ))}
       </div>
     </ToastCtx.Provider>
   );

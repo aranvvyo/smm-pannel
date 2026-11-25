@@ -54,11 +54,12 @@ export default function InrDeposits() {
   const verifyDeposit = async () => {
     if (!verify) return;
     if (reason.trim().length < 3) { toast('A reason is required (audit trail).', 'error'); return; }
+    if (!paymentRef.trim()) { toast('Enter the bank or UPI payment reference before verifying.', 'error'); return; }
     setBusyId(verify.id);
     try {
       const r = await post(`/api/admin/deposits/inr/${verify.id}/verify`, {
         reason: reason.trim(),
-        payment_ref: paymentRef.trim() || undefined,
+        payment_ref: paymentRef.trim(),
         invoice_ref: invoiceRef.trim() || undefined,
       });
       toast(`Verified — credited ${fmtInr(r.inr)}.`, 'success');
@@ -117,7 +118,7 @@ export default function InrDeposits() {
             <table>
               <thead>
                 <tr>
-                  <th>Client</th><th>Wallet credit</th><th>Surcharge (10%)</th><th>Total paid</th>
+                  <th>Client</th><th>Wallet credit</th><th>Surcharge</th><th>Total paid</th>
                   <th>Status</th><th>Created (IST)</th><th></th>
                 </tr>
               </thead>
@@ -151,7 +152,7 @@ export default function InrDeposits() {
             <div className="flex between"><span className="row-label">Email</span><span className="row-value faint">{verify.email}</span></div>
             <div className="flex between"><span className="row-label">Wallet credit</span>
               <span className="row-value" style={{ color: 'var(--success)' }}>{fmtInr(verify.credit_paise)}</span></div>
-            <div className="flex between"><span className="row-label">Customer surcharge (10%)</span><span className="row-value">{fmtInr(verify.surcharge_paise)}</span></div>
+            <div className="flex between"><span className="row-label">Customer surcharge</span><span className="row-value">{fmtInr(verify.surcharge_paise)}</span></div>
             <div className="flex between"><span className="row-label">Total paid</span><span className="row-value">{fmtInr(verify.total_paise)}</span></div>
             <div className="flex between"><span className="row-label">Status</span>{st(verify.status)}</div>
             <div className="flex between"><span className="row-label">Created</span><span className="row-value">{verify.created_ist}</span></div>
@@ -200,7 +201,7 @@ export default function InrDeposits() {
                   <label className="label">Reason for verification (required — audit trail)</label>
                   <textarea className="input" rows={3} value={reason} onChange={(e) => setReason(e.target.value)}
                     placeholder="e.g. UPI payment received and matched against the issued invoice; payment ref …" />
-                  <label className="label">Payment reference (optional)</label>
+                  <label className="label">Payment reference (required — one payment can verify one deposit only)</label>
                   <input className="input" value={paymentRef} onChange={(e) => setPaymentRef(e.target.value)}
                     placeholder="UPI / transaction reference" />
                   <label className="label">Invoice reference (optional)</label>

@@ -1,8 +1,11 @@
+import { decorateRefills, requestRefill, recoveredRefillViews } from './refills.js';
+import { recoveredHistory } from './orderRecovery.js';
 import { getDb } from '../db.js';
 import { validateCommentOrder } from './commentOrder.js';
 import { computePricing } from './money.js';
 import { createAdapter } from './provider.js';
 import { notify } from './notifier.js';
+import { enqueueOrderCreated, recordOrderClosed, CLOSED_STATUSES, fxForCharge } from './discordLogs.js';
 import { expireStaleDeposits } from './apirone.js';
 import { logSecurity } from '../middleware/auth.js';
 import {
@@ -177,6 +180,11 @@ export async function placeOrder({ user, serviceId, link, quantity, couponCode =
   db.prepare('UPDATE providers SET last_success_at=?, last_error=NULL, updated_at=? WHERE id=?')
     .run(Date.now(), Date.now(), provider.id);
 
+  // Discord log: queued only after the order and its ledger row are committed.
+  // A failure here never affects the order.
+  try { enqueueOrderCreated(db, orderId); }
+  catch (e) { console.error('[discord-logs] order-created queue failed:', String(e.message).slice(0, 160)); }
+
   try {
     notify(user.id, 'order', 'Order Created',
       `#${orderRef} — ${service.name} × ${quantity}. Accepted by supplier, ${initialStatus.replace('_', ' ')}.`);
@@ -311,9 +319,20 @@ function applySyncResult(db, order, st) {
   const currency = st.currency && String(st.currency) !== 'undefined' ? String(st.currency) : order.provider_currency;
   const startCount = Number.isFinite(Number(st.startCount)) ? Number(st.startCount) : order.start_count;
   const remains = Number.isFinite(Number(st.remains)) ? Number(st.remains) : order.remains;
+  // Store the exchange rate in force when a charge is first recorded (historical FX).
+  // An unchanged charge keeps the rate it was stored with.
+  const chargeChanged = charge !== order.provider_charge;
+  const fxStore = chargeChanged ? fxForCharge(db, currency, charge) : order.provider_fx_rate;
   db.prepare(
-    `UPDATE orders SET status=?, start_count=?, remains=?, provider_charge=?, provider_currency=?, updated_at=? WHERE id=?`
-  ).run(status, startCount, remains, charge, currency, Date.now(), order.id);
+    `UPDATE orders SET status=?, start_count=?, remains=?, provider_charge=?, provider_currency=?, provider_fx_rate=?, updated_at=? WHERE id=?`
+  ).run(status, startCount, remains, charge, currency, fxStore ?? null, Date.now(), order.id);
+
+  // Financial snapshot on closure. Repeated callbacks for the same status are a no-op
+  // (UNIQUE(order_id, status) in order_financial_snapshots).
+  if (status !== order.status && CLOSED_STATUSES.includes(status)) {
+    try { recordOrderClosed(db, order.id, status); }
+    catch (e) { console.error('[discord-logs] closure record failed:', String(e.message).slice(0, 160)); }
+  }
 
   if (status !== order.status) {
     const user = db.prepare('SELECT id FROM users WHERE id=?').get(order.user_id);
@@ -367,7 +386,7 @@ export async function cancelOrder({ admin, orderId }) {
   }
 
   const now = Date.now();
-  const remains = Math.max(0, Number(o.remains) || 0);
+  const remains = Math.min(Math.max(0, Number(o.quantity)||0), Math.max(0, Number(o.remains) || 0));
   const refundInr = supportsCancel && remains > 0
     ? Math.round((o.price_inr * remains) / Math.max(1, o.quantity))
     : 0;
@@ -386,7 +405,7 @@ export async function cancelOrder({ admin, orderId }) {
     }
     if (refundInr > 0) {
       // Atomic arithmetic: never a read-modify-write of the balance.
-      db.prepare('UPDATE users SET wallet_balance = wallet_balance + ? WHERE id=?').run(refundInr, o.user_id);
+      db.prepare('UPDATE users SET wallet_balance = wallet_balance + ?, total_spent_inr = CASE WHEN total_spent_inr >= ? THEN total_spent_inr - ? ELSE 0 END WHERE id=?').run(refundInr, refundInr, refundInr, o.user_id);
       const newBalance = Number(db.prepare('SELECT wallet_balance FROM users WHERE id=?').get(o.user_id).wallet_balance);
       db.prepare(
         `INSERT INTO transactions (user_id, type, amount_inr, balance_after, ref_id, meta_json, created_at)
@@ -399,6 +418,9 @@ export async function cancelOrder({ admin, orderId }) {
     throw e;
   }
 
+  try { recordOrderClosed(db, o.id, 'CANCELED', now); }
+  catch (e) { console.error('[discord-logs] closure record failed:', String(e.message).slice(0, 160)); }
+
   logSecurity(admin?.id, admin?.email, 'cancel_order', 'admin');
   notify(o.user_id, 'order', 'Order Canceled',
     `#${o.order_ref} was canceled${refundInr > 0 ? ` — ${(refundInr / 100).toFixed(2)} INR refunded.` : '.'}`);
@@ -406,30 +428,9 @@ export async function cancelOrder({ admin, orderId }) {
 }
 
 export async function refillOrder({ admin, orderId }) {
-  const db = getDb();
-  const o = db.prepare('SELECT * FROM orders WHERE id=?').get(orderId);
-  if (!o) { const e = new Error('Order not found.'); e.code = '404'; throw e; }
-  const provider = db.prepare('SELECT * FROM providers WHERE id=?').get(o.provider_id);
-  if (!provider) { const e = new Error('Provider not found.'); e.code = '404'; throw e; }
-  const service = db.prepare('SELECT * FROM services WHERE id=?').get(o.service_id);
-  if (service?.refill !== 1) { const e = new Error('This service does not support refill.'); e.code = 'NO_REFILL'; throw e; }
-
-  let upstream;
-  try {
-    upstream = await createAdapter(provider.adapter, provider).refill(o.provider_order_id || o.order_ref);
-  } catch (e) {
-    db.prepare('UPDATE providers SET last_error=?, updated_at=? WHERE id=?').run(String(e.message).slice(0, 300), Date.now(), provider.id);
-    const err = new ProviderError(`Provider refused the refill: ${e.message}`); throw err;
-  }
-
-  const now = Date.now();
-  const upStatus = String(upstream?.status || 'IN_PROGRESS').toUpperCase();
-  db.prepare("UPDATE orders SET status=?, start_count=0, remains=quantity, updated_at=? WHERE id=?")
-    .run(normalizeStatus(upStatus), now, o.id);
-
+  const result = await requestRefill({db:getDb(),user:admin,orderId});
   logSecurity(admin?.id, admin?.email, 'refill_order', 'admin');
-  notify(o.user_id, 'order', 'Order Refilled', `#${o.order_ref} has been refilled.`);
-  return { ok: true, status: normalizeStatus(upStatus) };
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -449,11 +450,11 @@ export function orderWithService(db, orderId) {
      WHERE o.id=?`).get(orderId);
   if (!o) return null;
   const { base_cost_inr: _bc, ...masked } = o; // safety (not in projection anyway)
-  return masked;
+  return decorateRefills(db,[masked])[0];
 }
 
 export function userOrders(db, userId) {
-  return db.prepare(
+  const current = db.prepare(
     `SELECT o.order_ref, o.id, o.service_id, o.link, o.quantity, o.price_inr, o.discount_inr,
             o.status, o.start_count, o.remains, o.created_at,
             s.name AS service_name, s.speed_hint, c.name AS category_name
@@ -462,4 +463,8 @@ export function userOrders(db, userId) {
      LEFT JOIN categories c ON c.id = s.category_id
      WHERE o.user_id=? ORDER BY o.created_at DESC LIMIT 200`
   ).all(userId);
+  const views = recoveredRefillViews(db, userId);
+  const historical = recoveredHistory(db, userId).map((r) => ({ ...r, refill: views.get(r.id) || null }));
+  return [...decorateRefills(db,current), ...historical]
+    .sort((a, b) => (b.created_at ?? b.imported_at) - (a.created_at ?? a.imported_at)).slice(0, 200);
 }

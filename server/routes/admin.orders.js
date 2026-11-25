@@ -94,6 +94,7 @@ r.post('/:id/refill', ah(async (req, res) => {
     return res.json(out);
   } catch (e) {
     if (e.code === '404') return sendErr(res, 404, e.message);
+    if (e.status) return sendErr(res,e.status,e.message,e.code);
     if (e.code === 'NO_REFILL') return sendErr(res, 400, e.message);
     if (e.code === 'PROVIDER_ERROR') return sendErr(res, 502, e.message);
     return sendErr(res, 502, `Refill failed: ${e.message}`);

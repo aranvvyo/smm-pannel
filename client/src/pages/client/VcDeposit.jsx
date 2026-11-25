@@ -75,8 +75,8 @@ export default function VcDeposit() {
 
   // Money math — all integer paise, from the shared INR helpers (the
   // single source of truth). The customer picks how much wallet CREDIT
-  // they want; a transparent 10% customer surcharge is added on top to
-  // reach the final payable. The wallet is credited the CREDIT amount
+  // they want; there is currently no customer surcharge (0%), so the
+  // final payable equals the credit. The wallet is credited the CREDIT amount
   // only — never the total.
   const creditPaise = useMemo(() => inrCreditPaise(rupees) || 0, [rupees]);
   const surchargePaise = inrSurchargePaise(creditPaise);
@@ -145,6 +145,7 @@ export default function VcDeposit() {
       setActive(d.deposit);
       setHist((h) => [d.deposit, ...h.filter((x) => x.id !== d.deposit.id)]);
       setRupees('');
+      if (d.deposit.checkout_url) window.location.assign(d.deposit.checkout_url);
       toast(`Deposit requested — pay ${fmtInr(d.deposit.total_paise)} (includes ${fmtInr(d.deposit.surcharge_paise)} customer surcharge).`, 'success');
     } catch (x) {
       if (isDepositMaintenanceError(x)) maint.markMaintenance('inr', x.message);
@@ -241,7 +242,7 @@ export default function VcDeposit() {
                 <div>
                   <div className="vc-amount">{showAny ? fmtInr(showTotal) : '₹ —'}</div>
                   <div className="vc-amount-sub">
-                    {showAny ? `total payable · includes ${(SURCHARGE_BPS / 100).toFixed(0)}% customer surcharge` : 'enter an amount to preview'}
+                    {showAny ? (SURCHARGE_BPS > 0 ? `total payable · includes ${(SURCHARGE_BPS / 100).toFixed(0)}% customer surcharge` : 'total payable · no customer surcharge') : 'enter an amount to preview'}
                   </div>
                 </div>
                 <div className="vc-foot">
@@ -280,7 +281,7 @@ export default function VcDeposit() {
                 onChange={(e) => setRupees(e.target.value)}
               />
               <p className="faint" style={{ fontSize: '0.82rem', marginTop: 8 }}>
-                Minimum deposit ₹1.00. No maximum deposit limit. A 10% customer surcharge is added to your payment.
+                Minimum deposit ₹1.00. No maximum deposit limit. There is no customer surcharge: you pay exactly the amount you deposit.
               </p>
               {err && <div className="field-error"><Icon name="alert" size={15} /> {err}</div>}
               <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: 16 }} disabled={busy || !valid || inrOff}>
@@ -307,7 +308,7 @@ export default function VcDeposit() {
                 <span className="vc-k">
                   <Icon name="percent" size={15} />
                   Customer surcharge
-                  <span className="vc-surcharge-badge">10%</span>
+                  <span className="vc-surcharge-badge">0%</span>
                 </span>
                 <span className="vc-v">{showAny ? fmtInr(showSurcharge) : '—'}</span>
               </div>
@@ -317,8 +318,8 @@ export default function VcDeposit() {
               <span className="vc-v">{showAny ? fmtInr(showTotal) : '—'}</span>
             </div>
             <p className="faint" style={{ fontSize: '0.8rem', marginTop: 10, lineHeight: 1.5 }}>
-              The customer surcharge covers payment processing and is shown up front —
-              the amount credited to your wallet is exactly the credit figure above.
+              There is no customer surcharge. The amount credited to your wallet is exactly
+              the credit figure above.
             </p>
           </div>
 
@@ -336,7 +337,8 @@ export default function VcDeposit() {
                 </div>
               )}
 
-              {active.status === 'pending' && (
+              {active.checkout_url && ['pending', 'awaiting_verification'].includes(active.status) && <a className="btn btn-primary" href={active.checkout_url} style={{ marginTop: 14 }}>Continue to UPI checkout</a>}
+              {active.status === 'pending' && !active.checkout_url && (
                 <>
                   <div className="qr-section" style={{ marginTop: 14 }}>
                     {qrUrl ? (

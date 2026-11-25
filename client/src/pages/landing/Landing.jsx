@@ -1,14 +1,30 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { get } from '../../api.js';
 import { useCountUp, Icon } from '../../ui.jsx';
 
-// The 3D hero is lazy-loaded: three.js + React Three Fiber are code-split
-// into their own chunk, so the homepage renders fully before any 3D code
-// downloads. WebGL/reduced-motion/model-failure fallbacks live in
-// components/HeroScene.jsx.
-const HeroScene = lazy(() => import('../../components/HeroScene.jsx'));
+// The hero shows a static order preview (no WebGL). It is labelled as an
+// example, so it is never mistaken for live delivery data.
+function OrderPreview({ service }) {
+  const name = service?.name || 'Instagram Followers';
+  const cat = service?.category || 'Instagram';
+  const rate = service ? fmtPrice(service.price_per_1k) : '—';
+  return (
+    <div className="order-preview" aria-label="Example order preview">
+      <div className="op-head">
+        <span className="op-title">Example order</span>
+        <span className="badge badge-b">In progress</span>
+      </div>
+      <div className="op-name">{name}</div>
+      <div className="op-sub">{cat} · auto-delivery</div>
+      <div className="op-bar" role="presentation"><span style={{ width: '62%' }} /></div>
+      <div className="op-row"><span>Delivered</span><b>62%</b></div>
+      <div className="op-row"><span>Price per 1,000</span><b>{rate}</b></div>
+      <div className="op-row"><span>Status</span><b>Live tracking on your orders page</b></div>
+    </div>
+  );
+}
 
 const CAT_COLORS = {
   Instagram: '#e1306c', YouTube: '#ff0000', TikTok: '#25f4ee', Telegram: '#229ED9',
@@ -168,9 +184,7 @@ export default function Landing() {
               <Stat n={stats.completed} label="Completed" />
             </div>
           </div>
-          <Suspense fallback={<div className="hero3d-skeleton" aria-hidden="true" />}>
-            <HeroScene />
-          </Suspense>
+          <OrderPreview service={preview[0]} />
         </div>
       </section>
 

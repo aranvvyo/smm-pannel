@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { initializeYoupi, processYoupiWebhook, createYoupiPayment, validYoupiSignature, youpiAmountPaise } from '../server/lib/youpi.js';
+
+const db = new DatabaseSync(':memory:');
+db.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, wallet_balance INTEGER);
+CREATE TABLE inr_deposits (id INTEGER PRIMARY KEY, user_id INTEGER, order_id TEXT, total_paise INTEGER, credit_paise INTEGER, status TEXT, payment_ref TEXT UNIQUE, invoice_ref TEXT, verified_at INTEGER, verify_note TEXT);
+CREATE TABLE transactions (user_id INTEGER,type TEXT,amount_inr INTEGER,balance_after INTEGER,ref_id INTEGER,meta_json TEXT,created_at INTEGER);
+INSERT INTO users VALUES (1,500);
+INSERT INTO inr_deposits (id,user_id,order_id,total_paise,credit_paise,status) VALUES (1,1,'ORD-1',110,100,'pending'),(2,1,'ORD-2',220,200,'pending');`);
+initializeYoupi(db);
+const settings = { enabled: true, autoCredit: true, secret: 'fixture-secret', merchantId: 'fixture-merchant', apiUrl: 'http://127.0.0.1:6100', publicUrl: 'https://store.invalid' };
+const deposit = db.prepare('SELECT * FROM inr_deposits WHERE id=1').get();
+let requests = 0;
+const transport = async (url, options) => {
+  requests++;
+  assert.equal(options.headers['Idempotency-Key'], 'ORD-1');
+  assert.equal(JSON.parse(options.body).amount, '1.10');
+  return { ok: true, json: async () => ({ orderId: 'ORD-1', amount: '1.10', paymentId: 'payment-1' }) };
+};
+await createYoupiPayment(db, deposit, settings, transport);
+await createYoupiPayment(db, deposit, settings, transport);
+assert.equal(requests, 1);
+assert.equal(db.prepare('SELECT checkout_url FROM youpi_payments WHERE deposit_id=1').get().checkout_url, 'https://store.invalid/checkout/payment-1');
+const event = { event: 'SUCCESS', method: 'UPI', currency: 'INR', orderId: 'ORD-1', paymentId: 'payment-1', amount: '1.10', amountPaise: 110, utr: '123456789012' };
+function deliver(payload, configuration = settings) {
+  const body = Buffer.from(JSON.stringify(payload));
+  const signature = 'sha256=' + createHmac('sha256', settings.secret).update(body).digest('hex');
+  return processYoupiWebhook(db, body, signature, configuration);
+}
+assert.equal(validYoupiSignature(Buffer.from('{}'), 'broken', settings.secret), false);
+assert.equal(processYoupiWebhook(db, Buffer.from('{}'), 'sha256=' + '0'.repeat(64), settings).status, 401);
+assert.equal(youpiAmountPaise('1.001'), null);
+assert.equal(youpiAmountPaise('1e2'), null);
+assert.equal(youpiAmountPaise('0.01'), 1);
+assert.equal(deliver({ ...event, method: 'COD' }).status, 400);
+assert.equal(deliver({ ...event, currency: 'USD' }).status, 400);
+assert.equal(deliver({ ...event, amount: '1.11', amountPaise: 111 }).status, 409);
+assert.equal(deliver({ ...event, amountPaise: 111 }).status, 400);
+assert.equal(deliver({ ...event, paymentId: 'unknown' }).status, 404);
+assert.equal(deliver(event, { ...settings, autoCredit: false }).status, 503);
+assert.equal(db.prepare('SELECT wallet_balance FROM users WHERE id=1').get().wallet_balance, 500);
+assert.equal(deliver(event).credited, true);
+assert.equal(deliver(event).credited, false);
+assert.equal(db.prepare('SELECT wallet_balance FROM users WHERE id=1').get().wallet_balance, 600);
+assert.equal(db.prepare('SELECT COUNT(*) AS count FROM transactions').get().count, 1);
+db.prepare('INSERT INTO youpi_payments (deposit_id,order_id,payment_id,checkout_url) VALUES (2,?,?,?)').run('ORD-2', 'payment-2', 'https://store.invalid/checkout/payment-2');
+assert.equal(deliver({ ...event, orderId: 'ORD-2', paymentId: 'payment-2', amount: '2.20', amountPaise: 220 }).status, 409);
+const secondEvent = { ...event, orderId: 'ORD-2', paymentId: 'payment-2', amount: '2.20', amountPaise: 220, utr: '223456789012' };
+db.exec("CREATE TRIGGER reject_ledger BEFORE INSERT ON transactions BEGIN SELECT RAISE(ABORT, 'fixture failure'); END");
+assert.throws(() => deliver(secondEvent), /fixture failure/);
+assert.equal(db.prepare('SELECT credited_at FROM youpi_payments WHERE deposit_id=2').get().credited_at, null);
+assert.equal(db.prepare('SELECT status FROM inr_deposits WHERE id=2').get().status, 'pending');
+assert.equal(db.prepare('SELECT wallet_balance FROM users WHERE id=1').get().wallet_balance, 600);
+db.close();
+console.log('YouPI checks passed: exact amounts, signatures, checkout binding, UPI-only credit, replay/UTR deduplication and transactional rollback.');

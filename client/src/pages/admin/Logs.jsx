@@ -36,15 +36,22 @@ const KIND = {
 export default function AdminLogs() {
   const [logs, setLogs] = useState([]);
   const [loaded, setLoaded] = useState(false);
+  const [err, setErr] = useState('');
 
   useEffect(() => {
-    get('/api/admin/logs?limit=200').then((d) => { setLogs(d.logs); setLoaded(true); });
+    let alive = true;
+    get('/api/admin/logs?limit=200')
+      .then((d) => { if (alive) { setLogs(d.logs || []); setErr(''); } })
+      .catch((x) => { if (alive) setErr(x.message || 'Could not load the audit log.'); })
+      .finally(() => { if (alive) setLoaded(true); });
+    return () => { alive = false; };
   }, []);
 
   return (
     <>
       <h1 className="page-title">Audit Logs</h1>
       <p className="page-sub">Security events with IST timestamps and client IPs.</p>
+      {err && <div className="field-error" style={{ marginBottom: 12 }}>{err}</div>}
 
       {loaded && logs.length === 0 ? (
         <div className="card"><Empty icon="shield" text="No logged events yet." /></div>

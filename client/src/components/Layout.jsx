@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Link, useNavigate, NavLink } from 'react-router-dom';
+import { Link, useNavigate, useLocation, NavLink } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { usePoll, useToast, fmtInr, Icon } from '../ui.jsx';
 import { get } from '../api.js';
@@ -9,24 +9,61 @@ export function Layout({ children }) {
     <>
       {children}
       <footer className="site-footer">
-        <div className="container">
-          <b style={{ color: 'var(--muted)' }}>InstaSMM</b>{' '}
-          <span className="faint">SMM panel &middot; crypto deposits &middot; &copy; {new Date().getFullYear()} instasmm.store</span>
-          {' '}
-          <Link to="/terms" className="faint" style={{ marginLeft: 8 }}>Terms</Link>
-          {' '}
-          <Link to="/refund-policy" className="faint" style={{ marginLeft: 8 }}>Refund &amp; Payment Policy</Link>
+        <div className="container site-footer-grid">
+          <div className="site-footer-brand">
+            <div className="logo"><span className="logo-mark"><Icon name="logo" size={18} stroke={2} style={{ color: '#fff' }} /></span>InstaSMM</div>
+            <p className="faint">SMM panel with auto-delivery and instant wallet top-ups.</p>
+          </div>
+          <nav className="site-footer-col" aria-label="Account">
+            <b>Account</b>
+            <Link to="/dashboard">Dashboard</Link>
+            <Link to="/order">New order</Link>
+            <Link to="/orders">My orders</Link>
+            <Link to="/wallet">Wallet</Link>
+          </nav>
+          <nav className="site-footer-col" aria-label="Help and policies">
+            <b>Help</b>
+            <Link to="/tickets">Support tickets</Link>
+            <Link to="/terms">Terms</Link>
+            <Link to="/refund-policy">Refund &amp; Payment Policy</Link>
+            <Link to="/privacy">Privacy</Link>
+          </nav>
+          <p className="site-footer-copy faint">&copy; {new Date().getFullYear()} instasmm.store</p>
         </div>
       </footer>
     </>
   );
 }
 
+// Mobile bottom tab bar for signed-in customers (phones and Android). Desktop
+// keeps the top navigation; this bar is hidden at 1080px and wider.
+function BottomTabs({ hidden = false }) {
+  const tabs = [
+    ['/dashboard', 'dashboard', 'Home'],
+    ['/order', 'order', 'Order'],
+    ['/orders', 'list', 'Orders'],
+    ['/wallet', 'wallet', 'Wallet'],
+    ['/profile', 'user', 'Profile'],
+  ];
+  return (
+    <nav className={'bottom-tabs hide-desktop' + (hidden ? ' is-hidden' : '')} aria-label="Quick navigation" aria-hidden={hidden || undefined}>
+      {tabs.map(([to, icon, label]) => (
+        <NavLink key={to} to={to} className={({ isActive }) => 'bottom-tab' + (isActive ? ' active' : '')}>
+          <Icon name={icon} size={20} stroke={1.9} />
+          <span>{label}</span>
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
 export function Navbar({ links = [], wallet = null, admin = false }) {
   const { user, logout, adminLogout } = useAuth();
   const nav = useNavigate();
+  const { pathname } = useLocation();
   const toast = useToast();
   const [unread, setUnread] = useState(0);
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const menuRef = useRef(null);
@@ -87,6 +124,7 @@ export function Navbar({ links = [], wallet = null, admin = false }) {
   const avatarChar = (user?.name || user?.email || 'U').charAt(0).toUpperCase();
 
   return (
+    <>
     <nav className="nav">
       <div className="container">
         <div className="nav-inner">
@@ -195,5 +233,7 @@ export function Navbar({ links = [], wallet = null, admin = false }) {
         )}
       </div>
     </nav>
+      {!admin && user && <BottomTabs hidden={mobileOpen} />}
+    </>
   );
 }

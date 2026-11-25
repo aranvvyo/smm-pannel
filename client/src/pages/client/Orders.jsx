@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { get } from '../../api.js';
-import { usePoll, fmtInr, timeAgo, StatusBadge, Empty } from '../../ui.jsx';
+import { Link } from 'react-router-dom';
+import { get, post } from '../../api.js';
+import { usePoll, useToast, fmtInr, timeAgo, StatusBadge, Empty } from '../../ui.jsx';
 
-const FILTERS = ['ALL', 'PENDING', 'IN_PROGRESS', 'PARTIAL', 'COMPLETED', 'CANCELED', 'CANCELLED', 'FAILED', 'REFUNDED'];
+const FILTERS = ['ALL', 'UNKNOWN', 'CANCELLED', 'PENDING', 'IN_PROGRESS', 'PARTIAL', 'COMPLETED', 'CANCELED', 'FAILED', 'REFUNDED'];
 
 // Delivered = ordered − remaining. A thin bar makes live progress
 // obvious without waiting for a status flip.
@@ -31,6 +32,22 @@ export default function Orders() {
   const [orders, setOrders] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [filter, setFilter] = useState('ALL');
+  const [q, setQ] = useState('');
+  const [refillBusy,setRefillBusy]=useState(null);
+  const [refillError,setRefillError]=useState('');
+  const toast=useToast();
+  async function refill(order){
+    if(refillBusy!==null)return;
+    setRefillBusy(order.id);setRefillError('');
+    try{
+      const result=await post(`/api/orders/${order.id}/refill`,{});
+      toast(result.message,'success');
+    }catch(e){setRefillError(e.message);}
+    finally{
+      try{setOrders((await get('/api/orders')).orders);}catch{setRefillError('Could not refresh refill status. Check again before retrying.');}
+      setRefillBusy(null);
+    }
+  }
 
   usePoll(async () => {
     const d = await get('/api/orders');
@@ -44,50 +61,74 @@ export default function Orders() {
     return c;
   }, [orders]);
 
-  const visible = useMemo(
-    () => (filter === 'ALL' ? orders : orders.filter((o) => o.status === filter)),
-    [orders, filter]
-  );
+  // Search matches order ID, service name and the link/username; status chips narrow further.
+  const visible = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return orders.filter((o) => (filter === 'ALL' || o.status === filter)
+      && (!needle || [o.order_ref, o.service_name, o.link].some((v) => String(v || '').toLowerCase().includes(needle))));
+  }, [orders, filter, q]);
 
   return (
     <>
       <h1 className="page-title">My Orders</h1>
       <p className="page-sub">Live status of every order — updates automatically.</p>
+      {refillError&&<div className="field-error" role="alert">{refillError}</div>}
 
-      <div className="filter-chips">
-        {FILTERS.filter((f) => f === 'ALL' || counts[f]).map((s) => (
-          <button key={s} className={`chip ${filter === s ? 'active' : ''}`} onClick={() => setFilter(s)}>
-            {s} ({counts[s] ?? 0})
-          </button>
-        ))}
+      <div className="filter-bar">
+        <div className="input-shell filter-search">
+          <input className="input-inner" type="search" value={q} onChange={(e) => setQ(e.target.value)}
+            placeholder="Search order ID, service or link" aria-label="Search orders" />
+        </div>
+        <div className="filter-bar" style={{ margin: 0 }} role="group" aria-label="Filter by status">
+          {FILTERS.filter((f) => f === 'ALL' || counts[f]).map((s) => (
+            <button key={s} type="button" className="chip" aria-pressed={filter === s} onClick={() => setFilter(s)}>
+              {s.replace('_', ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase())}
+              <span className="chip-count">{counts[s] ?? 0}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {loaded && visible.length === 0 ? (
-        <div className="card"><Empty icon="package" text={filter === 'ALL' ? 'You haven\'t placed any orders yet.' : 'No orders with this status.'} /></div>
+        <div className="card"><Empty icon="package" text={orders.length === 0 ? 'You haven\'t placed any orders yet.' : q.trim() ? 'No orders match your search.' : 'No orders with this status.'} /></div>
       ) : (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
             <table>
               <thead>
-                <tr><th>Order</th><th>Service</th><th>Qty</th><th>Progress</th><th>Status</th><th>Price</th><th>When</th></tr>
+                <tr><th>Order</th><th>Service</th><th>Qty</th><th>Progress</th><th>Status</th><th>Price</th><th>When</th><th><span className="sr-only">Actions</span></th></tr>
               </thead>
               <tbody>
                 {visible.map((o) => (
                   <tr key={o.id} id={`o${o.id}`}>
                     <td className="mono" style={{ color: 'var(--info)' }}>{o.order_ref}</td>
-                    <td>{o.service_name}<div className="faint" style={{ fontSize: '0.8rem' }}>{o.category_name}</div></td>
-                    <td>{Number(o.quantity).toLocaleString()}</td>
+                    <td>{o.service_name}{o.manually_imported && <span className="badge badge-info" style={{ marginLeft: 6 }} title="Recovered by InstaSMM support from your records">Imported (manual)</span>}<div className="faint" style={{ fontSize: '0.8rem' }}>{o.category_name}</div></td>
+                    <td>{o.quantity == null ? 'Unknown' : Number(o.quantity).toLocaleString()}</td>
                     <td>
-                      {['IN_PROGRESS', 'PARTIAL', 'COMPLETED'].includes(o.status)
+                      {!o.manually_imported && ['IN_PROGRESS', 'PARTIAL', 'COMPLETED'].includes(o.status)
                         ? <ProgressCell o={o} />
                         : <span className="faint">—</span>}
                     </td>
                     <td><StatusBadge status={o.status} /></td>
                     <td>
-                      {fmtInr(o.price_inr)}
+                      {o.price_inr == null ? 'Not recorded' : fmtInr(o.price_inr)}
                       {o.discount_inr > 0 && <div className="faint" style={{ fontSize: '0.78rem' }}>−{fmtInr(o.discount_inr)} coupon</div>}
                     </td>
-                    <td className="faint">{timeAgo(o.created_at)}</td>
+                    <td className="faint">{o.created_at ? timeAgo(o.created_at) : 'Date unknown'}</td>
+                    <td>
+                      {o.refill&&!o.refill.supported&&<p className="faint" style={{fontSize:'0.78rem',maxWidth:220,whiteSpace:'normal'}}>Refill is not offered for this service.</p>}
+                      {o.refill?.supported&&<div style={{minWidth:180,maxWidth:260}}>
+                        <button type="button" className="btn btn-outline btn-sm" disabled={refillBusy!==null||!o.refill.eligible} onClick={()=>refill(o)}>{refillBusy===o.id?'Requesting…':'Request refill'}</button>
+                        {o.refill.reason&&<p className="faint" style={{fontSize:'0.78rem',whiteSpace:'normal'}}>{o.refill.reason}</p>}
+                        {o.refill.next_eligible_at&&<p className="faint">Retry after {new Date(o.refill.next_eligible_at).toLocaleString()}</p>}
+                        {!!o.refill.history.length&&<details><summary>Refill history ({o.refill.history.length})</summary>{o.refill.history.map(r=><p key={r.id} className="faint" style={{fontSize:'0.78rem',whiteSpace:'normal'}}>{r.status} · {new Date(r.requested_at).toLocaleString()}{r.reason&&` · ${r.reason.replaceAll('_',' ').toLowerCase()}`}</p>)}</details>}
+                      </div>}
+                      {o.service_id && !o.manually_imported && (
+                        <Link className="btn btn-ghost btn-sm" to={`/order?service=${encodeURIComponent(o.service_id)}&qty=${encodeURIComponent(o.quantity)}`}>
+                          Reorder
+                        </Link>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

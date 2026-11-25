@@ -3,20 +3,15 @@
 // Rules this component enforces:
 //  - three.js / React Three Fiber / drei are code-split (React.lazy) so the
 //    public homepage renders its content BEFORE any 3D code loads.
-//  - The hero shows the original InstaSMM "Digital Growth Core" product model
-//    (client/public/models/instasmm-growth-core.glb, see
-//    client/public/models/README.md). VITE_HERO_MODEL_URL can point elsewhere.
+//  - The hero shows a locally constructed 3D Instagram app badge.
 //  - WebGL-unavailable browsers, model-load failures and
 //    prefers-reduced-motion all degrade to a static, fully usable page.
 //  - The canvas takes horizontal drags only (touch-action: pan-y), so vertical
 //    scrolling and every other page interaction is never blocked.
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Icon } from '../ui.jsx';
 
 const HeroCanvas = lazy(() => import('./HeroCanvas.jsx'));
-
-// Model path (override with VITE_HERO_MODEL_URL at build time).
-const MODEL_URL = import.meta.env.VITE_HERO_MODEL_URL || '/models/instasmm-growth-core.glb';
 
 function webglAvailable() {
   try {
@@ -44,39 +39,31 @@ function SceneLoading() {
   );
 }
 
-// Neutral abstract placeholder art — deliberately NOT a character.
+// Static Instagram badge when 3D is disabled.
 function PlaceholderArt() {
-  return (
-    <svg className="orb-art" viewBox="0 0 150 150" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="pg1" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#34d399" />
-          <stop offset="100%" stopColor="#22d3ee" />
-        </linearGradient>
-        <radialGradient id="pg2" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#34d399" stopOpacity="0.55" />
-          <stop offset="100%" stopColor="#34d399" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <circle cx="75" cy="75" r="62" fill="url(#pg2)" opacity="0.5" />
-      <circle className="orb-ring" cx="75" cy="75" r="56" stroke="url(#pg1)" strokeWidth="1.5" strokeDasharray="2 7" strokeLinecap="round" />
-      <circle className="orb-ring reverse" cx="75" cy="75" r="42" stroke="#22d3ee" strokeWidth="1" opacity="0.55" strokeDasharray="36 10" />
-      <circle cx="75" cy="75" r="26" stroke="url(#pg1)" strokeWidth="1" opacity="0.7" />
-      <circle cx="75" cy="75" r="8" fill="url(#pg1)" />
-    </svg>
-  );
+  return <svg className="orb-art" viewBox="0 0 150 150" fill="none" aria-hidden="true">
+    <defs><linearGradient id="instagram-fallback" x1="0" y1="1" x2="1" y2="0"><stop stopColor="#ffce55" /><stop offset=".45" stopColor="#e92a81" /><stop offset="1" stopColor="#594acb" /></linearGradient></defs>
+    <rect x="16" y="16" width="118" height="118" rx="29" fill="url(#instagram-fallback)" />
+    <rect x="37" y="37" width="76" height="76" rx="23" stroke="white" strokeWidth="8" />
+    <circle cx="75" cy="75" r="19" stroke="white" strokeWidth="8" /><circle cx="100" cy="50" r="6" fill="white" />
+  </svg>;
 }
 
-function ScenePlaceholder({ label }) {
+function ScenePlaceholder({ label, platform }) {
   return (
     <div className="scene-placeholder">
-      <PlaceholderArt />
+      {platform === 'instagram' ? <PlaceholderArt /> : <div className={`logo-static logo-static-${platform}`}><Icon name={{telegram:'send', x:'birds', youtube:'play', facebook:'thumbsUp'}[platform]} size={64} /></div>}
       <span style={{ fontSize: '0.85rem', maxWidth: 280, lineHeight: 1.5 }}>{label}</span>
     </div>
   );
 }
 
+const LOGOS = [{ key: 'instagram', name: 'Instagram' }, { key: 'telegram', name: 'Telegram' }, { key: 'x', name: 'X' }, { key: 'youtube', name: 'YouTube' }, { key: 'facebook', name: 'Facebook' }];
+
 export default function HeroScene() {
+  const [slide, setSlide] = useState(0);
+  const gesture = useRef(null);
+  const move = (delta) => setSlide((v) => (v + delta + LOGOS.length) % LOGOS.length);
   const [canGL, setCanGL] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -91,13 +78,17 @@ export default function HeroScene() {
 
   return (
     <div className="hero3d">
-      <div className="hero3d-frame">
+      <div className="hero3d-frame" role="region" aria-label="3D social app logos" aria-roledescription="carousel"
+        onPointerDown={(e) => { if (e.target.closest('button')) return; gesture.current = { x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
+        onPointerUp={(e) => { const start = gesture.current; gesture.current = null; if (!start) return; const dx = e.clientX - start.x, dy = e.clientY - start.y; if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) move(dx < 0 ? 1 : -1); }}
+        onPointerCancel={() => { gesture.current = null; }}
+      >
         {enabled && canGL && !failed ? (
           <Suspense fallback={<SceneLoading />}>
-            <HeroCanvas modelUrl={MODEL_URL} onError={() => setFailed(true)} />
+            <HeroCanvas platform={LOGOS[slide].key} onError={() => setFailed(true)} />
           </Suspense>
         ) : (
-          <ScenePlaceholder label={
+          <ScenePlaceholder platform={LOGOS[slide].key} label={
             failed
               ? 'The 3D view is unavailable on this device.'
               : canGL
@@ -117,11 +108,16 @@ export default function HeroScene() {
           <span>{enabled ? 'Disable 3D' : 'Enable 3D'}</span>
         </button>
       </div>
+      <div className="logo-slider-controls">
+        <button type="button" aria-label="Previous logo" onClick={() => move(-1)}>←</button>
+        <div className="logo-slider-center"><span aria-live="polite">{LOGOS[slide].name}</span><div className="logo-slider-dots" role="group" aria-label="Choose logo">{LOGOS.map((logo, index) => <button key={logo.key} type="button" aria-label={`Show ${logo.name}`} aria-pressed={slide === index} className={slide === index ? 'active' : ''} onClick={() => setSlide(index)} />)}</div></div>
+        <button type="button" aria-label="Next logo" onClick={() => move(1)}>→</button>
+      </div>
       <p className="scene-caption">
         {failed
           ? 'Everything on this page still works without the 3D view.'
           : enabled && canGL
-            ? 'Drag to turn the model. Use the toggle above to switch 3D off.'
+            ? 'Swipe left or right to explore. You can also use the arrows.'
             : 'Use the toggle above to switch the 3D model on.'}
       </p>
     </div>

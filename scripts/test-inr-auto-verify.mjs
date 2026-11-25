@@ -151,10 +151,10 @@ await t('redaction removes the key from logged or returned text', () => {
 });
 
 // ---- Deposit creation and amounts ----------------------------------------
-await t('₹100 request creates a deposit: credit ₹100, total ₹110, unique ORD order id', () => {
+await t('₹100 request creates a deposit: credit ₹100, total ₹100, unique ORD order id', () => {
   const d = newDeposit(100);
   assert.strictEqual(Number(d.credit_paise), 10000);
-  assert.strictEqual(Number(d.total_paise), 11000);
+  assert.strictEqual(Number(d.total_paise), 10000);
   assert.ok(/^ORD\d{6}[A-Z2-9]{6}$/.test(d.order_id));
 });
 await t('amounts that round to zero paise are rejected by the shared parser', () => {
@@ -172,7 +172,7 @@ await t('a sub-₹1 credit is rejected at creation: no row, no gateway call', ()
 await t('a ₹1.00 credit is accepted (documented minimum, inclusive)', () => {
   const d = newDeposit(1);
   assert.strictEqual(d.credit_paise, 100);
-  assert.strictEqual(d.total_paise, 110);
+  assert.strictEqual(d.total_paise, 100);
 });
 
 // ---- Verification outcomes (flag off, so nothing can credit) -------------
@@ -206,7 +206,7 @@ await t('wrong order id in a SUCCESS reply does not credit', async () => {
 });
 await t('wrong amount in a SUCCESS reply does not credit (short, over, or credit-only)', async () => {
   setAutoCredit(true);
-  for (const amt of [10000, 10999, 11001, 0]) {
+  for (const amt of [9999, 10001, 11000, 0]) {
     const d = newDeposit(100);
     reply({ order_id: d.order_id, status: 'SUCCESS', amount_paise: amt });
     const before = wallet();
@@ -232,7 +232,7 @@ await t('malformed reply, timeout and unavailable gateway leave the wallet uncha
 // ---- Crediting -----------------------------------------------------------
 await t('verified SUCCESS is NOT credited while autoCreditEnabled is false', async () => {
   const d = newDeposit(100);
-  reply({ order_id: d.order_id, status: 'SUCCESS', amount_paise: 11000 });
+  reply({ order_id: d.order_id, status: 'SUCCESS', amount_paise: Number(d.total_paise) });
   const before = wallet();
   const out = await ver.verifyDepositOnce({ depositId: d.id, adapter: mockAdapter });
   assert.strictEqual(out.state, 'verified-credit-disabled');
@@ -242,7 +242,7 @@ await t('verified SUCCESS is NOT credited while autoCreditEnabled is false', asy
 });
 await t('verified SUCCESS with the switch on credits exactly the ₹100 CREDIT, once', async () => {
   const d = newDeposit(100);
-  reply({ order_id: d.order_id, status: 'SUCCESS', amount_paise: 11000 });
+  reply({ order_id: d.order_id, status: 'SUCCESS', amount_paise: Number(d.total_paise) });
   const before = wallet();
   const ledgerBefore = ledgerCount();
   setAutoCredit(true);
@@ -257,7 +257,7 @@ await t('verified SUCCESS with the switch on credits exactly the ₹100 CREDIT, 
 await t('duplicate verification of a credited deposit makes no provider call and no credit', async () => {
   setAutoCredit(true);
   const d = newDeposit(100);
-  reply({ order_id: d.order_id, status: 'SUCCESS', amount_paise: 11000 });
+  reply({ order_id: d.order_id, status: 'SUCCESS', amount_paise: Number(d.total_paise) });
   await ver.verifyDepositOnce({ depositId: d.id, adapter: mockAdapter });
   const before = wallet();
   const calls = transportCalls;
@@ -270,7 +270,7 @@ await t('duplicate verification of a credited deposit makes no provider call and
 await t('concurrent verifications of one deposit credit it exactly once', async () => {
   setAutoCredit(true);
   const d = newDeposit(100);
-  reply({ order_id: d.order_id, status: 'SUCCESS', amount_paise: 11000 });
+  reply({ order_id: d.order_id, status: 'SUCCESS', amount_paise: Number(d.total_paise) });
   const before = wallet();
   const [a, b] = await Promise.all([
     ver.verifyDepositOnce({ depositId: d.id, adapter: mockAdapter }),
@@ -297,7 +297,7 @@ const tokenFor = async (orderId, totalPaise, status = 'SUCCESS', amountPaise = t
 await t('a forged or hand-built verification object cannot credit', () => {
   const d = newDeposit(100);
   setAutoCredit(true);
-  const forged = { orderId: d.order_id, totalPaise: 11000 };
+  const forged = { orderId: d.order_id, totalPaise: Number(d.total_paise) };
   const out = ver.creditVerifiedInrDeposit({ depositId: d.id, verification: forged });
   setAutoCredit(false);
   assert.deepStrictEqual(out, { ok: false, reason: 'no-verification' });
@@ -307,8 +307,8 @@ await t('issueVerification refuses without a confirmed contract', () => {
   const d = newDeposit(100);
   const iv = ver.issueVerification({
     adapter: ad.productionAdapter,
-    expected: { orderId: d.order_id, totalPaise: 11000 },
-    raw: { orderId: d.order_id, status: 'SUCCESS', amountPaise: 11000 },
+    expected: { orderId: d.order_id, totalPaise: Number(d.total_paise) },
+    raw: { orderId: d.order_id, status: 'SUCCESS', amountPaise: Number(d.total_paise) },
   });
   assert.deepStrictEqual(iv, { ok: false, reason: 'contract-unconfirmed' });
 });
@@ -323,7 +323,7 @@ await t('creditVerifiedInrDeposit refuses a token issued for a different order',
 await t('creditVerifiedInrDeposit refuses a token whose total differs from the stored total', async () => {
   const d = newDeposit(100);
   setAutoCredit(true);
-  const out = ver.creditVerifiedInrDeposit({ depositId: d.id, verification: await tokenFor(d.order_id, 10000) });
+  const out = ver.creditVerifiedInrDeposit({ depositId: d.id, verification: await tokenFor(d.order_id, Number(d.total_paise)+1) });
   setAutoCredit(false);
   assert.deepStrictEqual(out, { ok: false, reason: 'amount-mismatch' });
   assert.strictEqual(row(d.id).status, 'pending');
@@ -333,7 +333,7 @@ await t('a failed ledger write rolls back the status flip and the credit complet
   const before = wallet();
   const ledgerBefore = ledgerCount();
   setAutoCredit(true);
-  const tok = await tokenFor(d.order_id, 11000);
+  const tok = await tokenFor(d.order_id, Number(d.total_paise));
   db.exec("CREATE TRIGGER inr_fail_ledger BEFORE INSERT ON transactions WHEN NEW.type='deposit' BEGIN SELECT RAISE(ABORT,'forced failure'); END");
   try {
     assert.throws(() => ver.creditVerifiedInrDeposit({ depositId: d.id, verification: tok }), /forced failure/);
@@ -391,7 +391,7 @@ await t('verifyDepositOnce with a fake adapter never calls its checkOrder and ne
   let spyCalls = 0;
   const fake = {
     isContractConfirmed: true,
-    checkOrder: async () => { spyCalls++; return { state: 'response', raw: { orderId: d.order_id, status: 'SUCCESS', amountPaise: 11000 } }; },
+    checkOrder: async () => { spyCalls++; return { state: 'response', raw: { orderId: d.order_id, status: 'SUCCESS', amountPaise: Number(d.total_paise) } }; },
   };
   const before = wallet();
   setAutoCredit(true);
@@ -414,7 +414,7 @@ await t('a reply object built by the caller is refused even through the trusted 
 });
 await t('positive control: a SUCCESS parsed by the trusted adapter credits exactly once (no forgery needed)', async () => {
   const d = newDeposit(100);
-  nextReply = { status: 200, text: JSON.stringify({ order_id: d.order_id, status: 'SUCCESS', amount_paise: 11000 }) };
+  nextReply = { status: 200, text: JSON.stringify({ order_id: d.order_id, status: 'SUCCESS', amount_paise: Number(d.total_paise) }) };
   setAutoCredit(true);
   const before = wallet();
   const out = await ver.verifyDepositOnce({ depositId: d.id, adapter: mockAdapter });
@@ -480,7 +480,7 @@ await t('positive control: a SUCCESS parsed by the trusted adapter credits exact
     const u = new URL(sent[0]);
     assert.strictEqual(u.origin + u.pathname, 'https://vcgatewaypro.com/payment_api.php');
     assert.strictEqual(u.searchParams.get('order_id'), d.order_id);
-    assert.strictEqual(u.searchParams.get('amount'), '110.00', 'total payable, not the ₹100 credit');
+    assert.strictEqual(u.searchParams.get('amount'), '100.00', 'zero-fee total payable equals the ₹100 credit');
   });
 
   await t('documented protocol: a duplicate verification after a refused SUCCESS still never credits', async () => {
@@ -510,7 +510,7 @@ await t('a SUCCESS with the wrong amount, parsed by the trusted adapter, is refu
 });
 await t('a token issued for a deposit cannot credit while the switch is off', async () => {
   const d = newDeposit(100);
-  const tok = await tokenFor(d.order_id, 11000);
+  const tok = await tokenFor(d.order_id, Number(d.total_paise));
   setAutoCredit(false);
   const before = wallet();
   assert.deepStrictEqual(ver.creditVerifiedInrDeposit({ depositId: d.id, verification: tok }), { ok: false, reason: 'auto-credit-disabled' });

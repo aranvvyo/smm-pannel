@@ -1,6 +1,7 @@
 import { getDb, getSetting } from '../db.js';
 import { createAdapter } from './provider.js';
-import { syncProviderServices } from './providerSync.js';
+import { syncProviderServices, tryAcquireSyncLock, releaseSyncLock } from './providerSync.js';
+import { resolveSyncIntervalHours, isAutoSyncDisabled } from './syncSchedule.js';
 
 // ---------------------------------------------------------------------------
 // AUTOMATIC service-catalog synchronization for the configured provider(s).
@@ -34,22 +35,20 @@ import { syncProviderServices } from './providerSync.js';
 // Configuration (environment, all optional):
 //   PROVIDER_AUTO_SYNC=0            → disable entirely (default: enabled)
 //   PROVIDER_SYNC_INTERVAL_HOURS=n  → periodic re-sync interval
-//                                     (default 6, clamped to 1…168; the
-//                                     boot sync always runs once)
+//                                     (default 1 = hourly; see syncSchedule.js;
+//                                     the boot sync always runs once)
 // ---------------------------------------------------------------------------
 
-const DISABLED = String(process.env.PROVIDER_AUTO_SYNC || '').trim() === '0';
-const INTERVAL_HOURS = Math.min(168, Math.max(1, Number(process.env.PROVIDER_SYNC_INTERVAL_HOURS) || 6));
+const DISABLED = isAutoSyncDisabled(process.env.PROVIDER_AUTO_SYNC);
+const INTERVAL_HOURS = resolveSyncIntervalHours(process.env.PROVIDER_SYNC_INTERVAL_HOURS);
 const BOOT_DELAY_MS = 5000; // let the HTTP listener come up first
 
-let syncing = false;
 let timer = null;
 
 // One guarded sync pass over every eligible provider. Never throws.
 export async function autoSyncProviderServices() {
   if (DISABLED) return { status: 'disabled' };
-  if (syncing) return { status: 'busy' };
-  syncing = true;
+  if (!tryAcquireSyncLock()) return { status: 'busy' };
   try {
     const db = getDb();
     const globalMarkup = {
@@ -102,7 +101,7 @@ export async function autoSyncProviderServices() {
     console.warn('[instasmm] provider auto-sync error:', e?.message || e);
     return { status: 'error', message: String(e?.message || e) };
   } finally {
-    syncing = false;
+    releaseSyncLock();
   }
 }
 
@@ -120,7 +119,10 @@ export function startProviderAutoSync() {
         if (r?.status === 'ok') {
           for (const p of r.providers || []) {
             if (p.status === 'synced') {
-              console.log(`[instasmm] auto-sync "${p.name}": +${p.added} new, ${p.updated} updated, ${p.skipped} skipped`);
+              console.log(`[instasmm] auto-sync "${p.name}": +${p.added} new, ${p.updated} updated, ${p.skipped} skipped, ${p.repriced ?? 0} repriced, ${p.overrides ?? 0} admin overrides kept, ${p.invalidPrice ?? 0} invalid prices ignored`);
+              for (const c of (p.priceChanges || []).slice(0, 20)) {
+                console.log(`[instasmm] price #${c.provider_service_id}: supplier ${c.provider_rate_from} → ${c.provider_rate_to}, selling ${c.selling_rate_from} → ${c.selling_rate_to}`);
+              }
             } else if (p.status === 'error') {
               console.warn(`[instasmm] auto-sync "${p.name}" failed — recorded in providers.last_error`);
             }

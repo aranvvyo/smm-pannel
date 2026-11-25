@@ -1,12 +1,12 @@
 // HeroCanvas — the React Three Fiber scene for the homepage hero. Lazy-loaded by
 // HeroScene so this module (and three.js) is a separate, on-demand chunk.
 //
-// Shows the InstaSMM "Digital Growth Core" product model (GLB). Visitors can drag
+// Shows a procedural 3D Instagram badge. Visitors can drag
 // horizontally to turn it; vertical drags still scroll the page (touch-action: pan-y).
-import { Component, Suspense, useEffect, useRef } from 'react';
+import { Component, Suspense, useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Center, Sparkles, useGLTF } from '@react-three/drei';
-import { PMREMGenerator } from 'three';
+import { Sparkles } from '@react-three/drei';
+import { Color, ExtrudeGeometry, Float32BufferAttribute, Path, PMREMGenerator, Shape } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 const reducedMotion = () =>
@@ -23,8 +23,7 @@ class SceneBoundary extends Component {
   render() { return this.state.error ? null : this.props.children; }
 }
 
-// Soft studio reflections so the brushed-metal rings and glass shell read as
-// premium surfaces. Generated locally (no HDR download, no network request).
+// Soft studio reflections for the beveled app badge. Generated locally (no HDR download, no network request).
 function StudioEnvironment() {
   const { gl, scene } = useThree();
   useEffect(() => {
@@ -40,23 +39,66 @@ function StudioEnvironment() {
   return null;
 }
 
-// The product model, rendered exactly as exported. A slow idle turn runs unless
-// reduced motion is requested; a drag adds to the turn and stays where released.
-function Product({ url, dragRef, still }) {
-  const { scene } = useGLTF(url);
+// Rounded, beveled Instagram app badge, built locally from mesh geometry.
+function roundedOutline(size, radius, Type = Shape) {
+  const shape = new Type();
+  const h = size / 2, r = radius;
+  shape.moveTo(-h + r, -h);
+  shape.lineTo(h - r, -h); shape.quadraticCurveTo(h, -h, h, -h + r);
+  shape.lineTo(h, h - r); shape.quadraticCurveTo(h, h, h - r, h);
+  shape.lineTo(-h + r, h); shape.quadraticCurveTo(-h, h, -h, h - r);
+  shape.lineTo(-h, -h + r); shape.quadraticCurveTo(-h, -h, -h + r, -h);
+  return shape;
+}
+
+function Product({ platform, still }) {
   const spin = useRef();
-  useFrame((_, dt) => {
-    const d = dragRef.current;
-    if (!still) d.idle += dt * 0.16;
-    if (spin.current) spin.current.rotation.y = d.idle + d.yaw;
+  const geometries = useMemo(() => {
+    const badge = new ExtrudeGeometry(roundedOutline(2.05, .47), { depth: .28, bevelEnabled: true, bevelThickness: .1, bevelSize: .1, bevelSegments: 6, curveSegments: 24 });
+    const positions = badge.attributes.position;
+    const colors = [];
+    const palettes = { instagram: ['#ffce55', '#ff733d', '#e92a81', '#a52acb', '#594acb'], telegram: ['#168ac5', '#32b8ef'], x: ['#111111', '#262626'], youtube: ['#c9001c', '#ff2942'], facebook: ['#0954c4', '#238aff'] };
+    const stops = palettes[platform].map((c) => new Color(c));
+    for (let i = 0; i < positions.count; i++) {
+      const t = Math.max(0, Math.min(.9999, (positions.getY(i) + 1.15) / 2.3 * .78 + (positions.getX(i) + 1.15) / 2.3 * .22));
+      const segment = t * (stops.length - 1), index = Math.floor(segment);
+      const color = stops[index].clone().lerp(stops[index + 1], segment - index);
+      colors.push(color.r, color.g, color.b);
+    }
+    badge.setAttribute('color', new Float32BufferAttribute(colors, 3));
+    const outline = roundedOutline(1.44, .4);
+    outline.holes.push(roundedOutline(1.16, .28, Path));
+    const frame = new ExtrudeGeometry(outline, { depth: .035, bevelEnabled: true, bevelThickness: .018, bevelSize: .018, bevelSegments: 3, curveSegments: 24 });
+    const polygon = (points) => {
+      const shape = new Shape(); points.forEach(([x,y],i) => i ? shape.lineTo(x,y) : shape.moveTo(x,y)); shape.closePath();
+      return new ExtrudeGeometry(shape, { depth: .045, bevelEnabled: true, bevelThickness: .012, bevelSize: .012, bevelSegments: 3 });
+    };
+    const symbols = platform === 'telegram' ? [polygon([[-.77,.05],[.77,.65],[.49,-.65],[.05,-.29],[.48,.37],[-.18,-.15],[-.34,-.52],[-.4,-.1]])]
+      : platform === 'youtube' ? [polygon([[-.27,.4],[.42,0],[-.27,-.4]])]
+      : platform === 'x' ? [polygon([[-.68,.73],[-.29,.73],[.68,-.73],[.29,-.73]]),polygon([[.5,.73],[.7,.73],[-.5,-.73],[-.7,-.73]])]
+      : platform === 'facebook' ? [polygon([[.38,.77],[.12,.77],[-.13,.64],[-.22,.39],[-.22,.16],[-.46,.16],[-.46,-.12],[-.22,-.12],[-.22,-.8],[.1,-.8],[.1,-.12],[.37,-.12],[.42,.16],[.1,.16],[.1,.36],[.16,.46],[.38,.46]])] : [];
+    return { badge, frame, symbols };
+  }, [platform]);
+  useEffect(() => () => { geometries.badge.dispose(); geometries.frame.dispose(); geometries.symbols.forEach((g) => g.dispose()); }, [geometries]);
+  const entry = useRef(still ? 1 : 0);
+  useFrame((state, dt) => {
+    if (!spin.current) return;
+    entry.current = Math.min(1, entry.current + dt * 2.8);
+    spin.current.position.x = still ? 0 : (1 - entry.current) ** 3 * 3.5;
+    spin.current.rotation.y = -.28 + (still ? 0 : Math.sin(state.clock.elapsedTime * .45) * .22);
+    spin.current.rotation.x = -.08;
+    spin.current.rotation.z = -.07;
+    spin.current.position.y = still ? 0 : Math.sin(state.clock.elapsedTime * .8) * .08;
   });
-  return (
-    <group ref={spin}>
-      <Center>
-        <primitive object={scene} />
-      </Center>
-    </group>
-  );
+  return <group ref={spin}>
+    <mesh geometry={geometries.badge} position={[0, 0, -.18]}><meshStandardMaterial vertexColors metalness={.25} roughness={.28} /></mesh>
+    {platform === 'instagram' && <group>
+    <mesh geometry={geometries.frame} position={[0, 0, .22]}><meshStandardMaterial color="#ffffff" metalness={.12} roughness={.22} /></mesh>
+    <mesh position={[0, 0, .25]}><torusGeometry args={[.35, .075, 16, 72]} /><meshStandardMaterial color="#ffffff" metalness={.12} roughness={.22} /></mesh>
+    <mesh position={[.43, .43, .25]}><sphereGeometry args={[.105, 24, 24]} /><meshStandardMaterial color="#ffffff" metalness={.12} roughness={.22} /></mesh>
+    </group>}
+    {geometries.symbols.map((geometry,i) => <mesh key={i} geometry={geometry} position={[0,0,.24]}><meshStandardMaterial color="#ffffff" metalness={.12} roughness={.22} /></mesh>)}
+  </group>;
 }
 
 // Gentle camera drift + desktop pointer parallax (fine-pointer devices only).
@@ -85,35 +127,10 @@ function CameraRig({ still }) {
   return null;
 }
 
-export default function HeroCanvas({ modelUrl, onError }) {
+export default function HeroCanvas({ platform, onError }) {
   const still = reducedMotion();
-  const dragRef = useRef({ active: false, lastX: 0, yaw: 0, idle: 0 });
-
-  const onPointerDown = (e) => {
-    const d = dragRef.current;
-    d.active = true;
-    d.lastX = e.clientX;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  };
-  const onPointerMove = (e) => {
-    const d = dragRef.current;
-    if (!d.active) return;
-    d.yaw += (e.clientX - d.lastX) * 0.008;
-    d.lastX = e.clientX;
-  };
-  const onPointerUp = (e) => {
-    dragRef.current.active = false;
-    e.currentTarget.releasePointerCapture?.(e.pointerId);
-  };
-
   return (
-    <div
-      className="hero3d-stage"
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
-    >
+    <div className="hero3d-stage">
       <Canvas
         dpr={[1, 1.5]}
         frameloop={still ? 'demand' : 'always'}
@@ -123,12 +140,12 @@ export default function HeroCanvas({ modelUrl, onError }) {
         <StudioEnvironment />
         <SceneBoundary onError={onError}>
           <Suspense fallback={null}>
-            <Product url={modelUrl} dragRef={dragRef} still={still} />
+            <Product key={platform} platform={platform} still={still} />
           </Suspense>
         </SceneBoundary>
         {/* Cool key light and emerald/violet rims: light only, the model's materials are untouched. */}
         <hemisphereLight args={['#e0faf2', '#05070a', 0.5]} />
-        <directionalLight position={[3, 5, 4]} intensity={1.1} color="#a7f3d0" />
+        <directionalLight position={[3, 5, 4]} intensity={1.6} color="#ffffff" />
         <directionalLight position={[-4, 2, -3]} intensity={0.9} color="#67e8f9" />
         <pointLight position={[0, -1.2, 1.6]} intensity={0.6} color="#10b981" distance={6} />
         <CameraRig still={still} />

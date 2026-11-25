@@ -7,7 +7,10 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
 
-const terms = read('client/src/pages/client/Terms.jsx');
+// The Terms text lives in three files: the page, the owner's Terms & Conditions
+// (generated verbatim) and the supplementary terms previously published.
+const terms = ['client/src/pages/client/Terms.jsx', 'client/src/content/termsOfService.js', 'client/src/content/previousTerms.js']
+  .map((p) => read(p)).join('\n');
 const refund = read('client/src/pages/client/RefundPolicy.jsx');
 const landing = read('client/src/pages/landing/Landing.jsx');
 const layout = read('client/src/components/Layout.jsx');
@@ -34,7 +37,7 @@ check('Terms: links to the Refund Policy and Privacy Policy', terms.includes('hr
 check('Terms: support points to the existing Tickets page', terms.includes('/tickets'));
 check('Terms: no blanket "all services are covered" warranty wording', !/all services (are|have) (covered|warrant)/i.test(terms));
 check('Terms: no "guaranteed refill" wording', !/guaranteed refill/i.test(terms));
-check('Terms: the 10% incomplete-order rule is not published (only the INR surcharge 10% remains)', count(terms, '10%') === 1 && terms.includes('customer surcharge of 10%'));
+check('Terms: no 10% surcharge wording remains; states no customer surcharge', !/10% surcharge|surcharge of 10%/i.test(terms) && terms.includes('no customer surcharge is charged'));
 check('Terms: no invented email address', !/@[a-z0-9-]+\.[a-z]{2,}/i.test(terms));
 check('Terms: no blanket "no refunds" clause', !/no refunds? (under any|at all|will be)/i.test(terms));
 check('Terms: no statement that funds are forfeited automatically', !/forfeit(ed)? automatically|confiscat/i.test(terms));

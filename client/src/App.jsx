@@ -1,3 +1,4 @@
+import PaymentObservation from './pages/admin/PaymentObservation.jsx';
 import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext.jsx';
 import { ToastProvider, Spinner } from './ui.jsx';
@@ -25,12 +26,14 @@ import AdminUsers from './pages/admin/Users.jsx';
 import AdminServices from './pages/admin/Services.jsx';
 import AdminProviders from './pages/admin/Providers.jsx';
 import AdminOrders from './pages/admin/Orders.jsx';
+import OrderRecovery from './pages/admin/OrderRecovery.jsx';
 import AdminCoupons from './pages/admin/Coupons.jsx';
 import AdminDeposits from './pages/admin/Deposits.jsx';
 import AdminWithdraw from './pages/admin/Withdraw.jsx';
 import AdminTickets from './pages/admin/Tickets.jsx';
 import AdminLogs from './pages/admin/Logs.jsx';
 import AdminSettings from './pages/admin/Settings.jsx';
+import DiscordIntegration from './pages/admin/DiscordIntegration.jsx';
 
 function RequireClient({ children }) {
   const { user, loading } = useAuth();
@@ -80,12 +83,15 @@ export default function App() {
           <Route path="/admin/services" element={<AdminServices />} />
           <Route path="/admin/providers" element={<AdminProviders />} />
           <Route path="/admin/orders" element={<AdminOrders />} />
+          <Route path="/admin/order-recovery" element={<OrderRecovery />} />
           <Route path="/admin/coupons" element={<AdminCoupons />} />
           <Route path="/admin/deposits" element={<AdminDeposits />} />
           <Route path="/admin/withdrawals" element={<AdminWithdraw />} />
           <Route path="/admin/tickets" element={<AdminTickets />} />
           <Route path="/admin/logs" element={<AdminLogs />} />
+          <Route path="/admin/payment-observation" element={<PaymentObservation />} />
           <Route path="/admin/settings" element={<AdminSettings />} />
+          <Route path="/admin/discord" element={<DiscordIntegration />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

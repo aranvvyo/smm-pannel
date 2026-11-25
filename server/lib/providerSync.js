@@ -118,15 +118,82 @@ export function markupFor(provider, globalMarkup) {
   return { type: globalMarkup?.type || 'percent', value: Number(globalMarkup?.value ?? 25) };
 }
 
+// One catalog sync at a time per process. Shared by the hourly timer and the
+// admin "Sync Services" button, so two runs can never fetch and write at once.
+// Writes are synchronous, so the lock only has to cover the upstream fetch
+// and the write as one unit.
+let syncInFlight = false;
+export function tryAcquireSyncLock() {
+  if (syncInFlight) return false;
+  syncInFlight = true;
+  return true;
+}
+export function releaseSyncLock() {
+  syncInFlight = false;
+}
+
+const RATE_EPSILON = 1e-6;
+
+/**
+ * Decide the selling rate (admin_rate) for one service during a sync.
+ *
+ * The stored selling rate is either
+ *   • DERIVED — exactly what the markup gives for the provider rate currently
+ *     stored on the row. These follow supplier price changes: the new supplier
+ *     rate is marked up again with the SAME markup (never applied to an
+ *     already marked-up price).
+ *   • an ADMIN OVERRIDE — set by hand in Admin → Services. It differs from the
+ *     derived value, so it is kept as-is and never clobbered by a sync.
+ *
+ * There is no separate override flag, so this comparison is the signal.
+ *
+ * @param {object|null} existing  stored row {provider_rate, admin_rate, markup_type, markup_value} or null for a new service
+ * @param {number} newProviderRate  positive supplier rate per 1000 (already validated)
+ * @param {{type:string,value:number}} fallbackMarkup  markup for NEW services
+ * @returns {{adminRate:number, markupType:string, markupValue:number, action:'new'|'repriced'|'override'}}
+ */
+export function resolveSyncedAdminRate(existing, newProviderRate, fallbackMarkup) {
+  if (!existing) {
+    const type = fallbackMarkup?.type || 'percent';
+    const value = Number(fallbackMarkup?.value ?? 25);
+    return { adminRate: applyMarkup(newProviderRate, type, value), markupType: type, markupValue: value, action: 'new' };
+  }
+  const markupType = existing.markup_type || 'percent';
+  const markupValue = Number(existing.markup_value ?? 0);
+  const derived = applyMarkup(Number(existing.provider_rate), markupType, markupValue);
+  const stored = Number(existing.admin_rate);
+  const isOverride = !Number.isFinite(stored) || Math.abs(stored - derived) > RATE_EPSILON;
+  if (isOverride && Number.isFinite(stored) && stored > 0) {
+    return { adminRate: stored, markupType, markupValue, action: 'override' };
+  }
+  return {
+    adminRate: applyMarkup(newProviderRate, markupType, markupValue),
+    markupType,
+    markupValue,
+    action: 'repriced',
+  };
+}
+
 /**
  * Upsert a batch of services from a provider into the catalog.
- * @returns {{pulled: number, added: number, updated: number, skipped: number}}
+ *
+ * Price rules (see resolveSyncedAdminRate):
+ *   • supplier rate is refreshed on every sync; increases AND decreases apply;
+ *   • a derived selling rate follows the supplier price with the same markup;
+ *   • a manual admin override is kept;
+ *   • a zero, negative or non-numeric supplier rate never writes a price — the
+ *     row keeps its last valid price and is counted in invalidPrice.
+ * Nothing is deleted and no status is changed, so orders and history are safe.
+ *
+ * @returns {{pulled:number, added:number, updated:number, skipped:number,
+ *            repriced:number, overrides:number, invalidPrice:number,
+ *            priceChanges:Array<object>}}
  */
 export function syncProviderServices(db, { provider, list, globalMarkup }) {
   const catSql = 'INSERT INTO categories (name, slug, icon, sort, active) VALUES (?,?,?,0,1) ON CONFLICT(slug) DO NOTHING';
   const catGet = db.prepare('SELECT id FROM categories WHERE slug=?');
   const existing = db.prepare(
-    'SELECT provider_service_id, id, markup_type, markup_value, admin_rate FROM services WHERE provider_id=?'
+    'SELECT provider_service_id, id, provider_rate, markup_type, markup_value, admin_rate FROM services WHERE provider_id=?'
   ).all(provider.id);
   const existsMap = new Map(existing.map((s) => [s.provider_service_id, s]));
   const upsertNew = db.prepare(
@@ -135,15 +202,21 @@ export function syncProviderServices(db, { provider, list, globalMarkup }) {
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)
       ON CONFLICT(provider_id, provider_service_id) DO UPDATE SET
         category_id=excluded.category_id,
-        provider_rate=excluded.provider_rate, min=excluded.min, max=excluded.max,
+        provider_rate=excluded.provider_rate, admin_rate=excluded.admin_rate,
+        min=excluded.min, max=excluded.max,
        name=excluded.name, description=excluded.description, type=excluded.type,
        refill=excluded.refill, cancel=excluded.cancel,
        speed_hint=excluded.speed_hint, quality=excluded.quality`
   );
   const now = Date.now();
+  const fallbackMarkup = markupFor(provider, globalMarkup);
   let added = 0;
   let updated = 0;
   let skipped = 0;
+  let repriced = 0;
+  let overrides = 0;
+  let invalidPrice = 0;
+  const priceChanges = [];
 
   for (const s of list) {
     // Defensive: a provider entry without a service id, a name or a
@@ -152,7 +225,10 @@ export function syncProviderServices(db, { provider, list, globalMarkup }) {
     const serviceId = String(s?.service ?? '').trim();
     const name = String(s?.name ?? '').trim();
     const rate = Number(s?.rate);
-    if (!serviceId || !name || !Number.isFinite(rate) || rate < 0) { skipped++; continue; }
+    if (!serviceId || !name || !Number.isFinite(rate)) { skipped++; continue; }
+    // A zero or negative supplier price is never written: a new service is not
+    // created with it, and an existing one keeps its last valid price.
+    if (rate <= 0) { skipped++; invalidPrice++; continue; }
 
     // Canonical category: the slug is derived from the provider's
     // category NAME (normalized), so every service that shares a
@@ -168,11 +244,22 @@ export function syncProviderServices(db, { provider, list, globalMarkup }) {
     const min = Math.floor(Number(s.min));
     const max = Math.floor(Number(s.max));
     const exists = existsMap.get(serviceId);
+    const price = resolveSyncedAdminRate(exists || null, rate, fallbackMarkup);
+    if (!(Number.isFinite(price.adminRate) && price.adminRate > 0)) { skipped++; invalidPrice++; continue; }
     if (!exists) added++; else updated++;
-    const fresh = markupFor(provider, globalMarkup);
-    const adminRate = exists
-      ? exists.admin_rate                       // preserve admin override
-      : applyMarkup(rate, fresh.type, fresh.value);
+    if (price.action === 'repriced') repriced++;
+    if (price.action === 'override') overrides++;
+    if (exists && (Number(exists.provider_rate) !== rate || Number(exists.admin_rate) !== price.adminRate)) {
+      priceChanges.push({
+        provider_service_id: serviceId,
+        name,
+        provider_rate_from: Number(exists.provider_rate),
+        provider_rate_to: rate,
+        selling_rate_from: Number(exists.admin_rate),
+        selling_rate_to: price.adminRate,
+        action: price.action,
+      });
+    }
     // Average completion time → speed_hint (display field).
     const speedHint = s.avg ?? s.speed ?? null;
     const quality = s.quality ?? null;
@@ -183,14 +270,17 @@ export function syncProviderServices(db, { provider, list, globalMarkup }) {
       s.type || 'Default',
       Number.isFinite(min) && min >= 0 ? min : 1,
       Number.isFinite(max) && max > 0 ? max : 999999,
-      rate, adminRate,
-      exists ? exists.markup_type : fresh.type,
-      exists ? exists.markup_value : fresh.value,
+      rate, price.adminRate,
+      price.markupType,
+      price.markupValue,
       Number(s.refill === true || s.refill === 1 || s.refill === '1' || s.refill === 'true'),
       Number(s.cancel === true || s.cancel === 1 || s.cancel === '1' || s.cancel === 'true'),
       quality === undefined || quality === null ? null : String(quality).slice(0, 80),
       now
     );
   }
-  return { pulled: list.length, added, updated, skipped };
+  return {
+    pulled: list.length, added, updated, skipped,
+    repriced, overrides, invalidPrice, priceChanges,
+  };
 }

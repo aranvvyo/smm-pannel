@@ -4,7 +4,7 @@
 // Covers:
 //   • server-generated order IDs (format, uniqueness, validation)
 //   • the documented UPI URI, amount = TOTAL payable (never the credit)
-//   • the 10% fee math, shared with the client (₹100→₹110, ₹500→₹550)
+//   • the 0% fee math, shared with the client (₹100→₹100, ₹500→₹500)
 //   • the inr_deposits.order_id column + unique index on the REAL schema,
 //     including the upgrade path for databases created before this change
 //
@@ -72,17 +72,17 @@ t('paise → rupee string uses integer math only', () => {
   assert.throws(() => paiseToRupeeString(-100), /non-negative/);
 });
 
-t('UPI URI for ₹100 credit: amount is the ₹110 total, not the ₹100 credit', () => {
+t('UPI URI for ₹100 credit: amount is the ₹100 total (0% surcharge)', () => {
   const credit = inrCreditPaise(100);
   const total = inrTotalPaise(credit);
   const uri = buildUpiUri({ upiId: UPI, orderId: 'ORD261008LSWA4K', totalPaise: total });
-  assert.strictEqual(uri, `upi://pay?pa=${UPI}&pn=InstaSMM&am=110.00&cu=INR&tn=ORD261008LSWA4K`);
+  assert.strictEqual(uri, `upi://pay?pa=${UPI}&pn=InstaSMM&am=100.00&cu=INR&tn=ORD261008LSWA4K`);
 });
 
-t('UPI URI for ₹500 credit: amount is the ₹550 total', () => {
+t('UPI URI for ₹500 credit: amount is the ₹500 total', () => {
   const total = inrTotalPaise(inrCreditPaise(500));
   const uri = buildUpiUri({ upiId: UPI, orderId: 'ORD261008LSWA4K', totalPaise: total });
-  assert.ok(uri.includes('&am=550.00&'), uri);
+  assert.ok(uri.includes('&am=500.00&'), uri);
 });
 
 t('UPI URI refuses an invalid UPI id or order id (no injection into the URI)', () => {
@@ -91,17 +91,17 @@ t('UPI URI refuses an invalid UPI id or order id (no injection into the URI)', (
   assert.strictEqual(isValidUpiId(UPI), true);
 });
 
-t('fee math (shared with the client): ₹100 → fee ₹10 → pay ₹110 → credit ₹100', () => {
+t('fee math (shared with the client): ₹100 → fee ₹0 → pay ₹100 → credit ₹100', () => {
   const credit = inrCreditPaise(100);
   assert.strictEqual(credit, 10000);
-  assert.strictEqual(inrSurchargePaise(credit), 1000);
-  assert.strictEqual(inrTotalPaise(credit), 11000);
+  assert.strictEqual(inrSurchargePaise(credit), 0);
+  assert.strictEqual(inrTotalPaise(credit), 10000);
 });
 
-t('fee math: ₹500 → fee ₹50 → pay ₹550 → credit ₹500', () => {
+t('fee math: ₹500 → fee ₹0 → pay ₹500 → credit ₹500', () => {
   const credit = inrCreditPaise(500);
-  assert.strictEqual(inrSurchargePaise(credit), 5000);
-  assert.strictEqual(inrTotalPaise(credit), 55000);
+  assert.strictEqual(inrSurchargePaise(credit), 0);
+  assert.strictEqual(inrTotalPaise(credit), 50000);
 });
 
 // ---- Schema: inr_deposits.order_id on the real SQL, incl. upgrade path ----
@@ -183,19 +183,19 @@ t('amounts: there is no ₹1e9 business cap (₹1,000,000,000 is accepted)', () 
   assert.strictEqual(inrCreditPaise('10000000'), 1_000_000_000);   // ₹1 crore
 });
 
-t('amounts: the only ceiling is the integer-precision guard, derived from the 10% arithmetic', () => {
+t('amounts: the only ceiling is the integer-precision guard (fixed 1000 bp basis, not the fee)', () => {
   assert.strictEqual(MAX_CREDIT_PAISE_EXACT, Math.floor(Number.MAX_SAFE_INTEGER / 1000));
   const maxWhole = Math.floor(MAX_CREDIT_PAISE_EXACT / 100);
   const top = inrCreditPaise(String(maxWhole));
   assert.strictEqual(top, maxWhole * 100, 'the largest exact amount is accepted');
-  assert.strictEqual(inrSurchargePaise(top), top / 10, 'the surcharge stays exact at the top of the range');
+  assert.strictEqual(inrSurchargePaise(top), 0, 'no surcharge at the top of the range');
   assert.strictEqual(inrCreditPaise(String(maxWhole + 1)), null, 'one rupee past the guard is rejected');
 });
 
-t('fee at scale is exact: ₹1,00,00,000 credit → ₹10,00,000 fee → ₹1,10,00,000 payable', () => {
+t('fee at scale is exact: ₹1,00,00,000 credit → ₹0 fee → ₹1,00,00,000 payable', () => {
   const credit = inrCreditPaise('10000000');
-  assert.strictEqual(inrSurchargePaise(credit), 100_000_000);
-  assert.strictEqual(inrTotalPaise(credit), 1_100_000_000);   // ₹1,10,00,000.00
+  assert.strictEqual(inrSurchargePaise(credit), 0);
+  assert.strictEqual(inrTotalPaise(credit), 1_000_000_000);   // ₹1,00,00,000.00
 });
 
 t('formatting: normal INR amounts render correctly (server fmtInr, en-IN grouping)', () => {
@@ -213,7 +213,7 @@ t('formatting: the client formatter uses the same en-IN grouping (ui.jsx)', () =
 
 t('documented limits: the deposit page shows the ₹1.00 minimum and no maximum', () => {
   const page = readFileSync(path.join(ROOT, 'client', 'src', 'pages', 'client', 'VcDeposit.jsx'), 'utf8');
-  assert.ok(page.includes('Minimum deposit ₹1.00. No maximum deposit limit. A 10% customer surcharge is added to your payment.'),
+  assert.ok(page.includes('Minimum deposit ₹1.00. No maximum deposit limit. There is no customer surcharge: you pay exactly the amount you deposit.'),
     'the exact limit text must be shown');
   assert.ok(page.includes('INR_MIN_CREDIT_PAISE'), 'the page must enforce the shared minimum');
   assert.ok(!page.includes('MAX_RUPEES'), 'the old cap constant must be gone');

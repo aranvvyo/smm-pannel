@@ -31,16 +31,33 @@ const PARENT = path.join(HERE, 'test-pg-integration.mjs');
 
 let pass = 0;
 let fail = 0;
+let blocked = 0;
+// Thrown when a case cannot run in this environment (a required
+// package is not installed). It is reported as BLOCKED, never as
+// PASS or FAIL, so a missing dependency cannot look like a result.
+class Blocked extends Error {}
 async function t(name, fn) {
   try {
     await fn();
     pass++;
     console.log(`  PASS  ${name}`);
   } catch (e) {
+    if (e instanceof Blocked) {
+      blocked++;
+      console.log(`  BLOCKED  ${name}`);
+      console.log(`        ${e.message}`);
+      return;
+    }
     fail++;
     console.log(`  FAIL  ${name}`);
     console.log(`        ${e && e.message ? e.message : String(e)}`);
   }
+}
+
+// True when the `pg` package can be loaded. Cases that need the
+// real bridge call this and report BLOCKED when it is missing.
+async function pgInstalled() {
+  try { await import('pg'); return true; } catch { return false; }
 }
 
 // Spawn the gated integration PARENT with a scrubbed environment.
@@ -93,11 +110,8 @@ await t('bridge: createPgBridge rejects empty and non-postgres connection string
 });
 
 await t('timeout: a hung query halts the bridge and the next query fails fast (no stale result possible)', async () => {
-  let pgInstalled = true;
-  try { await import('pg'); } catch { pgInstalled = false; }
-  if (!pgInstalled) {
-    console.log('        SKIP — the `pg` package is not installed (run `npm install` first)');
-    return;
+  if (!(await pgInstalled())) {
+    throw new Blocked('the `pg` package is not installed (run `npm install` first); this case did not run');
   }
   const { createPgBridge } = await import('../server/lib/pgSync.js');
   // A listener that accepts TCP connections but never speaks the
@@ -147,6 +161,13 @@ await t('timeout: a hung query halts the bridge and the next query fails fast (n
 });
 
 await t('parent: SIGTERM during setup is handled — the handler runs, exits 143 on its own, and the exit is distinguishable from a connection failure', async () => {
+  // The parent imports `pg` BEFORE it registers its signal handlers.
+  // Without `pg` it exits 1 at that import, so SIGTERM can never be
+  // tested. Report that as BLOCKED instead of waiting for a readiness
+  // marker that will never appear.
+  if (!(await pgInstalled())) {
+    throw new Blocked('the `pg` package is not installed, so the parent exits before it registers its signal handlers; this case did not run');
+  }
   // A listener that accepts TCP but never speaks PostgreSQL.
   // NO database is contacted — only a local dummy listener.
   // The parent's MAIN maintenance connect is pended far
@@ -241,5 +262,6 @@ await t('parent: SIGTERM during setup is handled — the handler runs, exits 143
   );
 });
 
-console.log(`\npg-bridge-safety: ${pass} passed, ${fail} failed`);
+console.log(`\npg-bridge-safety: ${pass} passed, ${fail} failed, ${blocked} blocked`);
 if (fail > 0) process.exitCode = 1;
+else if (blocked > 0) process.exitCode = 3;

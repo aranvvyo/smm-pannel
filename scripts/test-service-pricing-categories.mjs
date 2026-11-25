@@ -65,6 +65,15 @@ t('a positive price is never displayed as ₹0 (sub-paisa shows its real value)'
   assert.strictEqual(fmtRatePer1k(12.5), '₹12.50');
 });
 
+t('platform detection normalizes styled provider category names', () => {
+  assert.strictEqual(platformOf('𝐈𝐧𝐬𝐭𝐚𝐠𝐫𝐚𝐦 𝐅𝐨𝐥𝐥𝐨𝐰𝐞𝐫𝐬'), 'instagram');
+  assert.strictEqual(platformOf('⚡ 𝐈𝐆 𝐒𝐞𝐫𝐯𝐢𝐜𝐞𝐬'), 'instagram');
+  assert.strictEqual(platformOf('𝗜𝗚 𝗥𝗲𝗲𝗹𝘀 𝗩𝗶𝗲𝘄𝘀'), 'instagram');
+  assert.strictEqual(platformOf('𝐓𝐞𝐥𝐞𝐠𝐫𝐚𝐦 𝐌𝐞𝐦𝐛𝐞𝐫𝐬'), 'telegram');
+  assert.strictEqual(platformOf('Ｉｎｓｔａｇｒａｍ Views'), 'instagram');
+  assert.strictEqual(platformOf('Insta\u200bgram Likes'), 'instagram');
+});
+
 console.log('Categories');
 t('categories that differ only by case or whitespace merge into one', () => {
   const cats = [

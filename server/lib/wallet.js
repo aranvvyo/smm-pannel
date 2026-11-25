@@ -5,6 +5,7 @@ import { logSecurity } from '../middleware/auth.js';
 // Manual admin wallet adjustment. amountInrPaise > 0 = credit, < 0 = debit.
 // A debit that would take balance below zero is refused.
 export function adminAdjustBalance(admin, targetUserId, amountPaise, reason = '') {
+  if(!Number.isSafeInteger(amountPaise)||amountPaise===0){const e=new Error('Enter a nonzero whole number of paise.');e.code='BAD_AMOUNT';throw e;}
   const db = getDb();
   const user = db.prepare('SELECT * FROM users WHERE id=?').get(targetUserId);
   if (!user) { const e = new Error('User not found.'); e.code = 'NO_USER'; throw e; }

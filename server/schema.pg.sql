@@ -105,6 +105,20 @@ CREATE INDEX IF NOT EXISTS idx_services_provider ON services(provider_id);
 -- One row per (provider, upstream service) so sync upserts are idempotent.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_services_prov_svc ON services(provider_id, provider_service_id);
 
+CREATE TABLE IF NOT EXISTS coupons (
+  id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  code          TEXT UNIQUE NOT NULL,
+  type          TEXT NOT NULL,            -- 'percent' | 'fixed_inr'
+  value         DOUBLE PRECISION NOT NULL, -- percent (0-100) or INR paise for fixed
+  min_order_inr BIGINT NOT NULL DEFAULT 0, -- min order subtotal (paise) to apply
+  starts_at     BIGINT,
+  expires_at    BIGINT,
+  active        BIGINT NOT NULL DEFAULT 1,
+  usage_limit   BIGINT,                  -- NULL = unlimited
+  used_count    BIGINT NOT NULL DEFAULT 0,
+  created_at    BIGINT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS orders (
   id               BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   order_ref        TEXT UNIQUE NOT NULL,   -- public "Order ID" shown to users
@@ -123,6 +137,7 @@ CREATE TABLE IF NOT EXISTS orders (
   remains          BIGINT NOT NULL DEFAULT 0,
   provider_charge  DOUBLE PRECISION,       -- provider-charged amount (status sync)
   provider_currency TEXT,                   -- provider billing currency for charge
+  provider_fx_rate  DOUBLE PRECISION,       -- INR per USD when provider_charge was recorded (NULL = not stored)
   provider_meta    TEXT,                   -- JSON extras from provider (supplier id, etc)
   created_at       BIGINT NOT NULL,
   updated_at       BIGINT NOT NULL
@@ -174,19 +189,7 @@ CREATE TABLE IF NOT EXISTS deposits (
 CREATE INDEX IF NOT EXISTS idx_deposits_user ON deposits(user_id, status);
 CREATE INDEX IF NOT EXISTS idx_deposits_invoice ON deposits(invoice_id);
 
-CREATE TABLE IF NOT EXISTS coupons (
-  id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  code          TEXT UNIQUE NOT NULL,
-  type          TEXT NOT NULL,            -- 'percent' | 'fixed_inr'
-  value         DOUBLE PRECISION NOT NULL, -- percent (0-100) or INR paise for fixed
-  min_order_inr BIGINT NOT NULL DEFAULT 0, -- min order subtotal (paise) to apply
-  starts_at     BIGINT,
-  expires_at    BIGINT,
-  active        BIGINT NOT NULL DEFAULT 1,
-  usage_limit   BIGINT,                  -- NULL = unlimited
-  used_count    BIGINT NOT NULL DEFAULT 0,
-  created_at    BIGINT NOT NULL
-);
+
 
 CREATE TABLE IF NOT EXISTS coupon_uses (
   id             BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -242,6 +245,24 @@ CREATE TABLE IF NOT EXISTS settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+-- Hourly database backups (see server/lib/dbBackup.js). Metadata only.
+CREATE TABLE IF NOT EXISTS db_backups (
+  id                 BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  started_at         BIGINT NOT NULL,
+  finished_at        BIGINT,
+  trigger            TEXT NOT NULL,
+  status             TEXT NOT NULL,
+  delivery_status    TEXT NOT NULL DEFAULT 'not_attempted',
+  file_name          TEXT,
+  size_bytes         BIGINT,
+  duration_ms        BIGINT,
+  delivery_attempts  BIGINT NOT NULL DEFAULT 0,
+  delivered_at       BIGINT,
+  discord_message_id TEXT,
+  error              TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_db_backups_started ON db_backups(started_at);
 
 -- Admin crypto withdrawal / sweep history. Real provider transfers only — the
 -- transfer reference (or an explicit failure) is always recorded, and a tx hash
@@ -308,3 +329,115 @@ CREATE INDEX IF NOT EXISTS idx_inr_deposits_user ON inr_deposits(user_id, status
 -- table already exists without order_id, so CREATE TABLE IF NOT EXISTS is a no-op
 -- and an index here would abort startup. db.js ensureColumnsPg adds the column,
 -- then creates idx_inr_deposits_order.
+
+-- Historical records only: never used by order submission, status polling or wallets.
+CREATE TABLE IF NOT EXISTS recovered_orders (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES users(id),
+  service_name TEXT NOT NULL,
+  service_id BIGINT REFERENCES services(id) ON DELETE SET NULL,
+  provider_id BIGINT REFERENCES providers(id) ON DELETE SET NULL,
+  provider_service_id TEXT,
+  provider_order_id TEXT,
+  original_order_id TEXT,
+  link TEXT,
+  quantity BIGINT,
+  ordered_at BIGINT,
+  status TEXT NOT NULL DEFAULT 'UNKNOWN',
+  payment_method TEXT NOT NULL DEFAULT 'UNKNOWN',
+  evidence TEXT NOT NULL,
+  fingerprint TEXT NOT NULL UNIQUE,
+  imported_by BIGINT NOT NULL REFERENCES users(id),
+  imported_by_email TEXT NOT NULL,
+  imported_at BIGINT NOT NULL,
+  refill_state TEXT NOT NULL DEFAULT 'NONE',
+  refill_requested_at BIGINT,
+  refill_requested_by BIGINT,
+  refill_reference TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_recovered_user ON recovered_orders(user_id, imported_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_recovered_original ON recovered_orders(user_id, LOWER(original_order_id)) WHERE original_order_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_recovered_provider_order ON recovered_orders(provider_id, provider_order_id) WHERE provider_id IS NOT NULL AND provider_order_id IS NOT NULL;
+
+-- Provider payment-event log (INR gate). A NEW table: IF NOT EXISTS, no ALTER,
+-- no index on an existing table. Recording an event never credits a wallet.
+CREATE TABLE IF NOT EXISTS provider_payment_events (
+  id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  provider      TEXT NOT NULL,
+  event_id      TEXT NOT NULL,
+  deposit_id    BIGINT REFERENCES inr_deposits(id),
+  order_id      TEXT,
+  event_status  TEXT NOT NULL,
+  amount_paise  BIGINT,
+  currency      TEXT,
+  source        TEXT NOT NULL,
+  decision      TEXT NOT NULL,
+  received_at   BIGINT NOT NULL,
+  UNIQUE (provider, event_id)
+);
+
+
+-- Atomic payment-reference arbitration shared by manual review and YouPI.
+-- Additive: existing deposits and balances are not changed.
+CREATE TABLE IF NOT EXISTS inr_reference_claims (
+  reference TEXT PRIMARY KEY,
+  deposit_id BIGINT NOT NULL REFERENCES inr_deposits(id),
+  created_at BIGINT NOT NULL
+);
+
+-- Durable refill claims; separate from delivery and wallet status.
+CREATE TABLE IF NOT EXISTS order_refills (
+  id BIGSERIAL PRIMARY KEY,
+  order_id BIGINT NOT NULL REFERENCES orders(id),
+  requested_by BIGINT NOT NULL REFERENCES users(id),
+  state TEXT NOT NULL CHECK(state IN ('REQUESTING','REQUESTED','UNKNOWN','REJECTED')),
+  provider_reference TEXT,
+  reason_code TEXT,
+  requested_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_refills_open_order ON order_refills(order_id) WHERE state IN ('REQUESTING','REQUESTED','UNKNOWN');
+CREATE INDEX IF NOT EXISTS idx_refills_history ON order_refills(order_id,requested_at);
+
+-- Discord logging (lib/discordLogs.js). Additive: nothing existing is changed.
+-- Outbox: every Discord log event is written here first, then sent by a worker.
+-- The idempotency key is unique, so one business event yields at most one row.
+CREATE TABLE IF NOT EXISTS discord_outbox (
+  id                 BIGSERIAL PRIMARY KEY,
+  idem_key           TEXT NOT NULL UNIQUE,
+  kind               TEXT NOT NULL,
+  event              TEXT NOT NULL,
+  payload_json       TEXT NOT NULL,
+  status             TEXT NOT NULL DEFAULT 'pending',
+  attempts           INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at    BIGINT NOT NULL,
+  lease_until        BIGINT,
+  lease_owner        TEXT,
+  discord_message_id TEXT,
+  last_error         TEXT,
+  created_at         BIGINT NOT NULL,
+  updated_at         BIGINT NOT NULL,
+  delivered_at       BIGINT
+);
+CREATE INDEX IF NOT EXISTS idx_discord_outbox_due ON discord_outbox(status, next_attempt_at);
+
+-- Realized financials for an order at closure. One row per (order, status).
+CREATE TABLE IF NOT EXISTS order_financial_snapshots (
+  id                BIGSERIAL PRIMARY KEY,
+  order_id          BIGINT NOT NULL REFERENCES orders(id),
+  order_ref         TEXT NOT NULL,
+  status            TEXT NOT NULL,
+  revenue_inr       BIGINT,
+  refunds_inr       BIGINT NOT NULL DEFAULT 0,
+  realized_inr      BIGINT,
+  cost_status       TEXT NOT NULL,
+  cost_inr          BIGINT,
+  provider_charge   DOUBLE PRECISION,
+  provider_currency TEXT,
+  fx_rate           DOUBLE PRECISION,
+  fx_source         TEXT,
+  profit_inr        BIGINT,
+  margin_pct        DOUBLE PRECISION,
+  closed_at         BIGINT NOT NULL,
+  UNIQUE (order_id, status)
+);

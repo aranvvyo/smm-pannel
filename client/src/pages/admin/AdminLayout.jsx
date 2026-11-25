@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast, Icon } from '../../ui.jsx';
@@ -9,12 +9,15 @@ const NAV = [
   ['/admin/services', 'package', 'Services'],
   ['/admin/providers', 'plug', 'Providers'],
   ['/admin/orders', 'order', 'Orders'],
+  ['/admin/order-recovery', 'layers', 'Recovery'],
   ['/admin/coupons', 'ticket', 'Coupons'],
+  ['/admin/payment-observation', 'shield', 'Payment Observation'],
   ['/admin/deposits', 'deposit', 'Deposits'],
   ['/admin/withdrawals', 'send', 'Withdraw'],
   ['/admin/tickets', 'support', 'Tickets'],
   ['/admin/logs', 'shield', 'Audit Logs'],
   ['/admin/settings', 'settings', 'Settings'],
+  ['/admin/discord', 'bell', 'Discord'],
 ];
 
 export default function AdminLayout() {
@@ -24,6 +27,13 @@ export default function AdminLayout() {
   // On mobile the sidebar is an off-canvas drawer toggled by the hamburger —
   // never a horizontal-scrolling bar.
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
 
   const logout = async () => {
     await adminLogout();

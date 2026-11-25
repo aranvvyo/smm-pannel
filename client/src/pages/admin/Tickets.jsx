@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { get, post } from '../../api.js';
 import { useToast, dateStr, Empty } from '../../ui.jsx';
 
@@ -17,9 +17,21 @@ export default function AdminTickets() {
   const [reply, setReply] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const [err, setErr] = useState('');
+  const reqId = useRef(0);
+  // Each filter change gets a number; only the newest answer is shown, so a slow
+  // response for an old filter can never overwrite the list the admin picked.
   const load = async (st = status) => {
-    setTickets((await get(`/api/admin/tickets?status=${st}`)).tickets);
-    setLoaded(true);
+    const id = ++reqId.current;
+    try {
+      const d = await get(`/api/admin/tickets?status=${st}`);
+      if (id !== reqId.current) return;
+      setTickets(d.tickets || []); setErr('');
+    } catch (x) {
+      if (id === reqId.current) setErr(x.message || 'Could not load tickets.');
+    } finally {
+      if (id === reqId.current) setLoaded(true);
+    }
   };
   useEffect(() => { load('ALL'); }, []);
   const setSt = (s) => { setStatus(s); load(s); };
@@ -29,7 +41,7 @@ export default function AdminTickets() {
     setBusy(true);
     try {
       const d = await post(`/api/admin/tickets/${t.id}/reply`, { body: reply });
-      setTickets(tickets.map((x) => (x.id === t.id ? d.ticket : x)));
+      setTickets((cur) => cur.map((x) => (x.id === t.id ? d.ticket : x)));
       setReply('');
       toast('Reply sent.', 'success');
     } catch (x) { toast(x.message, 'error'); } finally { setBusy(false); }
@@ -38,7 +50,7 @@ export default function AdminTickets() {
   const setTicketStatus = async (t, st) => {
     try {
       const d = await post(`/api/admin/tickets/${t.id}/status`, { status: st });
-      setTickets(tickets.map((x) => (x.id === t.id ? d.ticket : x)));
+      setTickets((cur) => cur.map((x) => (x.id === t.id ? d.ticket : x)));
       toast(`Ticket marked ${st}.`, 'success');
     } catch (x) { toast(x.message, 'error'); }
   };
@@ -56,6 +68,7 @@ export default function AdminTickets() {
         ))}
       </div>
 
+      {err && <div className="field-error" style={{ margin: '12px 0' }}>{err}</div>}
       {loaded && tickets.length === 0 ? (
         <div className="card"><Empty icon="ticket" text="No tickets." /></div>
       ) : tickets.map((t) => (

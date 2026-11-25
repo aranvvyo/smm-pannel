@@ -5,6 +5,7 @@ import { createInrDeposit, claimInrDeposit, toClientView } from '../lib/inrDepos
 import { verifyDepositOnce } from '../lib/inrVerification.js';
 import { ah, sendErr } from './_helpers.js';
 import { assertDepositsOpen } from '../lib/depositMaintenance.js';
+import { createYoupiPayment, youpiSettings } from '../lib/youpi.js';
 
 // Maintenance gate for STARTING an INR request or payment claim. Reads, the
 // status check of an existing deposit, and admin review are never blocked.
@@ -30,6 +31,12 @@ r.post('/', ah(async (req, res) => {
   const out = createInrDeposit({ userId: req.user.id, rupees: req.body?.rupees, invoiceRef });
   if (!out.ok && out.reason === 'below-minimum') return sendErr(res, 400, 'The minimum deposit is ₹1.00.');
   if (!out.ok) return sendErr(res, 400, 'Enter a valid deposit amount in ₹.');
+  if (youpiSettings().enabled) {
+    try {
+      const payment = await createYoupiPayment(getDb(), out.deposit);
+      return res.status(201).json({ deposit: { ...toClientView(out.deposit), upi_uri: null, checkout_url: payment.checkout_url } });
+    } catch (error) { return sendErr(res, 502, error.message); }
+  }
   return res.status(201).json({ deposit: toClientView(out.deposit) });
 }));
 
@@ -93,7 +100,7 @@ r.post('/:id/check', ah(async (req, res) => {
     return sendErr(res, 429, 'Please wait a little before checking this payment again.');
   }
   const out = await verifyDepositOnce({ depositId: own.id });
-  const row = getDb().prepare('SELECT * FROM inr_deposits WHERE id=?').get(own.id);
+  const row = getDb().prepare('SELECT * FROM inr_deposits WHERE id=? AND user_id=?').get(own.id, req.user.id);
   return res.json({
     deposit: toClientView(row),
     verification: { state: out.state, credited: out.credited === true },

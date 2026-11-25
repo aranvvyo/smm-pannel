@@ -72,7 +72,8 @@ function makeRes() {
     json(body) { this.body = body; return this; },
     send(body) { this.body = body; return this; },
     type() { return this; },
-    cookie() { return this; },
+    cookies: {},
+    cookie(name,value) { this.cookies[name]=value; return this; },
     clearCookie() { return this; },
   };
   return res;
@@ -135,7 +136,7 @@ await t('first boot seeds admins, the demo client, settings and the test catalog
   const cats = db.prepare('SELECT COUNT(*) c FROM categories').get();
   assert.strictEqual(cats.c, 6, 'six demo categories');
   const svcs = db.prepare('SELECT COUNT(*) c FROM services').get();
-  assert.strictEqual(svcs.c, 14, 'fourteen demo services');
+  assert.strictEqual(svcs.c, 13, 'thirteen services in the current seed catalog');
   const demo = db.prepare("SELECT id FROM providers WHERE adapter='demo'").get();
   assert.ok(demo, 'demo provider seeded under SMM_TEST=1');
 });
@@ -162,6 +163,8 @@ await t('admin login via the real router starts a session', async () => {
   assert.strictEqual(r.statusCode, 200, JSON.stringify(r.body));
   assert.strictEqual(r.body.user.role, 'admin');
   assert.ok(!('password_hash' in r.body.user), 'the password hash is never serialized');
+  assert.ok(r.cookies.instasmm_session,'login returns a new session cookie');
+  adminCookies.instasmm_session=r.cookies.instasmm_session;
 });
 
 await t('provider create + list: credentials stored server-side, response masked', async () => {
@@ -196,7 +199,7 @@ await t('client catalog: categories and services served with client-safe pricing
   assert.ok(r.body.categories.length >= 6, 'all six categories listed');
   assert.strictEqual(r.body.provider_configured, true);
   const all = r.body.categories.flatMap((c) => c.services);
-  assert.ok(all.length >= 14, 'all demo services listed');
+  assert.strictEqual(all.length, 13, 'all current demo services listed');
   for (const s of all) {
     assert.ok(!('provider_rate' in s) && !('admin_rate' in s), 'cost rates must never leak to clients');
   }
@@ -271,7 +274,8 @@ await t('order placement: provider-first routing, atomic debit, ledger and order
   const order = await placeOrder({ user, serviceId: svc.id, link: 'https://example.com/pg', quantity: svc.min });
   assert.ok(order && order.id > 0, 'an order row must be returned');
   assert.strictEqual(order.price_inr, quote.final, 'the charged price is the quoted price');
-  assert.ok(order.provider_order_id, 'the provider order id is stored');
+  assert.ok(db.prepare('SELECT provider_order_id FROM orders WHERE id=?').get(order.id).provider_order_id, 'the provider order id is stored server-side');
+  assert.ok(!('provider_order_id' in order),'supplier identifiers are hidden from customer views');
   const wallet = db.prepare('SELECT wallet_balance FROM users WHERE id=?').get(user.id);
   assert.strictEqual(wallet.wallet_balance, 0, 'the wallet is debited exactly the order price');
   const ledger = db.prepare("SELECT * FROM transactions WHERE user_id=? AND type='order'").all(user.id);
@@ -293,8 +297,10 @@ await t('provider failure debits nothing (no-loss guarantee)', async () => {
   );
   const wallet = db.prepare('SELECT wallet_balance FROM users WHERE id=?').get(user.id);
   assert.strictEqual(wallet.wallet_balance, quote.final, 'nothing was debited');
-  const orders = db.prepare('SELECT COUNT(*) c FROM orders WHERE user_id=?').get(user.id);
-  assert.strictEqual(orders.c, 0, 'no order row was written');
+  const rejected = db.prepare('SELECT status FROM orders WHERE user_id=?').all(user.id);
+  assert.deepEqual(rejected.map(o=>o.status),['REJECTED'],'definitive supplier refusal retains its audit record');
+  const net=db.prepare('SELECT COALESCE(SUM(amount_inr),0) AS n FROM transactions WHERE user_id=?').get(user.id);
+  assert.strictEqual(net.n,0,'the reservation and refund net to zero');
 });
 
 await t('concurrent orders: a wallet funding exactly one order is spent exactly once', async () => {
@@ -377,8 +383,8 @@ await t('INR manual-verification flow: claim records, verify credits the CREDIT 
   const created = createInrDeposit({ userId: buyer.id, rupees: 100 });
   assert.strictEqual(created.ok, true);
   assert.strictEqual(created.deposit.credit_paise, 10000, '₹100 credit');
-  assert.strictEqual(created.deposit.surcharge_paise, 1000, '10% customer surcharge');
-  assert.strictEqual(created.deposit.total_paise, 11000, 'the customer pays the total');
+  assert.strictEqual(created.deposit.surcharge_paise, 0, '0% customer surcharge');
+  assert.strictEqual(created.deposit.total_paise, 10000, 'the customer pays the total');
   const claimed = claimInrDeposit({ userId: buyer.id, depositId: created.deposit.id });
   assert.strictEqual(claimed.ok, true);
   assert.strictEqual(claimed.deposit.status, 'awaiting_verification');
