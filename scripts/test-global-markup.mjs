@@ -93,8 +93,8 @@ t('valid apply reprices every service with the shared math and persists the sett
 });
 
 t('the value provider sync reads (settings) now matches the applied markup, so sync cannot revert it', () => {
-  // providerAutoSync reads: getSetting('global_markup_value') ?? 25
-  const synced = Number(setting('global_markup_value') ?? 25);
+  // providerAutoSync reads: getSetting('global_markup_value') ?? 35
+  const synced = Number(setting('global_markup_value') ?? 35);
   assert.strictEqual(synced, 30);
   assert.notStrictEqual(synced, 25);
 });

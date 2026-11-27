@@ -163,7 +163,7 @@ await t('E1: the bootstrap creates exactly ONE env-managed provider from the env
   assert.strictEqual(row.adapter, 'smmpost');
   assert.strictEqual(row.currency, 'USD');
   assert.strictEqual(row.markup_type, 'percent');
-  assert.strictEqual(row.markup_value, 25);
+  assert.strictEqual(row.markup_value, 0, 'provider inherits the global markup');
   assert.strictEqual(providerCount(), before + 1, 'exactly one provider must be created');
 });
 

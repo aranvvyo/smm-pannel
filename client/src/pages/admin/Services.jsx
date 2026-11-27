@@ -46,7 +46,7 @@ export default function AdminServices() {
     try {
       const b = { ...creating };
       b.provider_id = Number(b.provider_id); b.category_id = Number(b.category_id);
-      b.provider_rate = Number(b.provider_rate); b.markup_value = Number(b.markup_value || 25);
+      b.provider_rate = Number(b.provider_rate); b.markup_value = b.markup_value === '' || b.markup_value == null ? undefined : Number(b.markup_value);
       b.min = Number(b.min || 1); b.max = Number(b.max || 999999);
       const d = await post('/api/admin/services', b);
       toast('Service created — admin rate ' + fmtInr(Math.round(d.admin_rate)) + '/1k.', 'success');
@@ -73,8 +73,8 @@ export default function AdminServices() {
           <p className="page-sub">{services.length} services · provider cost vs admin sell price (per 1000).</p>
         </div>
         <div className="flex">
-          <button className="btn btn-outline btn-sm" onClick={() => setGlobal({ markup_type: 'percent', markup_value: 25 })}>Global markup</button>
-          <button className="btn btn-primary btn-sm" onClick={() => setCreating({ name: '', description: '', type: 'Default', min: 1, max: 999999, provider_rate: '', markup_type: 'percent', markup_value: 25, refill: 0, cancel: 0, status: 1 })}>+ New service</button>
+          <button className="btn btn-outline btn-sm" onClick={() => setGlobal({ markup_type: 'percent', markup_value: 35 })}>Global markup</button>
+          <button className="btn btn-primary btn-sm" onClick={() => setCreating({ name: '', description: '', type: 'Default', min: 1, max: 999999, provider_rate: '', markup_type: 'percent', markup_value: 35, refill: 0, cancel: 0, status: 1 })}>+ New service</button>
         </div>
       </div>
 

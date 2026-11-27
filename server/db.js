@@ -335,7 +335,7 @@ function seedIfEmpty() {
     console.log('[instasmm] SMM_TEST=1 — seeding test provider (demo adapter) + catalog…');
     const prov = db.prepare(
       `INSERT INTO providers (name, adapter, api_url, api_key, active, balance, currency, markup_type, markup_value, created_at, updated_at)
-       VALUES ('Test Provider (Simulated)', 'demo', NULL, NULL, 1, 100000, 'USD', 'percent', 25, ?, ?)`
+       VALUES ('Test Provider (Simulated)', 'demo', NULL, NULL, 1, 100000, 'USD', 'percent', 0, ?, ?)`
     ).run(now, now).lastInsertRowid;
 
     const categories = [
@@ -372,11 +372,11 @@ function seedIfEmpty() {
       `INSERT INTO services
          (category_id, provider_id, provider_service_id, name, description, speed_hint,
           min, max, provider_rate, admin_rate, type, refill, cancel, markup_type, markup_value, status, created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'percent',25,1,?)`
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'percent',35,1,?)`
     );
     const tSvc = new Map(svcDef.map((s) => [s[1], s]));
     for (const [catSlug, name, desc, speed, min, max, baseRate] of svcDef) {
-      const adminRate = Math.round(baseRate * 1.25); // default 25% markup
+      const adminRate = Math.round(baseRate * 1.35); // default 35% markup
       const svc = tSvc.get(name);
       insSvc.run(
         catIdBySlug[catSlug], prov,

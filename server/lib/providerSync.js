@@ -115,7 +115,7 @@ export function markupFor(provider, globalMarkup) {
   if (provider.markup_type && Number(provider.markup_value) > 0) {
     return { type: provider.markup_type, value: Number(provider.markup_value) };
   }
-  return { type: globalMarkup?.type || 'percent', value: Number(globalMarkup?.value ?? 25) };
+  return { type: globalMarkup?.type || 'percent', value: Number(globalMarkup?.value ?? 35) };
 }
 
 // One catalog sync at a time per process. Shared by the hourly timer and the
@@ -155,7 +155,7 @@ const RATE_EPSILON = 1e-6;
 export function resolveSyncedAdminRate(existing, newProviderRate, fallbackMarkup) {
   if (!existing) {
     const type = fallbackMarkup?.type || 'percent';
-    const value = Number(fallbackMarkup?.value ?? 25);
+    const value = Number(fallbackMarkup?.value ?? 35);
     return { adminRate: applyMarkup(newProviderRate, type, value), markupType: type, markupValue: value, action: 'new' };
   }
   const markupType = existing.markup_type || 'percent';

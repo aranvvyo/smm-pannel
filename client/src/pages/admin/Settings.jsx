@@ -33,7 +33,7 @@ export default function AdminSettings() {
         demo_auto_confirm: String(s.demo_auto_confirm),
         demo_confirm_seconds: Number(s.demo_confirm_seconds),
         global_markup_type: String(s.global_markup_type || 'percent'),
-        global_markup_value: Number(s.global_markup_value ?? 25),
+        global_markup_value: Number(s.global_markup_value ?? 35),
         // Our own support channels — shown to clients on the Support page. Never
         // a supplier's contacts.
         support_email: String(s.support_email || ''),
@@ -163,7 +163,7 @@ export default function AdminSettings() {
             <option value="percent">Percent (%)</option>
             <option value="fixed">Fixed (per 1k)</option>
           </select>
-          <input className="input" type="number" min="0" step="any" value={s.global_markup_value ?? 25} onChange={setNum('global_markup_value')} />
+          <input className="input" type="number" min="0" step="any" value={s.global_markup_value ?? 35} onChange={setNum('global_markup_value')} />
         </div>
 
         <div className="divider" style={{ marginTop: 16 }} />

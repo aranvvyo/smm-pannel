@@ -53,7 +53,7 @@ export async function autoSyncProviderServices() {
     const db = getDb();
     const globalMarkup = {
       type: getSetting('global_markup_type') || 'percent',
-      value: Number(getSetting('global_markup_value') ?? 25),
+      value: Number(getSetting('global_markup_value') ?? 35),
     };
     const rows = db.prepare('SELECT * FROM providers WHERE active=1 ORDER BY id').all();
     const results = [];

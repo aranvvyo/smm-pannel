@@ -80,7 +80,7 @@ export const config = {
     // Global default markup applied to freshly-synced provider services
     // (per-service markup overrides; per-provider markup overrides global).
     global_markup_type: 'percent',
-    global_markup_value: '25',
+    global_markup_value: '35',
     // Support channels — OUR OWN contacts only. Empty until an admin fills
     // them in Settings. Never a supplier's channel.
     support_email: '',

@@ -4,7 +4,7 @@ import { useToast, timeAgo, Modal, Empty, Icon } from '../../ui.jsx';
 
 const EMPTY_FORM = () => ({
   name: '', adapter: 'smmpost', api_url: '', api_key: '',
-  active: 1, currency: 'USD', markup_type: 'percent', markup_value: 25,
+  active: 1, currency: 'USD', markup_type: 'percent', markup_value: 0,
 });
 
 export default function AdminProviders() {

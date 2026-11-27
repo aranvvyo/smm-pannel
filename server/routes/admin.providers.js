@@ -37,7 +37,8 @@ r.post('/', (req, res) => {
   if (!body.api_key) return sendErr(res, 400, 'API key is required (server-side only).');
   const adapter = AVAILABLE_ADAPTERS.includes(body.adapter) ? body.adapter : 'smmpost';
   const markupType = body.markup_type === 'fixed' ? 'fixed' : 'percent';
-  const markupValue = Number(body.markup_value ?? (markupType === 'percent' ? 25 : 0));
+  // 0 means inherit the global default markup (35% unless changed in Settings).
+  const markupValue = Number(body.markup_value ?? 0);
   if (!Number.isFinite(markupValue) || markupValue < 0) return sendErr(res, 400, 'Invalid markup value.');
   // Active unless explicitly paused (an explicitly-active provider must
   // never be stored as paused — orders only route to active=1 rows).
@@ -156,7 +157,7 @@ async function runSyncServices(req, res) {
     return sendErr(res, 400, 'Provider returned no services — nothing to sync.');
   }
   const globalType = getSetting('global_markup_type') || 'percent';
-  const globalValue = Number(getSetting('global_markup_value') ?? 25);
+  const globalValue = Number(getSetting('global_markup_value') ?? 35);
   const out = syncProviderServices(db, { provider: p, list, globalMarkup: { type: globalType, value: globalValue } });
   db.prepare('UPDATE providers SET last_sync_at=?, last_success_at=?, last_error=NULL, updated_at=? WHERE id=?')
     .run(Date.now(), Date.now(), Date.now(), p.id);

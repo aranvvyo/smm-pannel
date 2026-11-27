@@ -89,13 +89,13 @@ export function bootstrapManagedProvider(overrides) {
   }
 
   // 3) Nothing exists yet — create the designated provider with the schema's
-  //    defaults (smmpost adapter, USD, 25% percent markup, active). It is
+  //    defaults (smmpost adapter, USD, markup 0 = inherit the global 35% default, active). It is
   //    NOT auto-synced and NOT auto-verified: the catalog is pulled only via
   //    Admin → Providers → Sync Services, and no order is ever placed here.
   const info = db.prepare(
     `INSERT INTO providers (name, adapter, api_url, api_key, env_managed, active, currency,
        markup_type, markup_value, created_at, updated_at)
-     VALUES (?, 'smmpost', ?, ?, 1, 1, 'USD', 'percent', 25, ?, ?)`
+     VALUES (?, 'smmpost', ?, ?, 1, 1, 'USD', 'percent', 0, ?, ?)`
   ).run(DEFAULT_PROVIDER_NAME, apiUrl, apiKey, now, now);
   return { status: 'created', id: Number(info.lastInsertRowid) };
 }

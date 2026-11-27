@@ -84,7 +84,12 @@ r.post('/', (req, res) => {
     return sendErr(res, 400, 'min must be at least 1 and max must be a valid positive number.');
   }
   const markupType = body.markup_type === 'fixed' ? 'fixed' : 'percent';
-  const markupValue = Number(body.markup_value || (markupType === 'percent' ? 25 : 0));
+  // Blank or absent → the default (35% for percent). An explicit 0 is kept as 0%.
+  const rawMarkup = body.markup_value;
+  const markupValue = rawMarkup === undefined || rawMarkup === null || String(rawMarkup).trim() === ''
+    ? (markupType === 'percent' ? 35 : 0)
+    : Number(rawMarkup);
+  if (!Number.isFinite(markupValue) || markupValue < 0) return sendErr(res, 400, 'Invalid markup value.');
   const adminRate = applyMarkup(providerRate, markupType, markupValue);
   const quality = String(body.quality || '').trim() || null;
   const now = Date.now();
