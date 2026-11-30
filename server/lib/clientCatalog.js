@@ -25,6 +25,7 @@
 import { canonicalizeCategories, categoryNameKey } from './providerSync.js';
 import { assessServicePrice } from './servicePrice.js';
 import { displayRatePer1k } from './money.js';
+import { trustedCost } from './pricingPolicy.js';
 
 // Synthetic id for active services whose category row was deleted. Display and
 // filter key only. Order placement uses the service id, never this.
@@ -44,7 +45,9 @@ export const VISIBILITY = Object.freeze({
 // admin_rate, markup, base cost or provider_id: only the per-1000 price the
 // customer pays.
 export function mapClientService(s, noProfit) {
-  const rate = noProfit ? s.provider_rate : s.admin_rate;
+  // No-profit accounts pay the trusted INR supplier cost (never the raw supplier
+  // rate, which may be in another currency). Null when that cost is unknown.
+  const rate = noProfit ? trustedCost(s) : s.admin_rate;
   return {
     id: s.id,
     category_id: s.category_id,
@@ -75,7 +78,7 @@ export function createVisibilityContext({ categories, allCategories, providers }
 
 // Returns { bucket, categoryId, reason }. categoryId is the canonical active
 // category for visible services (0 = Uncategorized) and null when hidden.
-export function classifyService(s, ctx, noProfit = false) {
+export function classifyService(s, ctx, noProfit = false, enforceFloor = true) {
   if (Number(s.status) === 0) {
     return { bucket: VISIBILITY.HIDDEN_ADMIN, categoryId: null, reason: 'Hidden by admin (status 0).' };
   }
@@ -104,8 +107,10 @@ export function classifyService(s, ctx, noProfit = false) {
     }
   }
 
-  const price = assessServicePrice(s, { noProfit });
-  if (price.status === 'invalid' || price.status === 'unorderable') {
+  const price = assessServicePrice(s, { noProfit, enforceFloor });
+  // Any status that cannot be ordered is hidden: invalid/unorderable prices, and
+  // the no-loss gate's blocked (cost missing or stale) and below_minimum statuses.
+  if (['invalid', 'unorderable', 'blocked', 'below_minimum'].includes(price.status)) {
     return { bucket: VISIBILITY.HIDDEN_INVALID_PRICE, categoryId: null, reason: price.reason };
   }
   return {
@@ -119,14 +124,14 @@ export function classifyService(s, ctx, noProfit = false) {
  * Classify every service and build the customer catalog from the visible ones.
  * @returns {{ categories: Array<object>, counts: Record<string, number>, uncategorized: number }}
  */
-export function buildClientCatalog({ categories, allCategories, services, providers, noProfit = false }) {
+export function buildClientCatalog({ categories, allCategories, services, providers, noProfit = false, enforceFloor = true }) {
   const ctx = createVisibilityContext({ categories, allCategories, providers });
   const counts = Object.fromEntries(Object.values(VISIBILITY).map((b) => [b, 0]));
   const servicesByCat = new Map(); // canonical id -> mapped services
   const orphanServices = [];
 
   for (const s of services) {
-    const c = classifyService(s, ctx, noProfit);
+    const c = classifyService(s, ctx, noProfit, enforceFloor);
     counts[c.bucket]++;
     if (c.bucket !== VISIBILITY.VISIBLE) continue;
     if (c.categoryId === UNCATEGORIZED_ID) {

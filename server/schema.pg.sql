@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS providers (
   balance      DOUBLE PRECISION,                    -- last known provider balance
   currency     TEXT NOT NULL DEFAULT 'USD',          -- provider billing currency
   markup_type  TEXT NOT NULL DEFAULT 'percent',      -- 'percent' | 'fixed' (customer pricing)
-  markup_value DOUBLE PRECISION NOT NULL DEFAULT 25,
+  markup_value DOUBLE PRECISION NOT NULL DEFAULT 0,
   last_sync_at BIGINT,                               -- last successful service sync
   last_success_at BIGINT,                            -- last successful API call (test/status)
   last_error   TEXT,                                 -- last API error message (never contains keys)
@@ -80,6 +80,8 @@ CREATE TABLE IF NOT EXISTS providers (
 
 CREATE TABLE IF NOT EXISTS services (
   id                 BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  cost_inr           DOUBLE PRECISION,
+  cost_checked_at    BIGINT,
   category_id        BIGINT NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
   provider_id        BIGINT NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
   provider_service_id TEXT,
@@ -441,3 +443,59 @@ CREATE TABLE IF NOT EXISTS order_financial_snapshots (
   closed_at         BIGINT NOT NULL,
   UNIQUE (order_id, status)
 );
+
+-- Supplier partial/refund candidates. Money moves only when an admin approves one.
+CREATE TABLE IF NOT EXISTS refund_candidates (
+  id                     BIGSERIAL PRIMARY KEY,
+  order_id               BIGINT NOT NULL UNIQUE REFERENCES orders(id),
+  user_id                BIGINT NOT NULL REFERENCES users(id),
+  provider_id            BIGINT REFERENCES providers(id),
+  status                 TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+  remains                INTEGER NOT NULL DEFAULT 0,
+  quantity               INTEGER NOT NULL DEFAULT 0,
+  user_paid_paise        BIGINT NOT NULL DEFAULT 0,
+  supplier_base          DOUBLE PRECISION,
+  supplier_refund        DOUBLE PRECISION,
+  supplier_refund_source TEXT NOT NULL DEFAULT 'status',
+  suggested_paise        BIGINT NOT NULL DEFAULT 0,
+  credited_paise         BIGINT NOT NULL DEFAULT 0,
+  created_at             BIGINT NOT NULL,
+  updated_at             BIGINT NOT NULL,
+  decided_at             BIGINT,
+  decided_by             BIGINT REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_refund_candidates_status ON refund_candidates(status, id);
+
+-- Rows imported from the supplier's transaction list (admin paste / CSV).
+CREATE TABLE IF NOT EXISTS supplier_transactions (
+  id                BIGSERIAL PRIMARY KEY,
+  provider_id       BIGINT NOT NULL REFERENCES providers(id),
+  external_id       TEXT NOT NULL,
+  type              TEXT NOT NULL,
+  amount            DOUBLE PRECISION NOT NULL,
+  occurred_at       TEXT,
+  supplier_order_id TEXT,
+  details           TEXT,
+  imported_at       BIGINT NOT NULL,
+  UNIQUE(provider_id, external_id)
+);
+
+-- Upgrades for databases created before the pricing floor (no-ops on new databases).
+ALTER TABLE services ADD COLUMN IF NOT EXISTS cost_inr DOUBLE PRECISION;
+ALTER TABLE services ADD COLUMN IF NOT EXISTS cost_checked_at BIGINT;
+
+-- Append-only record of every price decision (sync, admin edit, bulk apply, blocks).
+CREATE TABLE IF NOT EXISTS pricing_events (
+  id           BIGSERIAL PRIMARY KEY,
+  created_at   BIGINT NOT NULL,
+  kind         TEXT NOT NULL,
+  service_id   BIGINT,
+  provider_id  BIGINT,
+  actor        TEXT,
+  old_cost_inr DOUBLE PRECISION,
+  new_cost_inr DOUBLE PRECISION,
+  old_sell_inr DOUBLE PRECISION,
+  new_sell_inr DOUBLE PRECISION,
+  detail       TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_pricing_events_created ON pricing_events(created_at);

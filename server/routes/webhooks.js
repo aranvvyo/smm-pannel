@@ -8,6 +8,13 @@ import {
 } from '../lib/apirone.js';
 import { apironeCreds } from '../lib/apirone.js';
 import { logSecurity } from '../middleware/auth.js';
+import { timingSafeEqual } from 'node:crypto';
+
+function sameToken(a, b) {
+  const x = Buffer.from(String(a || ''));
+  const y = Buffer.from(String(b || ''));
+  return x.length === y.length && timingSafeEqual(x, y);
+}
 import { ah, sendErr } from './_helpers.js';
 
 const r = Router();
@@ -41,7 +48,7 @@ function expressRaw() {
 r.post('/apirone', ah(async (req, res) => {
   const creds = apironeCreds();
   const headerToken = req.headers['x-apirone-token'] || req.headers['authorization']?.replace(/^bearer\s+/i, '');
-  if (creds.webhook_token && headerToken !== creds.webhook_token) {
+  if (creds.webhook_token && !sameToken(headerToken, creds.webhook_token)) {
     logSecurity(null, null, 'apirone_webhook_bad_token', req.ip);
     return res.status(401).send('bad token');
   }
@@ -104,6 +111,10 @@ r.post('/apirone', ah(async (req, res) => {
 r.post('/simulator', (req, res) => {
   if (process.env.SMM_TEST !== '1') {
     return res.status(403).json({ error: 'simulator disabled (needs SMM_TEST=1)' });
+  }
+  // Never reachable from the network, even on a test host: loopback callers only.
+  if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) {
+    return res.status(403).json({ error: 'simulator is local-only' });
   }
   if (isApironeConfigured()) return res.status(403).json({ error: 'simulator disabled in live mode' });
   const db = getDb();

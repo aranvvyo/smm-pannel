@@ -467,23 +467,23 @@ await t('network error is retryable (not permanent)', async () => {
   const s = await D.deliverDueEvents(db, { env: ENV, now: () => now0, fetchImpl: async () => { throw new TypeError('socket hang up'); } });
   assert.equal(s.retried, 1);
 });
-await t('401 invalid token: permanent failure, not retried; bot status invalid_token', async () => {
+await t('401 invalid token: event waits (pending, not lost); bot status invalid_token', async () => {
   const db = ORDER_ROW();
   const s = await D.deliverDueEvents(db, { env: ENV, now: () => now0, fetchImpl: mockFetch(() => resp(401)) });
-  assert.equal(s.failed, 1);
-  assert.equal(db.prepare('SELECT status FROM discord_outbox').get().status, 'failed');
+  assert.equal(s.retried, 1);
+  assert.equal(db.prepare('SELECT status FROM discord_outbox').get().status, 'pending');
   assert.equal(D.readConfig(db, ENV).bot.status, 'invalid_token');
 });
-await t('404 channel not found: permanent failure and channel status updated', async () => {
+await t('404 channel not found: event waits and channel status updated', async () => {
   const db = ORDER_ROW();
   await D.deliverDueEvents(db, { env: ENV, now: () => now0, fetchImpl: mockFetch(() => resp(404)) });
-  assert.equal(db.prepare('SELECT status FROM discord_outbox').get().status, 'failed');
+  assert.equal(db.prepare('SELECT status FROM discord_outbox').get().status, 'pending');
   assert.equal(D.readConfig(db, ENV).channels.order.status, 'not_found');
 });
-await t('403 missing send permission: permanent, channel shows no_send_permission', async () => {
+await t('403 missing send permission: event waits, channel shows no_send_permission', async () => {
   const db = ORDER_ROW();
   await D.deliverDueEvents(db, { env: ENV, now: () => now0, fetchImpl: mockFetch(() => resp(403)) });
-  assert.equal(db.prepare('SELECT status FROM discord_outbox').get().status, 'failed');
+  assert.equal(db.prepare('SELECT status FROM discord_outbox').get().status, 'pending');
   assert.equal(D.readConfig(db, ENV).channels.order.status, 'no_send_permission');
 });
 await t('max attempts reached: gives up with a clear last_error', async () => {

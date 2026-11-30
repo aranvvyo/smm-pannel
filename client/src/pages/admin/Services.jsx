@@ -26,10 +26,14 @@ export default function AdminServices() {
     setBusy(true);
     try {
       const b = { ...edit };
+      const origRate = b._orig_admin_rate; delete b._orig_admin_rate;
       b.min = Number(b.min); b.max = Number(b.max); b.provider_rate = Number(b.provider_rate);
-      if (b.admin_rate === '' || b.admin_rate == null) delete b.admin_rate;      // blank = auto from markup
+      // Send admin_rate only when it was actually changed. Re-sending the stored
+      // sell price would pin it as an override and ignore later markup changes.
+      if (b.admin_rate === '' || b.admin_rate == null || (origRate != null && Number(b.admin_rate) === Number(origRate))) delete b.admin_rate;
       else b.admin_rate = Number(b.admin_rate);
-      b.markup_value = Number(b.markup_value);
+      if (b.markup_value === '' || b.markup_value == null) delete b.markup_value; // blank keeps the stored markup
+      else b.markup_value = Number(b.markup_value);
       b.status = Number(b.status);
       b.refill = Number(b.refill || 0);
       b.cancel = Number(b.cancel || 0);
@@ -57,9 +61,10 @@ export default function AdminServices() {
 
   const setGlobalMarkup = async (e) => {
     e.preventDefault();
+    if (String(global.markup_value ?? '').trim() === '') { toast('Enter a markup value first.', 'error'); return; }
     setBusy(true);
     try {
-      const d = await post('/api/admin/markup/global', { markup_type: global.markup_type, markup_value: Number(global.markup_value) });
+      const d = await post('/api/admin/services/markup/global', { markup_type: global.markup_type, markup_value: Number(global.markup_value) });
       toast(`Applied markup to ${d.updated} services.`, 'success');
       setGlobal(false); load();
     } catch (x) { toast(x.message, 'error'); } finally { setBusy(false); }
@@ -121,7 +126,7 @@ export default function AdminServices() {
                         {Number(s.cancel) === 1 && <span className="badge badge-b" style={{ marginLeft: 5 }}>Cancel</span>}
                       </td>
                       <td>{s.status === 1 ? <span className="badge badge-success">Active</span> : <span className="badge badge-muted">Off</span>}</td>
-                      <td><button className="btn btn-ghost btn-sm" onClick={() => setEdit({ ...s })}>Edit</button></td>
+                      <td><button className="btn btn-ghost btn-sm" onClick={() => setEdit({ ...s, _orig_admin_rate: s.admin_rate })}>Edit</button></td>
                     </tr>
                   );
                 })}

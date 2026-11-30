@@ -1,8 +1,11 @@
 import { decorateRefills, requestRefill, recoveredRefillViews } from './refills.js';
+import { recordRefundCandidate, SUPPLIER_REFUND_STATUSES } from './refundCandidates.js';
 import { recoveredHistory } from './orderRecovery.js';
 import { getDb } from '../db.js';
 import { validateCommentOrder } from './commentOrder.js';
 import { computePricing } from './money.js';
+import { assessOrderable, trustedCost, minimumPaise } from './pricingPolicy.js';
+import { floorEnforced } from './pricingMode.js';
 import { createAdapter } from './provider.js';
 import { notify } from './notifier.js';
 import { enqueueOrderCreated, recordOrderClosed, CLOSED_STATUSES, fxForCharge } from './discordLogs.js';
@@ -73,6 +76,11 @@ export async function placeOrder({ user, serviceId, link, quantity, couponCode =
   }
   const provider = db.prepare('SELECT * FROM providers WHERE id=? AND active=1').get(service.provider_id);
   if (!provider) { const e = new Error('Provider unavailable.'); e.code = 'BAD_PROVIDER'; throw e; }
+  // The supplier must receive ITS OWN service id. Never fall back to our internal id:
+  // that would send an unrelated service to the supplier. Refused before any debit.
+  if (!service.provider_service_id) {
+    const e = new Error('This service is not linked to a supplier service yet.'); e.code = 'UNMAPPED_SERVICE'; throw e;
+  }
   quantity = Math.floor(Number(quantity));
   if (!Number.isFinite(quantity) || quantity < service.min || quantity > service.max) {
     const e = new Error(`Quantity must be between ${service.min} and ${service.max}.`); e.code = 'BAD_QTY'; throw e;
@@ -87,6 +95,16 @@ export async function placeOrder({ user, serviceId, link, quantity, couponCode =
   extras = { ...(extras || {}) };
   if (commentCheck.text !== null) extras.comments = commentCheck.text;
   else delete extras.comments;
+  // Drip-feed fields are not priced. The supplier multiplies the quantity by the runs,
+  // so a customer could pay for one run and receive many. Refused until the owner
+  // decides how drip-feed is priced. Nothing is debited and the supplier is not called.
+  const hasOption = (v) => v !== undefined && v !== null && v !== '';
+  if (hasOption(extras.runs) || hasOption(extras.interval)) {
+    logSecurity(user.id, user.email, 'order_refused_unpriced_option', 'orders', `service ${service.id}`);
+    const e = new Error('Drip-feed orders are not available right now.'); e.code = 'UNPRICED_OPTION'; throw e;
+  }
+  delete extras.runs;
+  delete extras.interval;
 
   // Coupon resolution + no-loss pricing (all server-side).
   const noProfit = user.no_profit === 1;
@@ -95,13 +113,27 @@ export async function placeOrder({ user, serviceId, link, quantity, couponCode =
     coupon = findValidCoupon(couponCode);
     if (!coupon) { const e = new Error('Invalid or expired coupon code.'); e.code = 'BAD_COUPON'; throw e; }
   }
+  // No-loss gate (server-side, fail closed). The supplier cost in INR must be known
+  // and recently refreshed; a selling price below the minimum markup is refused.
+  // The customer sees one generic message; the reason goes to the security log.
+  const enforceFloor = floorEnforced();
+  const gate = assessOrderable(service, { noProfit, now: Date.now(), enforceFloor });
+  if (!gate.ok) {
+    logSecurity(user.id, user.email, `order_refused_${gate.code.toLowerCase()}`, 'orders', `service ${service.id}`);
+    const e = new Error('This service is temporarily unavailable. Please try again later.'); e.code = 'SERVICE_UNAVAILABLE'; throw e;
+  }
+  const cost = trustedCost(service);
   const pricing = computePricing({
     qty: quantity,
     adminRate: service.admin_rate,
-    baseRate: service.provider_rate,
+    baseRate: cost,
     noProfit,
     coupon,
   });
+  if (enforceFloor && !noProfit && pricing.final < minimumPaise(quantity, cost)) {
+    logSecurity(user.id, user.email, 'order_refused_below_minimum', 'orders', `service ${service.id}`);
+    const e = new Error('This service is temporarily unavailable. Please try again later.'); e.code = 'SERVICE_UNAVAILABLE'; throw e;
+  }
   if (coupon && pricing.price < coupon.min_order_inr) {
     const e = new Error(`Minimum order for this coupon is ${(coupon.min_order_inr / 100).toFixed(2)} INR.`); e.code = 'MIN_ORDER'; throw e;
   }
@@ -127,7 +159,7 @@ export async function placeOrder({ user, serviceId, link, quantity, couponCode =
   // the supplier is called. Throws InsufficientBalanceError / DuplicateOrderError /
   // BAD_COUPON with nothing written.
   const linkValue = String(link).trim();
-  const reserved = reserveOrder({ db, user, service, provider, quantity, link: linkValue, pricing, coupon, now: Date.now() });
+  const reserved = reserveOrder({ db, user, service, provider, quantity, link: linkValue, pricing, coupon, now: Date.now(), enforceFloor });
   const { orderId, orderRef, newBalance } = reserved;
   user.wallet_balance = newBalance;
 
@@ -143,7 +175,7 @@ export async function placeOrder({ user, serviceId, link, quantity, couponCode =
   let routed;
   try {
     routed = await adapter.placeOrder({
-      service: service.provider_service_id || String(service.id),
+      service: String(service.provider_service_id),
       link: linkValue,
       quantity,
       extras,
@@ -215,7 +247,14 @@ export function quoteOrder({ serviceId, quantity, couponCode, noProfit }) {
     const e = new Error(`Quantity must be between ${service.min} and ${service.max}.`); e.code = 'BAD_QTY'; throw e;
   }
   const coupon = couponCode ? findValidCoupon(couponCode) : null;
-  const pricing = computePricing({ qty: quantity, adminRate: service.admin_rate, baseRate: service.provider_rate, noProfit, coupon });
+  // Same no-loss gate as placeOrder: a quote is never shown for a service that cannot be sold.
+  const enforceFloor = floorEnforced();
+  const gate = assessOrderable(service, { noProfit, now: Date.now(), enforceFloor });
+  if (!gate.ok) {
+    const e = new Error('This service is temporarily unavailable. Please try again later.'); e.code = 'SERVICE_UNAVAILABLE'; throw e;
+  }
+  const cost = trustedCost(service);
+  const pricing = computePricing({ qty: quantity, adminRate: service.admin_rate, baseRate: cost, noProfit, coupon });
   const invalidCoupon = couponCode && !coupon;
   const belowMin = coupon && pricing.price < coupon.min_order_inr;
   // Return ONLY display-safe fields — never base/provider rate, never clamp math.
@@ -323,9 +362,19 @@ function applySyncResult(db, order, st) {
   // An unchanged charge keeps the rate it was stored with.
   const chargeChanged = charge !== order.provider_charge;
   const fxStore = chargeChanged ? fxForCharge(db, currency, charge) : order.provider_fx_rate;
-  db.prepare(
-    `UPDATE orders SET status=?, start_count=?, remains=?, provider_charge=?, provider_currency=?, provider_fx_rate=?, updated_at=? WHERE id=?`
-  ).run(status, startCount, remains, charge, currency, fxStore ?? null, Date.now(), order.id);
+  const update = { status, startCount, remains, charge, currency, fxStore: fxStore ?? null, now: Date.now() };
+  if (status !== order.status && SUPPLIER_REFUND_STATUSES.has(status)) {
+    // Supplier stopped delivering: record a refund CANDIDATE for admin confirmation.
+    // No money moves here. A lost race changes nothing.
+    if (!recordRefundCandidate(db, order, update)) return;
+  } else {
+    // Guarded on the status we read: a cancel or refund that landed while the
+    // supplier call was in flight must not be overwritten by this stale reply.
+    const r = db.prepare(
+      `UPDATE orders SET status=?, start_count=?, remains=?, provider_charge=?, provider_currency=?, provider_fx_rate=?, updated_at=? WHERE id=? AND status=?`
+    ).run(status, startCount, remains, charge, currency, update.fxStore, update.now, order.id, order.status);
+    if (Number(r.changes) !== 1) return;
+  }
 
   // Financial snapshot on closure. Repeated callbacks for the same status are a no-op
   // (UNIQUE(order_id, status) in order_financial_snapshots).

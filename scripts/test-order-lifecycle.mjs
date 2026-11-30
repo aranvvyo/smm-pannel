@@ -67,12 +67,13 @@ function makeProvider({ active = 1, name = 'Mock Supplier', adapter = 'mockprov'
   ).run(name, adapter, 'https://supplier.invalid/api', apiKey, active, 100000, 'USD', 'percent', 25, now, now).lastInsertRowid);
   return db.prepare('SELECT * FROM providers WHERE id=?').get(id);
 }
-function makeService(provider, { rate = 10, adminRate = 12.5, min = 10, max = 1000, status = 1 } = {}) {
+function makeService(provider, { rate = 10, adminRate = 14, min = 10, max = 1000, status = 1 } = {}) {
+  // cost_inr = the INR cost, refreshed now; adminRate defaults above the 35% minimum (13.5).
   const id = Number(db.prepare(
-    `INSERT INTO services (category_id, provider_id, provider_service_id, name, provider_rate, admin_rate, type, min, max, refill, cancel, status, created_at)
-     VALUES (?,?,?,?,?,?,'Default',?,?,0,0,?,?)`
+    `INSERT INTO services (category_id, provider_id, provider_service_id, name, provider_rate, admin_rate, cost_inr, cost_checked_at, type, min, max, refill, cancel, status, created_at)
+     VALUES (?,?,?,?,?,?,?,?,'Default',?,?,0,0,?,?)`
   ).run(CATEGORY_ID, provider.id, `svc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, 'Lifecycle Service',
-    rate, adminRate, min, max, status, Date.now()).lastInsertRowid);
+    rate, adminRate, rate, Date.now(), min, max, status, Date.now()).lastInsertRowid);
   return db.prepare('SELECT * FROM services WHERE id=?').get(id);
 }
 let userSeq = 0;
@@ -467,10 +468,11 @@ await t('[12] existing order and pricing regressions', async () => {
   // Mispriced services are refused before any reservation or supplier call.
   const free = makeService(p, { rate: 0, adminRate: 0 });
   const zero = await outcome(place(U(u.id), free, 'https://instagram.com/free'));
-  assert.ok(!zero.ok && zero.error.code === 'BAD_PRICE');
+  // The no-loss gate refuses a zero price first (no trusted cost or below minimum); BAD_PRICE remains a second guard.
+  assert.ok(!zero.ok && ['SERVICE_UNAVAILABLE', 'BAD_PRICE'].includes(zero.error.code), `got ${zero.error?.code}`);
   const neg = makeService(p, { rate: -5, adminRate: -5 });
   const negative = await outcome(place(U(u.id), neg, 'https://instagram.com/neg'));
-  assert.ok(!negative.ok && negative.error.code === 'BAD_PRICE');
+  assert.ok(!negative.ok && ['SERVICE_UNAVAILABLE', 'BAD_PRICE'].includes(negative.error.code), `got ${negative.error?.code}`);
 
   // Quantity and link checks.
   const low = await outcome(orderRouter.placeOrder({ user: U(u.id), serviceId: s.id, link: 'https://instagram.com/q', quantity: 1 }));

@@ -72,7 +72,7 @@ export default function Wallet() {
                         {t.amount_inr >= 0 ? '+' : ''}{fmtInr(t.amount_inr)}
                       </td>
                       <td className="faint mono">{fmtInr(t.balance_after)}</td>
-                      <td className="faint">{meta.service ? `Service: ${meta.service}` : (meta.email || (t.ref_id ? `#${t.ref_id}` : '—'))}</td>
+                      <td className="faint">{meta.order ? `Order #${meta.order}${meta.service ? ` · ${meta.service}` : ''}` : (meta.service ? `Service: ${meta.service}` : (meta.email || '—'))}</td>
                       <td className="faint">{timeAgo(t.created_at)}</td>
                     </tr>
                   );

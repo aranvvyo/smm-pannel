@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { getDb, setSetting } from '../db.js';
+import { getDb, setSetting, getSetting } from '../db.js';
+import { validateGlobalMarkup } from '../lib/globalMarkup.js';
 import { requireAdmin, logSecurity } from '../middleware/auth.js';
 import { config } from '../config.js';
 import { apironeCreds, apironeTestConnection } from '../lib/apirone.js';
@@ -75,9 +76,11 @@ r.post('/', (req, res) => {
       if (!Number.isFinite(n) || n < 1) return sendErr(res, 400, 'Timeout must be ≥ 1 hour.');
       setSetting(key, n);
     } else if (key === 'global_markup_value') {
-      const n = Number(body[key]);
-      if (!Number.isFinite(n) || n < 0) return sendErr(res, 400, 'Markup value must be ≥ 0.');
-      setSetting(key, n);
+      // Same limits as the markup endpoint, against the type in this request or the stored one.
+      const type = String(body.global_markup_type ?? getSetting('global_markup_type') ?? 'percent');
+      const check = validateGlobalMarkup({ markup_type: type, markup_value: body[key] });
+      if (!check.ok) return sendErr(res, 400, check.message);
+      setSetting(key, check.markup_value);
     } else if (key === 'global_markup_type') {
       if (!['percent', 'fixed'].includes(body[key])) return sendErr(res, 400, 'Markup type must be percent or fixed.');
       setSetting(key, body[key]);

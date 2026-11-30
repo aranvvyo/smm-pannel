@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS providers (
   balance      REAL,                            -- last known provider balance
   currency     TEXT NOT NULL DEFAULT 'USD',     -- provider billing currency
   markup_type  TEXT NOT NULL DEFAULT 'percent', -- 'percent' | 'fixed' (customer pricing)
-  markup_value REAL NOT NULL DEFAULT 25,
+  markup_value REAL NOT NULL DEFAULT 0,
   last_sync_at INTEGER,                         -- last successful service sync
   last_success_at INTEGER,                      -- last successful API call (test/status)
   last_error   TEXT,                            -- last API error message (never contains keys)
@@ -69,6 +69,8 @@ CREATE TABLE IF NOT EXISTS providers (
 
 CREATE TABLE IF NOT EXISTS services (
   id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+  cost_inr           REAL,       -- supplier cost, INR per 1000 (see pricingPolicy)
+  cost_checked_at    INTEGER,    -- last successful supplier refresh (ms); stale blocks ordering
   category_id        INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
   provider_id        INTEGER NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
   provider_service_id TEXT,
@@ -423,3 +425,55 @@ CREATE TABLE IF NOT EXISTS order_financial_snapshots (
   closed_at         INTEGER NOT NULL,
   UNIQUE (order_id, status)
 );
+
+-- Supplier partial/refund candidates. Money moves only when an admin approves one.
+CREATE TABLE IF NOT EXISTS refund_candidates (
+  id                     INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id               INTEGER NOT NULL UNIQUE REFERENCES orders(id),
+  user_id                INTEGER NOT NULL REFERENCES users(id),
+  provider_id            INTEGER REFERENCES providers(id),
+  status                 TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+  remains                INTEGER NOT NULL DEFAULT 0,
+  quantity               INTEGER NOT NULL DEFAULT 0,
+  user_paid_paise        INTEGER NOT NULL DEFAULT 0,
+  supplier_base          REAL,                       -- supplier charge for the whole order (provider currency)
+  supplier_refund        REAL,                       -- supplier refund for the undelivered part (provider currency)
+  supplier_refund_source TEXT NOT NULL DEFAULT 'status',  -- status | transaction
+  suggested_paise        INTEGER NOT NULL DEFAULT 0,
+  credited_paise         INTEGER NOT NULL DEFAULT 0,
+  created_at             INTEGER NOT NULL,
+  updated_at             INTEGER NOT NULL,
+  decided_at             INTEGER,
+  decided_by             INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_refund_candidates_status ON refund_candidates(status, id);
+
+-- Rows imported from the supplier's transaction list (admin paste / CSV).
+CREATE TABLE IF NOT EXISTS supplier_transactions (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  provider_id       INTEGER NOT NULL REFERENCES providers(id),
+  external_id       TEXT NOT NULL,
+  type              TEXT NOT NULL,
+  amount            REAL NOT NULL,
+  occurred_at       TEXT,
+  supplier_order_id TEXT,
+  details           TEXT,
+  imported_at       INTEGER NOT NULL,
+  UNIQUE(provider_id, external_id)
+);
+
+-- Append-only record of every price decision (sync, admin edit, bulk apply, blocks).
+CREATE TABLE IF NOT EXISTS pricing_events (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at   INTEGER NOT NULL,
+  kind         TEXT NOT NULL,
+  service_id   INTEGER,
+  provider_id  INTEGER,
+  actor        TEXT,
+  old_cost_inr REAL,
+  new_cost_inr REAL,
+  old_sell_inr REAL,
+  new_sell_inr REAL,
+  detail       TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_pricing_events_created ON pricing_events(created_at);

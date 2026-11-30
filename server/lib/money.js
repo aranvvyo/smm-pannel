@@ -16,7 +16,9 @@ export function fmtUsd(cents) {
 // raw quantity × rate-per-1000. Returns INR **paise** (₹1 = 100) so it matches
 // the wallet/ledger storage unit.
 export function priceFor(qty, ratePer1000) {
-  return Math.round(qty * (Number(ratePer1000) / 1000) * 100);
+  // Divide by 10 in one step (rate × qty / 1000 × 100) and trim float noise before
+  // rounding, so a value that is exactly x.5 paise is not rounded down.
+  return Math.round(Number((qty * Number(ratePer1000) / 10).toFixed(6)));
 }
 
 // --------------------------------------------------------------------
@@ -26,9 +28,16 @@ export function priceFor(qty, ratePer1000) {
 //   price = pre-coupon sale price for this qty
 //   discount requested (percent or fixed) clamped to price - base
 // --------------------------------------------------------------------
-export function clampDiscount(requestedDiscount, price, base) {
-  const maxDiscount = Math.max(0, price - base);
-  return Math.min(requestedDiscount, maxDiscount);
+// Minimum margin over supplier cost. Defined here (not in pricingPolicy) so money.js
+// can enforce it without a circular import. pricingPolicy re-exports it.
+export const MIN_MARKUP_PERCENT = 35;
+export const minSellRateOf = (costInr) => Number(costInr) * (1 + MIN_MARKUP_PERCENT / 100);
+
+// A discount may never take the total below `floor` (paise).
+export function clampDiscount(requestedDiscount, price, floor) {
+  const maxDiscount = Math.max(0, price - floor);
+  // Never negative: a negative "discount" would raise the total instead of lowering it.
+  return Math.max(0, Math.min(requestedDiscount, maxDiscount));
 }
 
 /**
@@ -37,16 +46,27 @@ export function clampDiscount(requestedDiscount, price, base) {
  * guarantees final >= base (no-loss).
  * coupon: {type:'percent'|'fixed_inr', value} | null
  */
+// True when a normal customer would pay less per 1000 than the supplier charges us.
+// Never allowed to reach checkout: such an order is a guaranteed loss.
+export function sellsBelowCost(adminRate, providerRate, noProfit = false) {
+  if (noProfit) return false;
+  const sell = Number(adminRate);
+  const cost = Number(providerRate);
+  return Number.isFinite(sell) && Number.isFinite(cost) && cost > 0 && sell < cost;
+}
+
 export function computePricing({ qty, adminRate, baseRate, noProfit = false, coupon = null }) {
   const sellRate = noProfit ? baseRate : adminRate;
   const base = priceFor(qty, baseRate);
   const price = priceFor(qty, sellRate);
+  // Lowest total a customer may pay: the minimum-margin price (cost for no-profit accounts).
+  const floor = noProfit ? base : Math.max(base, priceFor(qty, minSellRateOf(baseRate)));
   let discount = 0;
   if (coupon) {
     const requested = coupon.type === 'percent'
       ? Math.round((price * coupon.value) / 100)
       : Math.round(coupon.value); // fixed_inr already paise
-    discount = clampDiscount(requested, price, base);
+    discount = clampDiscount(requested, price, floor);
   }
   return { base, price, discount, final: price - discount, sellRate, noProfit };
 }

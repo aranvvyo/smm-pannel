@@ -48,8 +48,10 @@ export function decryptSecret(stored, env = process.env) {
   const parts = text.slice(PREFIX.length).split('.');
   if (parts.length !== 3) throw new Error('Stored secret has an unknown format.');
   const [iv, tag, ct] = parts.map((p) => Buffer.from(p, 'base64url'));
+  // Fixed sizes only: a truncated auth tag would weaken the integrity check.
+  if (iv.length !== 12 || tag.length !== 16) throw new Error('Stored secret could not be decrypted (wrong key or corrupted value).');
   try {
-    const decipher = createDecipheriv('aes-256-gcm', deriveKey(env), iv);
+    const decipher = createDecipheriv('aes-256-gcm', deriveKey(env), iv, { authTagLength: 16 });
     decipher.setAuthTag(tag);
     return Buffer.concat([decipher.update(ct), decipher.final()]).toString('utf8');
   } catch (err) {

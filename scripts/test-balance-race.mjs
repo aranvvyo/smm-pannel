@@ -22,6 +22,9 @@ process.env.DATABASE_URL = '';
 
 await import('../server/lib/providers/demo.js');   // side-effect: registers the demo adapter, as server/index.js does
 const { getDb } = await import('../server/db.js');
+// Seeded demo services have a cost but no refresh time (the demo provider never syncs);
+// a fresh refresh time is the precondition for ordering, so set it for this test database.
+getDb().prepare('UPDATE services SET cost_checked_at=? WHERE cost_checked_at IS NULL').run(Date.now());
 const { hashPassword } = await import('../server/lib/passwords.js');
 const { placeOrder, cancelOrder } = await import('../server/lib/orderRouter.js');
 const { adminAdjustBalance } = await import('../server/lib/wallet.js');

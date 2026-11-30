@@ -30,23 +30,23 @@ console.log('supplier price sync');
 
 // 1. New service: markup applied once to the supplier rate.
 let r = syncProviderServices(db, { provider: { id: pid, markup_type: 'percent', markup_value: 25 }, list: [svc(1)], globalMarkup: GLOBAL });
-check('new service: selling = supplier + 25%', near(row().admin_rate, 1.25), `got ${row().admin_rate}`);
+check('new service: selling = supplier + 35% (25% raised to the 35% minimum)', near(row().admin_rate, 1.35), `got ${row().admin_rate}`);
 check('new service: sync reports one add', r.added === 1 && r.updated === 0);
 
 // 2. Same list again: no duplicate, no double markup.
 r = syncProviderServices(db, { provider: { id: pid, markup_type: 'percent', markup_value: 25 }, list: [svc(1)], globalMarkup: GLOBAL });
 check('repeat sync: still one row', count() === 1);
-check('repeat sync: no double markup (1.25 stays 1.25)', near(row().admin_rate, 1.25), `got ${row().admin_rate}`);
+check('repeat sync: no double markup (1.35 stays 1.35)', near(row().admin_rate, 1.35), `got ${row().admin_rate}`);
 check('repeat sync: no price change reported', r.priceChanges.length === 0);
 
 // 3. Supplier price increase flows through to the selling price.
 r = syncProviderServices(db, { provider: { id: pid, markup_type: 'percent', markup_value: 25 }, list: [svc(2)], globalMarkup: GLOBAL });
-check('increase: selling follows supplier (2.00 → 2.50)', near(row().admin_rate, 2.5), `got ${row().admin_rate}`);
+check('increase: selling follows supplier (cost 1.00 → 2.00, sell 2.70)', near(row().admin_rate, 2.7), `got ${row().admin_rate}`);
 check('increase: change is recorded', r.priceChanges.length === 1 && r.priceChanges[0].provider_rate_to === 2);
 
 // 4. Supplier price decrease also applies.
 syncProviderServices(db, { provider: { id: pid, markup_type: 'percent', markup_value: 25 }, list: [svc(0.8)], globalMarkup: GLOBAL });
-check('decrease: selling follows supplier (0.80 → 1.00)', near(row().admin_rate, 1.0), `got ${row().admin_rate}`);
+check('decrease: selling follows supplier (cost 2.00 → 0.80, sell 1.08)', near(row().admin_rate, 1.08), `got ${row().admin_rate}`);
 
 // 5. Zero / negative supplier prices are never written.
 let before = row();
@@ -82,11 +82,11 @@ check('five repeats: still 4.5, still one row', near(row().admin_rate, 4.5) && c
 
 // 10. Pure decision helper.
 const d1 = resolveSyncedAdminRate({ provider_rate: 1, admin_rate: 1.25, markup_type: 'percent', markup_value: 25 }, 2, GLOBAL);
-check('helper: derived row → repriced to 2.5', d1.action === 'repriced' && near(d1.adminRate, 2.5));
+check('helper: stored 1.25 is below the minimum for cost 2 → repriced to 2.7', d1.action === 'repriced' && near(d1.adminRate, 2.7));
 const d2 = resolveSyncedAdminRate({ provider_rate: 1, admin_rate: 9, markup_type: 'percent', markup_value: 25 }, 2, GLOBAL);
 check('helper: override → kept at 9', d2.action === 'override' && near(d2.adminRate, 9));
 const d3 = resolveSyncedAdminRate(null, 1, GLOBAL);
-check('helper: new service → global markup 25%', d3.action === 'new' && near(d3.adminRate, 1.25));
+check('helper: new service → 35% minimum (25% requested)', d3.action === 'new' && near(d3.adminRate, 1.35));
 
 console.log(`\nsupplier price sync: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

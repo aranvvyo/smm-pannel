@@ -26,6 +26,8 @@ import { config } from '../config.js';
 import { newId } from '../db.js';
 import { isUniqueViolation } from './pgDialect.js';
 import { logSecurity } from '../middleware/auth.js';
+import { computePricing } from './money.js';
+import { assessOrderable, trustedCost, minimumPaise } from './pricingPolicy.js';
 
 export const STATUS_SUBMITTING = 'SUBMITTING';
 export const STATUS_AMBIGUOUS = 'AMBIGUOUS';
@@ -110,7 +112,7 @@ export function alertAdmin(kind, { providerId, providerName, orderRef, category 
 // One transaction: conditional debit, order row (SUBMITTING), ledger row, and
 // coupon consumption. Throws InsufficientBalanceError, DuplicateOrderError, or
 // LifecycleError('BAD_COUPON'). Nothing is written on a throw.
-export function reserveOrder({ db, user, service, provider, quantity, link, pricing, coupon, now = Date.now() }) {
+export function reserveOrder({ db, user, service, provider, quantity, link, pricing, coupon, now = Date.now(), enforceFloor = true }) {
   const final = pricing.final;
   // Identical order in flight or waiting for reconciliation: refuse.
   const pending = db.prepare(
@@ -123,6 +125,19 @@ export function reserveOrder({ db, user, service, provider, quantity, link, pric
   const orderRef = newId('ORD-');
   db.exec('BEGIN');
   try {
+    // No-loss re-check against the LIVE service row, inside the transaction. A cost
+    // or price change between quote and reserve is caught here, before any debit.
+    const live = db.prepare('SELECT * FROM services WHERE id=?').get(service.id);
+    // Freshness is judged against the wall clock at the moment of ordering, not a caller-supplied time.
+    const gate = live ? assessOrderable(live, { noProfit: pricing.noProfit, now: Date.now(), enforceFloor }) : { ok: false };
+    if (!gate.ok) throw new LifecycleError('SERVICE_UNAVAILABLE', 'This service is temporarily unavailable. Please try again later.');
+    const cost = trustedCost(live);
+    const fresh = computePricing({ qty: quantity, adminRate: live.admin_rate, baseRate: cost, noProfit: pricing.noProfit, coupon });
+    if (fresh.final !== final) throw new LifecycleError('PRICE_CHANGED', 'The price changed. Please review the order and try again.');
+    if (enforceFloor && !pricing.noProfit && fresh.final < minimumPaise(quantity, cost)) {
+      throw new LifecycleError('SERVICE_UNAVAILABLE', 'This service is temporarily unavailable. Please try again later.');
+    }
+
     // Conditional debit: checked against the live balance inside the write.
     const debit = db.prepare(
       `UPDATE users SET wallet_balance = wallet_balance - ?, total_spent_inr = total_spent_inr + ?

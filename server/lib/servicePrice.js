@@ -14,16 +14,27 @@
 // orderRouter BAD_PRICE), so this module only decides what is SHOWN.
 // ---------------------------------------------------------------------------
 import { priceFor } from './money.js';
+import { assessOrderable, trustedCost } from './pricingPolicy.js';
 
 export const REVIEW_RATE_RUPEES = 0.01; // below this per 1000 → admin review
 
-// The rate a customer would pay: the provider cost for "no profit" accounts,
-// the admin selling rate otherwise.
+// The rate a customer would pay: the trusted INR supplier cost for "no profit"
+// accounts (NaN when the cost is unknown), the admin selling rate otherwise.
 export function sellingRate(service, noProfit = false) {
-  return Number(noProfit ? service.provider_rate : service.admin_rate);
+  if (noProfit) {
+    const cost = trustedCost(service);
+    return cost === null ? NaN : cost;
+  }
+  return Number(service.admin_rate);
 }
 
-export function assessServicePrice(service, { noProfit = false } = {}) {
+export function assessServicePrice(service, { noProfit = false, now = Date.now(), enforceFloor = true } = {}) {
+  // No-loss gate first: a missing or stale cost, or a price below the minimum
+  // markup, means the service cannot be sold at all.
+  const gate = assessOrderable(service, { noProfit, now, enforceFloor });
+  if (!gate.ok) {
+    return { status: gate.code === 'BELOW_MINIMUM' ? 'below_minimum' : 'blocked', reason: gate.reason };
+  }
   const rate = sellingRate(service, noProfit);
   if (!Number.isFinite(rate) || rate <= 0) {
     return { status: 'invalid', reason: 'Price is zero, missing or negative. Check the provider rate and markup.' };
@@ -39,7 +50,7 @@ export function assessServicePrice(service, { noProfit = false } = {}) {
 }
 
 // Customer-facing rule: show only services that can actually be ordered.
-export function isCustomerVisible(service, noProfit = false) {
-  const { status } = assessServicePrice(service, { noProfit });
+export function isCustomerVisible(service, noProfit = false, now = Date.now(), enforceFloor = true) {
+  const { status } = assessServicePrice(service, { noProfit, now, enforceFloor });
   return status === 'ok' || status === 'review';
 }

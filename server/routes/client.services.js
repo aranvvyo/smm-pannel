@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { getDb } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { displayRatePer1k } from '../lib/money.js';
+import { trustedCost } from '../lib/pricingPolicy.js';
+import { floorEnforced } from '../lib/pricingMode.js';
 import { buildClientCatalog } from '../lib/clientCatalog.js';
 import { sendErr } from './_helpers.js';
 
@@ -26,12 +28,12 @@ r.get('/', requireAuth, (req, res) => {
     // cancel must be selected or the client sees NaN for them; provider_id is
     // needed for the provider-status rule (never sent to the client).
     `SELECT id, category_id, provider_id, provider_service_id, name, description, speed_hint, type, quality, min, max,
-       provider_rate, admin_rate, refill, cancel, status
+       provider_rate, admin_rate, cost_inr, cost_checked_at, refill, cancel, status
      FROM services WHERE status=1 ORDER BY name`
   ).all();
 
   const { categories } = buildClientCatalog({
-    categories: cats, allCategories, services: svcs, providers, noProfit,
+    categories: cats, allCategories, services: svcs, providers, noProfit, enforceFloor: floorEnforced(),
   });
   return res.json({ categories, no_profit: noProfit, provider_configured: providerConfigured });
 });
@@ -53,9 +55,9 @@ r.get('/:id', requireAuth, (req, res) => {
   const providers = db.prepare('SELECT id, active FROM providers').all();
   const cats = db.prepare('SELECT id, name, slug, icon FROM categories WHERE active=1').all();
   const allCategories = db.prepare('SELECT id, name FROM categories').all();
-  const { categories } = buildClientCatalog({ categories: cats, allCategories, services: [s], providers, noProfit });
+  const { categories } = buildClientCatalog({ categories: cats, allCategories, services: [s], providers, noProfit, enforceFloor: floorEnforced() });
   if (!categories.some((c) => c.services.some((x) => x.id === s.id))) return sendErr(res, 404, 'Service not found.');
-  const rate = noProfit ? s.provider_rate : s.admin_rate;
+  const rate = noProfit ? trustedCost(s) : s.admin_rate;
   return res.json({
     id: s.id,
     category_id: s.category_id,

@@ -190,6 +190,8 @@ export function disconnectBot(db, now = Date.now()) {
 // ---- channels ---------------------------------------------------------------
 export function saveChannel(db, kind, input = {}, env = process.env) {
   assertKind(kind);
+  // A JSON number cannot carry a 19-digit snowflake exactly; refuse it rather than save a wrong channel.
+  if (typeof input.channel_id === 'number') throw new DiscordLogError(400, 'Send the channel ID as text, not a number.');
   const id = input.channel_id !== undefined
     ? String(input.channel_id ?? '').trim()
     : (getS(db, chKey(kind, 'channel_id')) || '');
@@ -670,7 +672,17 @@ export async function deliverDueEvents(db, opts = {}) {
       if (err instanceof DiscordError && (err.status === 403 || err.status === 404)) {
         setChannelResult(db, row.kind, mapChannelError(err, { send: true }), message, now());
       }
+      // Bot token, channel or permission problems are fixable by an admin. The event
+      // waits (pending, retried hourly) instead of being lost. Stop this tick: every
+      // other row would fail the same way.
+      const configProblem = err instanceof DiscordError && [401, 403, 404].includes(err.status);
       const permanent = !(err instanceof DiscordError) ? true : !err.retryable;
+      if (configProblem) {
+        db.prepare("UPDATE discord_outbox SET status='pending', next_attempt_at=?, last_error=?, lease_until=NULL, lease_owner=NULL, updated_at=? WHERE id=?")
+          .run(now() + BACKOFF_CAP_MS, message, now(), row.id);
+        summary.retried++;
+        break;
+      }
       if (permanent) {
         db.prepare("UPDATE discord_outbox SET status='failed', last_error=?, lease_until=NULL, lease_owner=NULL, updated_at=? WHERE id=?")
           .run(message, now(), row.id);

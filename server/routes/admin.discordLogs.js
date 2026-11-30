@@ -80,6 +80,7 @@ r.put('/channels/:kind', (req, res) => {
 r.post('/channels/:kind/check', async (req, res) => {
   try {
     const kind = String(req.params.kind);
+    if (!Object.hasOwn(CHANNEL_KINDS, kind)) return res.status(400).json({ error: 'Unknown channel.' });
     if (rateLimited(res, `check:${kind}:${req.user.id}`)) return;
     const out = await checkChannel(getDb(), kind);
     audit(req, 'discord_channel_check', `${kind}:${out.status}`);
@@ -90,6 +91,7 @@ r.post('/channels/:kind/check', async (req, res) => {
 r.post('/channels/:kind/test', async (req, res) => {
   try {
     const kind = String(req.params.kind);
+    if (!Object.hasOwn(CHANNEL_KINDS, kind)) return res.status(400).json({ error: 'Unknown channel.' });
     if (rateLimited(res, `send:${kind}:${req.user.id}`)) return;
     const out = await sendTestLog(getDb(), kind);
     audit(req, 'discord_test_log', `${kind}:${out.status}`);

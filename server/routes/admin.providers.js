@@ -5,9 +5,16 @@ import { createAdapter, maskedProvider } from '../lib/provider.js';
 import '../lib/providers/demo.js';
 import '../lib/providers/smmpost.js';
 import { syncProviderServices, tryAcquireSyncLock, releaseSyncLock } from '../lib/providerSync.js';
+import { floorEnforced } from '../lib/pricingMode.js';
 import { logSecurity } from '../middleware/auth.js';
 import { ah, sendErr } from './_helpers.js';
-import { getSetting } from '../db.js';
+import { getSetting, getExchangeRate } from '../db.js';
+
+import { MIN_MARKUP_PERCENT } from '../lib/money.js';
+
+const PROVIDER_MARKUP_MSG = `A provider markup must be 0 (use the global markup) or at least ${MIN_MARKUP_PERCENT}%.`;
+const SUPPORTED_CURRENCIES = ['INR', 'USD'];
+const UNSUPPORTED_CURRENCY_MSG = 'Supplier currency must be INR or USD.';
 
 const r = Router();
 r.use(requireAdmin);
@@ -40,6 +47,8 @@ r.post('/', (req, res) => {
   // 0 means inherit the global default markup (35% unless changed in Settings).
   const markupValue = Number(body.markup_value ?? 0);
   if (!Number.isFinite(markupValue) || markupValue < 0) return sendErr(res, 400, 'Invalid markup value.');
+  if (markupType === 'percent' && markupValue > 0 && markupValue < MIN_MARKUP_PERCENT) return sendErr(res, 400, PROVIDER_MARKUP_MSG);
+  if (!SUPPORTED_CURRENCIES.includes(String(body.currency || 'USD').toUpperCase())) return sendErr(res, 400, UNSUPPORTED_CURRENCY_MSG);
   // Active unless explicitly paused (an explicitly-active provider must
   // never be stored as paused — orders only route to active=1 rows).
   const active = body.active === 0 ? 0 : 1;
@@ -74,6 +83,8 @@ r.patch('/:id', (req, res) => {
   const markupType = body.markup_type ? (body.markup_type === 'fixed' ? 'fixed' : 'percent') : p.markup_type;
   const markupValue = body.markup_value !== undefined ? Number(body.markup_value) : p.markup_value;
   if (!Number.isFinite(markupValue) || markupValue < 0) return sendErr(res, 400, 'Invalid markup value.');
+  if (markupType === 'percent' && markupValue > 0 && markupValue < MIN_MARKUP_PERCENT) return sendErr(res, 400, PROVIDER_MARKUP_MSG);
+  if (body.currency && !SUPPORTED_CURRENCIES.includes(String(body.currency).toUpperCase())) return sendErr(res, 400, UNSUPPORTED_CURRENCY_MSG);
   db.prepare(
     `UPDATE providers SET name=?, adapter=?, api_url=?, api_key=?, active=?, currency=?, markup_type=?, markup_value=?, updated_at=? WHERE id=?`
   ).run(
@@ -158,7 +169,7 @@ async function runSyncServices(req, res) {
   }
   const globalType = getSetting('global_markup_type') || 'percent';
   const globalValue = Number(getSetting('global_markup_value') ?? 35);
-  const out = syncProviderServices(db, { provider: p, list, globalMarkup: { type: globalType, value: globalValue } });
+  const out = syncProviderServices(db, { provider: p, list, globalMarkup: { type: globalType, value: globalValue }, fxRate: getExchangeRate(), enforceFloor: floorEnforced() });
   db.prepare('UPDATE providers SET last_sync_at=?, last_success_at=?, last_error=NULL, updated_at=? WHERE id=?')
     .run(Date.now(), Date.now(), Date.now(), p.id);
   logSecurity(req.user.id, req.user.email, 'sync_services', 'admin');

@@ -26,7 +26,7 @@
 // server, a mock Discord API and a fake clock.
 // ---------------------------------------------------------------------------
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statfsSync, statSync, unlinkSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statfsSync, statSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { decryptSecret, encryptSecret, secretKeyConfigured, SecretKeyMissingError } from './secretBox.js';
@@ -461,7 +461,7 @@ export function createDbBackupService(deps) {
       stage = 'preflight';
       // Missing key, token or channel: fail before any dump is made.
       resolveDelivery();
-      mkdirSync(tmpDir, { recursive: true });
+      mkdirSync(tmpDir, { recursive: true, mode: 0o700 });
       const free = Number(freeBytes(backupDir));
       if (!(free >= minFreeBytes)) {
         throw new Error(`Not enough free disk space for a backup: ${formatSize(free)} free, ${formatSize(minFreeBytes)} needed. No dump was made.`);
@@ -477,6 +477,8 @@ export function createDbBackupService(deps) {
 
       partialPath = path.join(tmpDir, `.partial-${randomBytes(8).toString('hex')}.dump`);
       await dumpTo(partialPath, pgEnv);
+      // The dump holds every table, including supplier keys and password hashes: owner-only.
+      chmodSync(partialPath, 0o600);
 
       stage = 'validate';
       const size = statSync(partialPath).size;
@@ -492,6 +494,7 @@ export function createDbBackupService(deps) {
       fileName = `instasmm-db-${utcFileStamp(startedAt)}-${trigger}.dump`;
       finalPath = path.join(backupDir, fileName);
       renameSync(partialPath, finalPath);
+      chmodSync(finalPath, 0o600);
       partialPath = null;
       const durationMs = now() - startedAt;
       patchRow(rowId, { status: 'created', file_name: fileName, size_bytes: size, duration_ms: durationMs });
@@ -756,7 +759,7 @@ export function createDbBackupService(deps) {
   }
 
   function ensureDirs() {
-    mkdirSync(backupDir, { recursive: true });
+    mkdirSync(backupDir, { recursive: true, mode: 0o700 });
     mkdirSync(tmpDir, { recursive: true });
   }
 
