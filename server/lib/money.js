@@ -39,6 +39,15 @@ export function clampDiscount(requestedDiscount, price, base) {
  * guarantees final >= base (no-loss).
  * coupon: {type:'percent'|'fixed_inr', value} | null
  */
+// True when a normal customer would pay less per 1000 than the supplier charges us.
+// Never allowed to reach checkout: such an order is a guaranteed loss.
+export function sellsBelowCost(adminRate, providerRate, noProfit = false) {
+  if (noProfit) return false;
+  const sell = Number(adminRate);
+  const cost = Number(providerRate);
+  return Number.isFinite(sell) && Number.isFinite(cost) && cost > 0 && sell < cost;
+}
+
 export function computePricing({ qty, adminRate, baseRate, noProfit = false, coupon = null }) {
   const sellRate = noProfit ? baseRate : adminRate;
   const base = priceFor(qty, baseRate);

@@ -163,7 +163,11 @@ export function resolveSyncedAdminRate(existing, newProviderRate, fallbackMarkup
   const derived = applyMarkup(Number(existing.provider_rate), markupType, markupValue);
   const stored = Number(existing.admin_rate);
   const isOverride = !Number.isFinite(stored) || Math.abs(stored - derived) > RATE_EPSILON;
-  if (isOverride && Number.isFinite(stored) && stored > 0) {
+  // An override is kept only while it still covers the supplier's cost. A stored
+  // price below the new cost is stale: reprice it at the markup, or we sell at a loss.
+  const newCost = Number(newProviderRate);
+  const coversCost = !(Number.isFinite(newCost) && newCost > 0) || stored >= newCost;
+  if (isOverride && Number.isFinite(stored) && stored > 0 && coversCost) {
     return { adminRate: stored, markupType, markupValue, action: 'override' };
   }
   return {

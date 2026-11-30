@@ -193,5 +193,38 @@ check('pending list has no entries left after these decisions', () => {
   assert.strictEqual(approved[0].order_ref, order1.order_ref);
 });
 
+// 9) Below-cost guard: a service that would sell under the supplier cost never reaches checkout.
+console.log('\nbelow-cost guard');
+const money = await import(path.join(ROOT, 'server', 'lib', 'money.js'));
+const sync = await import(path.join(ROOT, 'server', 'lib', 'providerSync.js'));
+check('sellsBelowCost: sell 5 under cost 10 is below cost', () => assert.strictEqual(money.sellsBelowCost(5, 10), true));
+check('sellsBelowCost: exact cost and no-profit accounts are allowed', () => {
+  assert.strictEqual(money.sellsBelowCost(10, 10), false);
+  assert.strictEqual(money.sellsBelowCost(5, 10, true), false);
+});
+check('stored sell below new supplier cost is repriced, not kept as an override', () => {
+  const d = sync.resolveSyncedAdminRate({ provider_rate: 8, admin_rate: 9.7, markup_type: 'percent', markup_value: 35 }, 12, null);
+  assert.notStrictEqual(d.action, 'override');
+  assert.ok(Math.abs(d.adminRate - 16.2) < 1e-9, `got ${d.adminRate}`);
+});
+check('a manual sell above the new cost is still kept as an override', () => {
+  const d = sync.resolveSyncedAdminRate({ provider_rate: 8, admin_rate: 20, markup_type: 'percent', markup_value: 35 }, 12, null);
+  assert.strictEqual(d.action, 'override');
+  assert.strictEqual(d.adminRate, 20);
+});
+const belowCostId = Number(db.prepare(
+  `INSERT INTO services (category_id, provider_id, provider_service_id, name, provider_rate, admin_rate, type, min, max, refill, cancel, status, created_at)
+   VALUES (?,?,?,?,10,5,'Default',10,1000,0,0,1,?)`
+).run(CATEGORY_ID, providerId, 'SUP-BELOW', 'Below Cost Service', now).lastInsertRowid);
+const calls0 = supplierCalls;
+const bal0 = wallet();
+await assert.rejects(
+  orderRouter.placeOrder({ user, serviceId: belowCostId, link: 'https://x.test/z', quantity: 100 }),
+  (e) => e.code === 'BELOW_COST'
+).then(() => check('below-cost order is refused with no debit and no supplier call', () => {
+  assert.strictEqual(wallet(), bal0);
+  assert.strictEqual(supplierCalls, calls0);
+}));
+
 console.log(`\npartial refund candidate tests: ${passed} passed, ${process.exitCode ? 'FAILURES' : '0 failed'}`);
 globalThis.fetch = realFetch;

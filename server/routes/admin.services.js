@@ -123,6 +123,9 @@ r.patch('/:id', (req, res) => {
     : Number(rawMarkup);
   if (!Number.isFinite(markupValue) || markupValue < 0) return sendErr(res, 400, 'Invalid markup value.');
   const overrideRate = Number.isFinite(Number(body.admin_rate)) ? Number(body.admin_rate) : null;
+  if (overrideRate != null && Number.isFinite(providerRate) && providerRate > 0 && overrideRate < providerRate) {
+    return sendErr(res, 400, 'Sell price cannot be below the supplier cost. Raise the sell price or leave it blank to use the markup.');
+  }
   const adminRate = overrideRate != null ? overrideRate : applyMarkup(providerRate, markupType, markupValue);
   // Positive pricing is mandatory on edit too: a zero/negative provider
   // rate or selling-rate override would enable zero-price (or
