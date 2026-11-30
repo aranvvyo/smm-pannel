@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { getDb } from '../db.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { assessOrderable, MIN_MARKUP_PERCENT } from '../lib/pricingPolicy.js';
+import { pricingFloorMode } from '../lib/pricingMode.js';
 
 // Admin-only, read-only pricing health: which active services cannot be sold
 // (missing or stale supplier cost, or a selling price below the minimum markup),
@@ -45,6 +46,8 @@ r.get('/', (req, res) => {
 
   return res.json({
     min_markup_percent: MIN_MARKUP_PERCENT,
+    // 'observe': existing below-minimum prices are reported, not refused or hidden. 'enforce': they are.
+    mode: pricingFloorMode(),
     summary: {
       active_services: services.length,
       blocked: blocked.length,

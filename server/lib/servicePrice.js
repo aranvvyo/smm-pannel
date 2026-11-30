@@ -28,10 +28,10 @@ export function sellingRate(service, noProfit = false) {
   return Number(service.admin_rate);
 }
 
-export function assessServicePrice(service, { noProfit = false, now = Date.now() } = {}) {
+export function assessServicePrice(service, { noProfit = false, now = Date.now(), enforceFloor = true } = {}) {
   // No-loss gate first: a missing or stale cost, or a price below the minimum
   // markup, means the service cannot be sold at all.
-  const gate = assessOrderable(service, { noProfit, now });
+  const gate = assessOrderable(service, { noProfit, now, enforceFloor });
   if (!gate.ok) {
     return { status: gate.code === 'BELOW_MINIMUM' ? 'below_minimum' : 'blocked', reason: gate.reason };
   }
@@ -50,7 +50,7 @@ export function assessServicePrice(service, { noProfit = false, now = Date.now()
 }
 
 // Customer-facing rule: show only services that can actually be ordered.
-export function isCustomerVisible(service, noProfit = false, now = Date.now()) {
-  const { status } = assessServicePrice(service, { noProfit, now });
+export function isCustomerVisible(service, noProfit = false, now = Date.now(), enforceFloor = true) {
+  const { status } = assessServicePrice(service, { noProfit, now, enforceFloor });
   return status === 'ok' || status === 'review';
 }

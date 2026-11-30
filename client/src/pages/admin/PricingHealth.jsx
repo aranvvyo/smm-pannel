@@ -47,6 +47,7 @@ export default function PricingHealth() {
             <span>Below minimum: <b>{data.summary.below_minimum}</b></span>
             <span>Cost missing or stale: <b>{data.summary.cost_missing_or_stale}</b></span>
             <span>Minimum markup: <b>{data.min_markup_percent}%</b></span>
+            <span>Mode: <b>{data.mode === 'enforce' ? 'Enforce (below-minimum services hidden and refused)' : 'Observe (existing prices unchanged; new writes checked)'}</b></span>
           </div>
 
           <h3>Blocked services</h3>

@@ -3,6 +3,7 @@ import { getDb } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { displayRatePer1k } from '../lib/money.js';
 import { trustedCost } from '../lib/pricingPolicy.js';
+import { floorEnforced } from '../lib/pricingMode.js';
 import { buildClientCatalog } from '../lib/clientCatalog.js';
 import { sendErr } from './_helpers.js';
 
@@ -32,7 +33,7 @@ r.get('/', requireAuth, (req, res) => {
   ).all();
 
   const { categories } = buildClientCatalog({
-    categories: cats, allCategories, services: svcs, providers, noProfit,
+    categories: cats, allCategories, services: svcs, providers, noProfit, enforceFloor: floorEnforced(),
   });
   return res.json({ categories, no_profit: noProfit, provider_configured: providerConfigured });
 });
@@ -54,7 +55,7 @@ r.get('/:id', requireAuth, (req, res) => {
   const providers = db.prepare('SELECT id, active FROM providers').all();
   const cats = db.prepare('SELECT id, name, slug, icon FROM categories WHERE active=1').all();
   const allCategories = db.prepare('SELECT id, name FROM categories').all();
-  const { categories } = buildClientCatalog({ categories: cats, allCategories, services: [s], providers, noProfit });
+  const { categories } = buildClientCatalog({ categories: cats, allCategories, services: [s], providers, noProfit, enforceFloor: floorEnforced() });
   if (!categories.some((c) => c.services.some((x) => x.id === s.id))) return sendErr(res, 404, 'Service not found.');
   const rate = noProfit ? trustedCost(s) : s.admin_rate;
   return res.json({

@@ -5,6 +5,7 @@ import { getDb } from '../db.js';
 import { validateCommentOrder } from './commentOrder.js';
 import { computePricing } from './money.js';
 import { assessOrderable, trustedCost, minimumPaise } from './pricingPolicy.js';
+import { floorEnforced } from './pricingMode.js';
 import { createAdapter } from './provider.js';
 import { notify } from './notifier.js';
 import { enqueueOrderCreated, recordOrderClosed, CLOSED_STATUSES, fxForCharge } from './discordLogs.js';
@@ -115,7 +116,8 @@ export async function placeOrder({ user, serviceId, link, quantity, couponCode =
   // No-loss gate (server-side, fail closed). The supplier cost in INR must be known
   // and recently refreshed; a selling price below the minimum markup is refused.
   // The customer sees one generic message; the reason goes to the security log.
-  const gate = assessOrderable(service, { noProfit, now: Date.now() });
+  const enforceFloor = floorEnforced();
+  const gate = assessOrderable(service, { noProfit, now: Date.now(), enforceFloor });
   if (!gate.ok) {
     logSecurity(user.id, user.email, `order_refused_${gate.code.toLowerCase()}`, 'orders', `service ${service.id}`);
     const e = new Error('This service is temporarily unavailable. Please try again later.'); e.code = 'SERVICE_UNAVAILABLE'; throw e;
@@ -128,7 +130,7 @@ export async function placeOrder({ user, serviceId, link, quantity, couponCode =
     noProfit,
     coupon,
   });
-  if (!noProfit && pricing.final < minimumPaise(quantity, cost)) {
+  if (enforceFloor && !noProfit && pricing.final < minimumPaise(quantity, cost)) {
     logSecurity(user.id, user.email, 'order_refused_below_minimum', 'orders', `service ${service.id}`);
     const e = new Error('This service is temporarily unavailable. Please try again later.'); e.code = 'SERVICE_UNAVAILABLE'; throw e;
   }
@@ -157,7 +159,7 @@ export async function placeOrder({ user, serviceId, link, quantity, couponCode =
   // the supplier is called. Throws InsufficientBalanceError / DuplicateOrderError /
   // BAD_COUPON with nothing written.
   const linkValue = String(link).trim();
-  const reserved = reserveOrder({ db, user, service, provider, quantity, link: linkValue, pricing, coupon, now: Date.now() });
+  const reserved = reserveOrder({ db, user, service, provider, quantity, link: linkValue, pricing, coupon, now: Date.now(), enforceFloor });
   const { orderId, orderRef, newBalance } = reserved;
   user.wallet_balance = newBalance;
 
@@ -246,7 +248,8 @@ export function quoteOrder({ serviceId, quantity, couponCode, noProfit }) {
   }
   const coupon = couponCode ? findValidCoupon(couponCode) : null;
   // Same no-loss gate as placeOrder: a quote is never shown for a service that cannot be sold.
-  const gate = assessOrderable(service, { noProfit, now: Date.now() });
+  const enforceFloor = floorEnforced();
+  const gate = assessOrderable(service, { noProfit, now: Date.now(), enforceFloor });
   if (!gate.ok) {
     const e = new Error('This service is temporarily unavailable. Please try again later.'); e.code = 'SERVICE_UNAVAILABLE'; throw e;
   }

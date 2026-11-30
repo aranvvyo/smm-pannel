@@ -5,6 +5,7 @@ import { createAdapter, maskedProvider } from '../lib/provider.js';
 import '../lib/providers/demo.js';
 import '../lib/providers/smmpost.js';
 import { syncProviderServices, tryAcquireSyncLock, releaseSyncLock } from '../lib/providerSync.js';
+import { floorEnforced } from '../lib/pricingMode.js';
 import { logSecurity } from '../middleware/auth.js';
 import { ah, sendErr } from './_helpers.js';
 import { getSetting, getExchangeRate } from '../db.js';
@@ -168,7 +169,7 @@ async function runSyncServices(req, res) {
   }
   const globalType = getSetting('global_markup_type') || 'percent';
   const globalValue = Number(getSetting('global_markup_value') ?? 35);
-  const out = syncProviderServices(db, { provider: p, list, globalMarkup: { type: globalType, value: globalValue }, fxRate: getExchangeRate() });
+  const out = syncProviderServices(db, { provider: p, list, globalMarkup: { type: globalType, value: globalValue }, fxRate: getExchangeRate(), enforceFloor: floorEnforced() });
   db.prepare('UPDATE providers SET last_sync_at=?, last_success_at=?, last_error=NULL, updated_at=? WHERE id=?')
     .run(Date.now(), Date.now(), Date.now(), p.id);
   logSecurity(req.user.id, req.user.email, 'sync_services', 'admin');

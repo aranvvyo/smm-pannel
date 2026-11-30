@@ -155,7 +155,7 @@ const RATE_EPSILON = 1e-6;
  * @param {{type:string,value:number}|null} fallbackMarkup
  * @returns {{adminRate:number, markupType:string, markupValue:number, action:'new'|'repriced'|'override'}}
  */
-export function resolveSyncedAdminRate(existing, newCostInr, fallbackMarkup) {
+export function resolveSyncedAdminRate(existing, newCostInr, fallbackMarkup, enforceFloor = true) {
   if (!existing) {
     const type = fallbackMarkup?.type || 'percent';
     const value = Number(fallbackMarkup?.value ?? 35);
@@ -165,6 +165,12 @@ export function resolveSyncedAdminRate(existing, newCostInr, fallbackMarkup) {
   const markupValue = Number(existing.markup_value ?? 0);
   const oldCost = Number(existing.cost_inr ?? existing.provider_rate);
   const stored = Number(existing.admin_rate);
+  // Observe mode: an unchanged supplier cost never reprices. Existing prices stay as they are;
+  // only a supplier cost change reprices (see the floor-mode note in pricingMode.js).
+  if (!enforceFloor && Number.isFinite(oldCost) && oldCost > 0 && Math.abs(oldCost - newCostInr) <= RATE_EPSILON
+      && Number.isFinite(stored) && stored > 0) {
+    return { adminRate: stored, markupType, markupValue, action: 'unchanged' };
+  }
   const derivedOld = Number.isFinite(oldCost) && oldCost > 0 ? derivedSellRate(oldCost, markupType, markupValue) : NaN;
   const isOverride = !Number.isFinite(derivedOld) || !Number.isFinite(stored) || Math.abs(stored - derivedOld) > RATE_EPSILON;
   if (isOverride && Number.isFinite(stored) && stored > 0 && isAtOrAboveMinimum(stored, newCostInr)) {
@@ -198,7 +204,7 @@ export function recordPricingEvent(db, ev, now = Date.now()) {
  *   • a supplier cost that cannot be converted, or that jumps implausibly, is not written;
  *   • every refreshed service gets cost_checked_at = now (ordering is paused when stale).
  */
-export function syncProviderServices(db, { provider, list, globalMarkup, fxRate }) {
+export function syncProviderServices(db, { provider, list, globalMarkup, fxRate, enforceFloor = true }) {
   const catSql = 'INSERT INTO categories (name, slug, icon, sort, active) VALUES (?,?,?,0,1) ON CONFLICT(slug) DO NOTHING';
   const catGet = db.prepare('SELECT id FROM categories WHERE slug=?');
   const existing = db.prepare(
@@ -274,7 +280,7 @@ export function syncProviderServices(db, { provider, list, globalMarkup, fxRate 
 
       const min = Math.floor(Number(s.min));
       const max = Math.floor(Number(s.max));
-      const price = resolveSyncedAdminRate(exists || null, cost, fallbackMarkup);
+      const price = resolveSyncedAdminRate(exists || null, cost, fallbackMarkup, enforceFloor);
       if (!(Number.isFinite(price.adminRate) && price.adminRate > 0)) { skipped++; invalidPrice++; continue; }
       if (!exists) added++; else updated++;
       if (price.action === 'repriced') repriced++;

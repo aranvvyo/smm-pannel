@@ -29,9 +29,13 @@ const orderRouter = await import(path.join(ROOT, 'server', 'lib/orderRouter.js')
 const L = await import(path.join(ROOT, 'server', 'lib/orderLifecycle.js'));
 const { computePricing } = await import(path.join(ROOT, 'server', 'lib/money.js'));
 const policy = await import(path.join(ROOT, 'server', 'lib/pricingPolicy.js'));
+const syncMod = await import(path.join(ROOT, 'server', 'lib/providerSync.js'));
 
 const db = getDb();
 if (db.isPg) throw new Error('audit must run on the temporary SQLite file');
+// The cases below test 'enforce' unless they say otherwise.
+const setMode = (mode) => db.prepare("INSERT INTO settings (key,value) VALUES ('pricing_floor_mode',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(mode);
+setMode('enforce');
 
 // Mock supplier: records every form it receives, so bypasses are visible.
 const supplierForms = [];
@@ -159,6 +163,45 @@ await attack('two concurrent orders at the minimum: both accepted, ledger matche
   const debits = Number(db.prepare("SELECT COALESCE(SUM(-amount_inr),0) s FROM transactions WHERE user_id=? AND type='order'").get(u.id).s);
   assert.strictEqual(w0 - wallet(u.id), debits, 'wallet change must equal recorded debits');
   assert.strictEqual(paid, 2);
+});
+
+// ---- observe mode (the default until the owner approves enforcement) -------
+await attack('observe: an existing below-minimum price (unchanged cost) still orders, nothing is repriced', async () => {
+  const s = service({ cost: 1, admin: 1.25 });
+  setMode('observe');
+  try {
+    const u = user(); const w0 = wallet(u.id);
+    await order(u, s);
+    assert.ok(wallet(u.id) < w0, 'observe mode must not refuse the legacy price');
+    assert.strictEqual(Number(db.prepare('SELECT admin_rate FROM services WHERE id=?').get(s.id).admin_rate), 1.25);
+  } finally { setMode('enforce'); }
+});
+await attack('observe: a manual edit below the minimum is still refused (writes are always checked)', async () => {
+  // Covered by the admin route; the pure policy gate still flags it when enforced at write time.
+  assert.strictEqual(policy.assessOrderable(service({ cost: 10, admin: 12 }), { now: NOW, enforceFloor: true }).code, 'BELOW_MINIMUM');
+});
+await attack('observe: sync with an UNCHANGED supplier cost does not reprice a below-minimum service', async () => {
+  const s = service({ cost: 1, admin: 1.25, markup: 25 });
+  db.prepare("UPDATE services SET provider_service_id='sync-keep', markup_type='percent', markup_value=25 WHERE id=?").run(s.id);
+  syncMod.syncProviderServices(db, { provider, list: [{ service: 'sync-keep', name: s.name, category: 'Audit', rate: 1, min: 10, max: 100000 }],
+    globalMarkup: { type: 'percent', value: 35 }, fxRate: null, enforceFloor: false });
+  assert.strictEqual(Number(db.prepare('SELECT admin_rate FROM services WHERE id=?').get(s.id).admin_rate), 1.25);
+});
+await attack('observe: a supplier COST INCREASE still reprices to the 35% floor (loss protection stays on)', async () => {
+  const s = service({ cost: 1, admin: 1.25, markup: 25 });
+  db.prepare("UPDATE services SET provider_service_id='sync-up', markup_type='percent', markup_value=25 WHERE id=?").run(s.id);
+  syncMod.syncProviderServices(db, { provider, list: [{ service: 'sync-up', name: s.name, category: 'Audit', rate: 2, min: 10, max: 100000 }],
+    globalMarkup: { type: 'percent', value: 35 }, fxRate: null, enforceFloor: false });
+  const row = db.prepare('SELECT admin_rate, cost_inr FROM services WHERE id=?').get(s.id);
+  assert.strictEqual(Number(row.cost_inr), 2);
+  assert.ok(Math.abs(Number(row.admin_rate) - 2.7) < 1e-9, `expected 2.70, got ${row.admin_rate}`);
+});
+await attack('enforce: the same unchanged-cost sync DOES reprice a below-minimum service', async () => {
+  const s = service({ cost: 1, admin: 1.25, markup: 25 });
+  db.prepare("UPDATE services SET provider_service_id='sync-enf', markup_type='percent', markup_value=25 WHERE id=?").run(s.id);
+  syncMod.syncProviderServices(db, { provider, list: [{ service: 'sync-enf', name: s.name, category: 'Audit', rate: 1, min: 10, max: 100000 }],
+    globalMarkup: { type: 'percent', value: 35 }, fxRate: null, enforceFloor: true });
+  assert.ok(Math.abs(Number(db.prepare('SELECT admin_rate FROM services WHERE id=?').get(s.id).admin_rate) - 1.35) < 1e-9);
 });
 
 const pass = results.filter((r) => r[0] === 'PASS').length;

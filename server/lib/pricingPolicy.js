@@ -68,7 +68,9 @@ export function isCostFresh(service, now = Date.now()) {
 
 // Can this service be sold right now? Returns { ok, code, reason }. Pure.
 // code is one of: COST_MISSING, COST_STALE, BELOW_MINIMUM, or null when ok.
-export function assessOrderable(service, { noProfit = false, now = Date.now() } = {}) {
+// enforceFloor=false is 'observe' mode: existing below-minimum prices are not refused or hidden
+// (the cost checks still apply). New writes are always checked against the floor elsewhere.
+export function assessOrderable(service, { noProfit = false, now = Date.now(), enforceFloor = true } = {}) {
   const cost = trustedCost(service);
   if (cost === null) {
     return { ok: false, code: 'COST_MISSING', reason: 'The supplier price for this service is not known yet.' };
@@ -77,6 +79,12 @@ export function assessOrderable(service, { noProfit = false, now = Date.now() } 
     return { ok: false, code: 'COST_STALE', reason: 'The supplier price has not been refreshed recently.' };
   }
   if (noProfit) return { ok: true, code: null, reason: '' };
+  // Selling below the supplier cost is always refused, in every mode (this was already
+  // the behaviour on main). Observe mode only relaxes the 35% margin, never this.
+  if (Number(service.admin_rate) < cost - EPS) {
+    return { ok: false, code: 'BELOW_COST', reason: 'The selling price is below the supplier cost.' };
+  }
+  if (!enforceFloor) return { ok: true, code: null, reason: '' };
   if (!isAtOrAboveMinimum(service.admin_rate, cost)) {
     return {
       ok: false,
