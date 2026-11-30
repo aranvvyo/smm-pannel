@@ -21,7 +21,7 @@
 // `withdraw_addresses` have natural primary keys and no id column, so
 // no RETURNING is ever appended for them.
 export const PG_ID_TABLES = new Set([
-  'users', 'categories', 'providers', 'services', 'orders', 'transactions',
+  'users', 'categories', 'providers', 'services', 'orders', 'transactions', 'refund_candidates', 'supplier_transactions',
   'deposits', 'coupons', 'coupon_uses', 'notifications', 'tickets',
   'ticket_replies', 'security_logs', 'withdrawals', 'inr_deposits',
 ]);

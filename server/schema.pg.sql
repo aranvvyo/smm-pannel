@@ -441,3 +441,39 @@ CREATE TABLE IF NOT EXISTS order_financial_snapshots (
   closed_at         BIGINT NOT NULL,
   UNIQUE (order_id, status)
 );
+
+-- Supplier partial/refund candidates. Money moves only when an admin approves one.
+CREATE TABLE IF NOT EXISTS refund_candidates (
+  id                     BIGSERIAL PRIMARY KEY,
+  order_id               BIGINT NOT NULL UNIQUE REFERENCES orders(id),
+  user_id                BIGINT NOT NULL REFERENCES users(id),
+  provider_id            BIGINT REFERENCES providers(id),
+  status                 TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+  remains                INTEGER NOT NULL DEFAULT 0,
+  quantity               INTEGER NOT NULL DEFAULT 0,
+  user_paid_paise        BIGINT NOT NULL DEFAULT 0,
+  supplier_base          DOUBLE PRECISION,
+  supplier_refund        DOUBLE PRECISION,
+  supplier_refund_source TEXT NOT NULL DEFAULT 'status',
+  suggested_paise        BIGINT NOT NULL DEFAULT 0,
+  credited_paise         BIGINT NOT NULL DEFAULT 0,
+  created_at             BIGINT NOT NULL,
+  updated_at             BIGINT NOT NULL,
+  decided_at             BIGINT,
+  decided_by             BIGINT REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_refund_candidates_status ON refund_candidates(status, id);
+
+-- Rows imported from the supplier's transaction list (admin paste / CSV).
+CREATE TABLE IF NOT EXISTS supplier_transactions (
+  id                BIGSERIAL PRIMARY KEY,
+  provider_id       BIGINT NOT NULL REFERENCES providers(id),
+  external_id       TEXT NOT NULL,
+  type              TEXT NOT NULL,
+  amount            DOUBLE PRECISION NOT NULL,
+  occurred_at       TEXT,
+  supplier_order_id TEXT,
+  details           TEXT,
+  imported_at       BIGINT NOT NULL,
+  UNIQUE(provider_id, external_id)
+);

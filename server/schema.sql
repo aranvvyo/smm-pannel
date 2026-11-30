@@ -423,3 +423,39 @@ CREATE TABLE IF NOT EXISTS order_financial_snapshots (
   closed_at         INTEGER NOT NULL,
   UNIQUE (order_id, status)
 );
+
+-- Supplier partial/refund candidates. Money moves only when an admin approves one.
+CREATE TABLE IF NOT EXISTS refund_candidates (
+  id                     INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id               INTEGER NOT NULL UNIQUE REFERENCES orders(id),
+  user_id                INTEGER NOT NULL REFERENCES users(id),
+  provider_id            INTEGER REFERENCES providers(id),
+  status                 TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+  remains                INTEGER NOT NULL DEFAULT 0,
+  quantity               INTEGER NOT NULL DEFAULT 0,
+  user_paid_paise        INTEGER NOT NULL DEFAULT 0,
+  supplier_base          REAL,                       -- supplier charge for the whole order (provider currency)
+  supplier_refund        REAL,                       -- supplier refund for the undelivered part (provider currency)
+  supplier_refund_source TEXT NOT NULL DEFAULT 'status',  -- status | transaction
+  suggested_paise        INTEGER NOT NULL DEFAULT 0,
+  credited_paise         INTEGER NOT NULL DEFAULT 0,
+  created_at             INTEGER NOT NULL,
+  updated_at             INTEGER NOT NULL,
+  decided_at             INTEGER,
+  decided_by             INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_refund_candidates_status ON refund_candidates(status, id);
+
+-- Rows imported from the supplier's transaction list (admin paste / CSV).
+CREATE TABLE IF NOT EXISTS supplier_transactions (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  provider_id       INTEGER NOT NULL REFERENCES providers(id),
+  external_id       TEXT NOT NULL,
+  type              TEXT NOT NULL,
+  amount            REAL NOT NULL,
+  occurred_at       TEXT,
+  supplier_order_id TEXT,
+  details           TEXT,
+  imported_at       INTEGER NOT NULL,
+  UNIQUE(provider_id, external_id)
+);

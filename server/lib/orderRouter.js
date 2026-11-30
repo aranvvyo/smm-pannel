@@ -1,4 +1,5 @@
 import { decorateRefills, requestRefill, recoveredRefillViews } from './refills.js';
+import { recordRefundCandidate, SUPPLIER_REFUND_STATUSES } from './refundCandidates.js';
 import { recoveredHistory } from './orderRecovery.js';
 import { getDb } from '../db.js';
 import { validateCommentOrder } from './commentOrder.js';
@@ -330,9 +331,9 @@ function applySyncResult(db, order, st) {
   const fxStore = chargeChanged ? fxForCharge(db, currency, charge) : order.provider_fx_rate;
   const update = { status, startCount, remains, charge, currency, fxStore: fxStore ?? null, now: Date.now() };
   if (status !== order.status && SUPPLIER_REFUND_STATUSES.has(status)) {
-    // The supplier stopped delivering: refund the undelivered share, in the same
-    // transaction as the status change. A lost race changes nothing here.
-    if (!applySupplierRefund(db, order, update)) return;
+    // Supplier stopped delivering: record a refund CANDIDATE for admin confirmation.
+    // No money moves here. A lost race changes nothing.
+    if (!recordRefundCandidate(db, order, update)) return;
   } else {
     // Guarded on the status we read: a cancel or refund that landed while the
     // supplier call was in flight must not be overwritten by this stale reply.
@@ -355,50 +356,6 @@ function applySyncResult(db, order, st) {
       notify(user.id, 'order', `Order Update • ${status}`,
         `#${order.order_ref} is now ${status.replace('_', ' ')}${remains > 0 ? ` (${remains} remaining)` : ''}.`);
     }
-  }
-}
-
-// Supplier statuses after which the undelivered share of an order is refunded.
-const SUPPLIER_REFUND_STATUSES = new Set(['PARTIAL', 'REFUNDED']);
-
-// Refunds remains/quantity of the original debit, at most once in total.
-// Claims the status change first (WHERE status = previous), so a second sync for
-// the same order cannot refund again. Returns false when the claim was lost.
-function applySupplierRefund(db, order, u) {
-  db.exec('BEGIN');
-  try {
-    const claim = db.prepare(
-      `UPDATE orders SET status=?, start_count=?, remains=?, provider_charge=?, provider_currency=?, provider_fx_rate=?, updated_at=? WHERE id=? AND status=?`
-    ).run(u.status, u.startCount, u.remains, u.charge, u.currency, u.fxStore, u.now, order.id, order.status);
-    if (claim.changes !== 1) { db.exec('ROLLBACK'); return false; }
-
-    const debit = db.prepare(
-      `SELECT amount_inr FROM transactions WHERE type='order' AND ref_id=? AND user_id=? LIMIT 1`
-    ).get(order.id, order.user_id);
-    const paid = debit ? -Number(debit.amount_inr) : 0;
-    const quantity = Math.max(1, Number(order.quantity) || 0);
-    const remains = Math.min(Math.max(0, Number(u.remains) || 0), quantity);
-    const alreadyRefunded = Number(db.prepare(
-      `SELECT COALESCE(SUM(amount_inr), 0) AS s FROM transactions WHERE type='refund' AND ref_id=? AND user_id=?`
-    ).get(order.id, order.user_id).s) || 0;
-    const refund = Math.max(0, Math.min(Math.round((paid * remains) / quantity), paid - alreadyRefunded));
-
-    if (refund > 0) {
-      db.prepare(
-        'UPDATE users SET wallet_balance = wallet_balance + ?, total_spent_inr = CASE WHEN total_spent_inr >= ? THEN total_spent_inr - ? ELSE 0 END WHERE id=?'
-      ).run(refund, refund, refund, order.user_id);
-      const newBalance = Number(db.prepare('SELECT wallet_balance FROM users WHERE id=?').get(order.user_id).wallet_balance);
-      db.prepare(
-        `INSERT INTO transactions (user_id, type, amount_inr, balance_after, ref_id, meta_json, created_at)
-         VALUES (?, 'refund', ?, ?, ?, ?, ?)`
-      ).run(order.user_id, refund, newBalance, order.id,
-        JSON.stringify({ order: order.order_ref, service: null, reason: `supplier_${u.status.toLowerCase()}`, remains }), u.now);
-    }
-    db.exec('COMMIT');
-    return true;
-  } catch (e) {
-    try { db.exec('ROLLBACK'); } catch { /* none open */ }
-    throw e;
   }
 }
 
