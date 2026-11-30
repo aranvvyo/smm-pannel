@@ -35,7 +35,11 @@ r.post('/', ah(async (req, res) => {
     try {
       const payment = await createYoupiPayment(getDb(), out.deposit);
       return res.status(201).json({ deposit: { ...toClientView(out.deposit), upi_uri: null, checkout_url: payment.checkout_url } });
-    } catch (error) { return sendErr(res, 502, error.message); }
+    } catch (error) {
+      // Never pass internal error text (database or network detail) to the client.
+      console.error('[youpi] checkout create failed:', String(error?.message || error).slice(0, 160));
+      return sendErr(res, 502, 'Payment checkout is unavailable. Please retry later.');
+    }
   }
   return res.status(201).json({ deposit: toClientView(out.deposit) });
 }));

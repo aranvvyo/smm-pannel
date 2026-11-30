@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS providers (
   balance      DOUBLE PRECISION,                    -- last known provider balance
   currency     TEXT NOT NULL DEFAULT 'USD',          -- provider billing currency
   markup_type  TEXT NOT NULL DEFAULT 'percent',      -- 'percent' | 'fixed' (customer pricing)
-  markup_value DOUBLE PRECISION NOT NULL DEFAULT 25,
+  markup_value DOUBLE PRECISION NOT NULL DEFAULT 0,
   last_sync_at BIGINT,                               -- last successful service sync
   last_success_at BIGINT,                            -- last successful API call (test/status)
   last_error   TEXT,                                 -- last API error message (never contains keys)

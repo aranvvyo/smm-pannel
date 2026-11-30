@@ -68,7 +68,7 @@ function ensureColumns() {
 
   add('providers', 'currency', 'TEXT NOT NULL DEFAULT \'USD\'');
   add('providers', 'markup_type', 'TEXT NOT NULL DEFAULT \'percent\'');
-  add('providers', 'markup_value', 'REAL NOT NULL DEFAULT 25');
+  add('providers', 'markup_value', 'REAL NOT NULL DEFAULT 0');
   add('providers', 'last_sync_at', 'INTEGER');
   add('providers', 'last_success_at', 'INTEGER');
   add('providers', 'last_error', 'TEXT');
@@ -137,7 +137,7 @@ function ensureColumnsPg() {
 
   add('providers', 'currency', 'TEXT NOT NULL DEFAULT \'USD\'');
   add('providers', 'markup_type', 'TEXT NOT NULL DEFAULT \'percent\'');
-  add('providers', 'markup_value', 'DOUBLE PRECISION NOT NULL DEFAULT 25');
+  add('providers', 'markup_value', 'DOUBLE PRECISION NOT NULL DEFAULT 0');
   add('providers', 'last_sync_at', 'BIGINT');
   add('providers', 'last_success_at', 'BIGINT');
   add('providers', 'last_error', 'TEXT');
@@ -376,7 +376,7 @@ function seedIfEmpty() {
     );
     const tSvc = new Map(svcDef.map((s) => [s[1], s]));
     for (const [catSlug, name, desc, speed, min, max, baseRate] of svcDef) {
-      const adminRate = Math.round(baseRate * 1.35); // default 35% markup
+      const adminRate = Number((baseRate * 1.35).toFixed(4)); // default 35% markup, not rounded to whole rupees
       const svc = tSvc.get(name);
       insSvc.run(
         catIdBySlug[catSlug], prov,

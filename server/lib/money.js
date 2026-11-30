@@ -16,7 +16,9 @@ export function fmtUsd(cents) {
 // raw quantity × rate-per-1000. Returns INR **paise** (₹1 = 100) so it matches
 // the wallet/ledger storage unit.
 export function priceFor(qty, ratePer1000) {
-  return Math.round(qty * (Number(ratePer1000) / 1000) * 100);
+  // Divide by 10 in one step (rate × qty / 1000 × 100) and trim float noise before
+  // rounding, so a value that is exactly x.5 paise is not rounded down.
+  return Math.round(Number((qty * Number(ratePer1000) / 10).toFixed(6)));
 }
 
 // --------------------------------------------------------------------

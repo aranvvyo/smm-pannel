@@ -1,5 +1,6 @@
 import { claimInrReference, INR_REFERENCE_CLAIM_SCHEMA } from './inrReferenceClaims.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { logSecurity } from '../middleware/auth.js';
 
 export function youpiSettings() {
   return {
@@ -57,8 +58,9 @@ export async function createYoupiPayment(db, deposit, settings = youpiSettings()
 }
 
 export function processYoupiWebhook(db, raw, signature, settings = youpiSettings()) {
-  if (!settings.enabled || !settings.secret) return { status: 503, error: 'YouPI is not configured.' };
+  // Authenticate first: an unsigned caller learns nothing about whether YouPI is set up.
   if (!validYoupiSignature(raw, signature, settings.secret)) return { status: 401, error: 'Invalid webhook signature.' };
+  if (!settings.enabled) return { status: 503, error: 'YouPI is not configured.' };
   let payload;
   try { payload = JSON.parse(raw.toString('utf8')); } catch { return { status: 400, error: 'Invalid JSON.' }; }
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { status: 400, error: 'Invalid payload.' };
@@ -84,9 +86,19 @@ export function processYoupiWebhook(db, raw, signature, settings = youpiSettings
       return Number(existing?.deposit_id)===Number(deposit.id) ? {status:200,received:true,credited:false} : {status:409,error:'This UTR has already been used.'};
     }
     const claimed = db.prepare('UPDATE youpi_payments SET utr=?, credited_at=? WHERE deposit_id=? AND credited_at IS NULL').run(payload.utr, now, deposit.id);
-    if (!claimed.changes) { db.exec('ROLLBACK'); return { status: 200, received: true, credited: false }; }
+    if (!claimed.changes) {
+      db.exec('ROLLBACK');
+      try { logSecurity(deposit.user_id, null, 'youpi_duplicate_success', 'youpi', `deposit #${deposit.id}; utr ${payload.utr}`); } catch { /* best effort */ }
+      return { status: 200, received: true, credited: false };
+    }
     const updated = db.prepare("UPDATE inr_deposits SET status='verified', payment_ref=?, invoice_ref=?, verified_at=?, verify_note=? WHERE id=? AND status IN ('pending','awaiting_verification')").run(payload.utr, payload.paymentId, now, 'YouPI signed UPI webhook', deposit.id);
-    if (!updated.changes) { db.exec('ROLLBACK'); return { status: 200, received: true, credited: false }; }
+    if (!updated.changes) {
+      db.exec('ROLLBACK');
+      // A signed success for a deposit that is already closed (e.g. denied as timed out).
+      // The money was collected but not credited: record it for the operator. 200 stops retries.
+      try { logSecurity(deposit.user_id, null, 'youpi_success_on_closed_deposit', 'youpi', `deposit #${deposit.id}; utr ${payload.utr}`); } catch { /* logging must not change the reply */ }
+      return { status: 200, received: true, credited: false };
+    }
     const credit = Number(deposit.credit_paise);
     db.prepare('UPDATE users SET wallet_balance=wallet_balance+? WHERE id=?').run(credit, deposit.user_id);
     const user = db.prepare('SELECT wallet_balance FROM users WHERE id=?').get(deposit.user_id);

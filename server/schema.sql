@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS providers (
   balance      REAL,                            -- last known provider balance
   currency     TEXT NOT NULL DEFAULT 'USD',     -- provider billing currency
   markup_type  TEXT NOT NULL DEFAULT 'percent', -- 'percent' | 'fixed' (customer pricing)
-  markup_value REAL NOT NULL DEFAULT 25,
+  markup_value REAL NOT NULL DEFAULT 0,
   last_sync_at INTEGER,                         -- last successful service sync
   last_success_at INTEGER,                      -- last successful API call (test/status)
   last_error   TEXT,                            -- last API error message (never contains keys)

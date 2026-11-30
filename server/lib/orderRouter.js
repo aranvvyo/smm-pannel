@@ -334,9 +334,12 @@ function applySyncResult(db, order, st) {
     // transaction as the status change. A lost race changes nothing here.
     if (!applySupplierRefund(db, order, update)) return;
   } else {
-    db.prepare(
-      `UPDATE orders SET status=?, start_count=?, remains=?, provider_charge=?, provider_currency=?, provider_fx_rate=?, updated_at=? WHERE id=?`
-    ).run(status, startCount, remains, charge, currency, update.fxStore, update.now, order.id);
+    // Guarded on the status we read: a cancel or refund that landed while the
+    // supplier call was in flight must not be overwritten by this stale reply.
+    const r = db.prepare(
+      `UPDATE orders SET status=?, start_count=?, remains=?, provider_charge=?, provider_currency=?, provider_fx_rate=?, updated_at=? WHERE id=? AND status=?`
+    ).run(status, startCount, remains, charge, currency, update.fxStore, update.now, order.id, order.status);
+    if (Number(r.changes) !== 1) return;
   }
 
   // Financial snapshot on closure. Repeated callbacks for the same status are a no-op

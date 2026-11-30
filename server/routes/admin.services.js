@@ -116,7 +116,12 @@ r.patch('/:id', (req, res) => {
 
   const providerRate = Number(body.provider_rate ?? s.provider_rate);
   const markupType = body.markup_type || s.markup_type;
-  const markupValue = Number(body.markup_value ?? s.markup_value);
+  // A blank markup keeps the stored value (it never silently becomes 0%).
+  const rawMarkup = body.markup_value;
+  const markupValue = rawMarkup === undefined || rawMarkup === null || String(rawMarkup).trim() === ''
+    ? Number(s.markup_value)
+    : Number(rawMarkup);
+  if (!Number.isFinite(markupValue) || markupValue < 0) return sendErr(res, 400, 'Invalid markup value.');
   const overrideRate = Number.isFinite(Number(body.admin_rate)) ? Number(body.admin_rate) : null;
   const adminRate = overrideRate != null ? overrideRate : applyMarkup(providerRate, markupType, markupValue);
   // Positive pricing is mandatory on edit too: a zero/negative provider
