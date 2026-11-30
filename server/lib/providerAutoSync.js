@@ -1,4 +1,4 @@
-import { getDb, getSetting } from '../db.js';
+import { getDb, getSetting, getExchangeRate } from '../db.js';
 import { createAdapter } from './provider.js';
 import { syncProviderServices, tryAcquireSyncLock, releaseSyncLock } from './providerSync.js';
 import { resolveSyncIntervalHours, isAutoSyncDisabled } from './syncSchedule.js';
@@ -84,7 +84,7 @@ export async function autoSyncProviderServices() {
       }
       let out;
       try {
-        out = syncProviderServices(db, { provider: p, list, globalMarkup });
+        out = syncProviderServices(db, { provider: p, list, globalMarkup, fxRate: getExchangeRate() });
       } catch (e) {
         db.prepare('UPDATE providers SET last_error=?, updated_at=? WHERE id=?')
           .run(String('Auto-sync failed: ' + (e?.message || e)).slice(0, 300), now, p.id);

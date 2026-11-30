@@ -28,9 +28,16 @@ export function priceFor(qty, ratePer1000) {
 //   price = pre-coupon sale price for this qty
 //   discount requested (percent or fixed) clamped to price - base
 // --------------------------------------------------------------------
-export function clampDiscount(requestedDiscount, price, base) {
-  const maxDiscount = Math.max(0, price - base);
-  return Math.min(requestedDiscount, maxDiscount);
+// Minimum margin over supplier cost. Defined here (not in pricingPolicy) so money.js
+// can enforce it without a circular import. pricingPolicy re-exports it.
+export const MIN_MARKUP_PERCENT = 35;
+export const minSellRateOf = (costInr) => Number(costInr) * (1 + MIN_MARKUP_PERCENT / 100);
+
+// A discount may never take the total below `floor` (paise).
+export function clampDiscount(requestedDiscount, price, floor) {
+  const maxDiscount = Math.max(0, price - floor);
+  // Never negative: a negative "discount" would raise the total instead of lowering it.
+  return Math.max(0, Math.min(requestedDiscount, maxDiscount));
 }
 
 /**
@@ -52,12 +59,14 @@ export function computePricing({ qty, adminRate, baseRate, noProfit = false, cou
   const sellRate = noProfit ? baseRate : adminRate;
   const base = priceFor(qty, baseRate);
   const price = priceFor(qty, sellRate);
+  // Lowest total a customer may pay: the minimum-margin price (cost for no-profit accounts).
+  const floor = noProfit ? base : Math.max(base, priceFor(qty, minSellRateOf(baseRate)));
   let discount = 0;
   if (coupon) {
     const requested = coupon.type === 'percent'
       ? Math.round((price * coupon.value) / 100)
       : Math.round(coupon.value); // fixed_inr already paise
-    discount = clampDiscount(requested, price, base);
+    discount = clampDiscount(requested, price, floor);
   }
   return { base, price, discount, final: price - discount, sellRate, noProfit };
 }

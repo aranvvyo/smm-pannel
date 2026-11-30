@@ -50,9 +50,9 @@ const providerId = Number(db.prepare(
    VALUES ('Partial Supplier','mockpartial','https://supplier.invalid/api','k',1,100000,'USD','percent',25,?,?)`
 ).run(now, now).lastInsertRowid);
 const mapService = (providerServiceId, name) => Number(db.prepare(
-  `INSERT INTO services (category_id, provider_id, provider_service_id, name, provider_rate, admin_rate, type, min, max, refill, cancel, status, created_at)
-   VALUES (?,?,?,?,10,12.5,'Default',10,1000,0,0,1,?)`
-).run(CATEGORY_ID, providerId, providerServiceId, name, now).lastInsertRowid);
+  `INSERT INTO services (category_id, provider_id, provider_service_id, name, provider_rate, admin_rate, cost_inr, cost_checked_at, type, min, max, refill, cancel, status, created_at)
+   VALUES (?,?,?,?,10,14,10,?,'Default',10,1000,0,0,1,?)`
+).run(CATEGORY_ID, providerId, providerServiceId, name, now, now).lastInsertRowid);
 const serviceId = mapService('SUP-100', 'Mapped Service');
 const unmappedId = mapService(null, 'Unmapped Service');
 
@@ -213,14 +213,14 @@ check('a manual sell above the new cost is still kept as an override', () => {
   assert.strictEqual(d.adminRate, 20);
 });
 const belowCostId = Number(db.prepare(
-  `INSERT INTO services (category_id, provider_id, provider_service_id, name, provider_rate, admin_rate, type, min, max, refill, cancel, status, created_at)
-   VALUES (?,?,?,?,10,5,'Default',10,1000,0,0,1,?)`
-).run(CATEGORY_ID, providerId, 'SUP-BELOW', 'Below Cost Service', now).lastInsertRowid);
+  `INSERT INTO services (category_id, provider_id, provider_service_id, name, provider_rate, admin_rate, cost_inr, cost_checked_at, type, min, max, refill, cancel, status, created_at)
+   VALUES (?,?,?,?,10,5,10,?,'Default',10,1000,0,0,1,?)`
+).run(CATEGORY_ID, providerId, 'SUP-BELOW', 'Below Cost Service', now, now).lastInsertRowid);
 const calls0 = supplierCalls;
 const bal0 = wallet();
 await assert.rejects(
   orderRouter.placeOrder({ user, serviceId: belowCostId, link: 'https://x.test/z', quantity: 100 }),
-  (e) => e.code === 'BELOW_COST'
+  (e) => e.code === 'SERVICE_UNAVAILABLE'
 ).then(() => check('below-cost order is refused with no debit and no supplier call', () => {
   assert.strictEqual(wallet(), bal0);
   assert.strictEqual(supplierCalls, calls0);

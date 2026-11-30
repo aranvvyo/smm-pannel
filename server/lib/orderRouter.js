@@ -3,7 +3,8 @@ import { recordRefundCandidate, SUPPLIER_REFUND_STATUSES } from './refundCandida
 import { recoveredHistory } from './orderRecovery.js';
 import { getDb } from '../db.js';
 import { validateCommentOrder } from './commentOrder.js';
-import { computePricing, sellsBelowCost } from './money.js';
+import { computePricing } from './money.js';
+import { assessOrderable, trustedCost, minimumPaise } from './pricingPolicy.js';
 import { createAdapter } from './provider.js';
 import { notify } from './notifier.js';
 import { enqueueOrderCreated, recordOrderClosed, CLOSED_STATUSES, fxForCharge } from './discordLogs.js';
@@ -101,17 +102,26 @@ export async function placeOrder({ user, serviceId, link, quantity, couponCode =
     coupon = findValidCoupon(couponCode);
     if (!coupon) { const e = new Error('Invalid or expired coupon code.'); e.code = 'BAD_COUPON'; throw e; }
   }
-  if (sellsBelowCost(service.admin_rate, service.provider_rate, noProfit)) {
-    logSecurity(user.id, user.email, 'order_refused_below_cost', 'orders', `service ${service.id}`);
-    const e = new Error('This service is temporarily unavailable. Please try again later.'); e.code = 'BELOW_COST'; throw e;
+  // No-loss gate (server-side, fail closed). The supplier cost in INR must be known
+  // and recently refreshed; a selling price below the minimum markup is refused.
+  // The customer sees one generic message; the reason goes to the security log.
+  const gate = assessOrderable(service, { noProfit, now: Date.now() });
+  if (!gate.ok) {
+    logSecurity(user.id, user.email, `order_refused_${gate.code.toLowerCase()}`, 'orders', `service ${service.id}`);
+    const e = new Error('This service is temporarily unavailable. Please try again later.'); e.code = 'SERVICE_UNAVAILABLE'; throw e;
   }
+  const cost = trustedCost(service);
   const pricing = computePricing({
     qty: quantity,
     adminRate: service.admin_rate,
-    baseRate: service.provider_rate,
+    baseRate: cost,
     noProfit,
     coupon,
   });
+  if (!noProfit && pricing.final < minimumPaise(quantity, cost)) {
+    logSecurity(user.id, user.email, 'order_refused_below_minimum', 'orders', `service ${service.id}`);
+    const e = new Error('This service is temporarily unavailable. Please try again later.'); e.code = 'SERVICE_UNAVAILABLE'; throw e;
+  }
   if (coupon && pricing.price < coupon.min_order_inr) {
     const e = new Error(`Minimum order for this coupon is ${(coupon.min_order_inr / 100).toFixed(2)} INR.`); e.code = 'MIN_ORDER'; throw e;
   }
@@ -225,10 +235,13 @@ export function quoteOrder({ serviceId, quantity, couponCode, noProfit }) {
     const e = new Error(`Quantity must be between ${service.min} and ${service.max}.`); e.code = 'BAD_QTY'; throw e;
   }
   const coupon = couponCode ? findValidCoupon(couponCode) : null;
-  if (sellsBelowCost(service.admin_rate, service.provider_rate, noProfit)) {
-    const e = new Error('This service is temporarily unavailable. Please try again later.'); e.code = 'BELOW_COST'; throw e;
+  // Same no-loss gate as placeOrder: a quote is never shown for a service that cannot be sold.
+  const gate = assessOrderable(service, { noProfit, now: Date.now() });
+  if (!gate.ok) {
+    const e = new Error('This service is temporarily unavailable. Please try again later.'); e.code = 'SERVICE_UNAVAILABLE'; throw e;
   }
-  const pricing = computePricing({ qty: quantity, adminRate: service.admin_rate, baseRate: service.provider_rate, noProfit, coupon });
+  const cost = trustedCost(service);
+  const pricing = computePricing({ qty: quantity, adminRate: service.admin_rate, baseRate: cost, noProfit, coupon });
   const invalidCoupon = couponCode && !coupon;
   const belowMin = coupon && pricing.price < coupon.min_order_inr;
   // Return ONLY display-safe fields — never base/provider rate, never clamp math.

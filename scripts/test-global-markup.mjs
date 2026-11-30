@@ -34,10 +34,11 @@ db.prepare("INSERT INTO categories (name, slug) VALUES ('Test', 'test-markup')")
 const cat = db.prepare("SELECT id FROM categories WHERE name='Test'").get().id;
 db.prepare("INSERT INTO providers (name, adapter, api_url, api_key, active, currency, markup_type, markup_value, created_at, updated_at) VALUES ('P','demo',NULL,NULL,1,'USD','percent',25,0,0)").run();
 const prov = db.prepare("SELECT id FROM providers WHERE name='P'").get().id;
-const addService = (name, rate, adminRate) => db.prepare(
-  `INSERT INTO services (category_id, provider_id, provider_service_id, name, provider_rate, admin_rate, markup_type, markup_value, created_at)
-   VALUES (?,?,?,?,?,?,'percent',25,0)`
-).run(cat, prov, name, name, rate, adminRate).lastInsertRowid;
+// cost_inr is the trusted INR cost (this provider is INR-priced in the fixture).
+const addService = (name, rate, adminRate, costInr = rate) => db.prepare(
+  `INSERT INTO services (category_id, provider_id, provider_service_id, name, provider_rate, admin_rate, markup_type, markup_value, cost_inr, cost_checked_at, created_at)
+   VALUES (?,?,?,?,?,?,'percent',25,?,?,0)`
+).run(cat, prov, name, name, rate, adminRate, costInr, Date.now()).lastInsertRowid;
 const s1 = addService('svc-a', 10, 12.5);
 const s2 = addService('svc-b', 4, 5);
 const setting = (k) => db.prepare('SELECT value FROM settings WHERE key=?').get(k)?.value;
@@ -76,54 +77,59 @@ t('non-numeric, non-finite, negative, empty and wrong-type values are rejected',
 t('a rejected value changes nothing: settings and every service are untouched', () => {
   const before = snapshot();
   assert.throws(() => gm.applyGlobalMarkup(db, { markup_type: 'percent', markup_value: 'abc' }), /plain number/);
-  assert.throws(() => gm.applyGlobalMarkup(db, { markup_type: 'percent', markup_value: -5 }), /between/);
+  assert.throws(() => gm.applyGlobalMarkup(db, { markup_type: 'percent', markup_value: -5 }), /at least 35%/);
   assert.strictEqual(snapshot(), before);
 });
 
 t('valid apply reprices every service with the shared math and persists the settings', () => {
-  const out = gm.applyGlobalMarkup(db, { markup_type: 'percent', markup_value: 30 });
+  const out = gm.applyGlobalMarkup(db, { markup_type: 'percent', markup_value: 40 });
   assert.strictEqual(out.updated, 2);
   const a = db.prepare('SELECT admin_rate, markup_value FROM services WHERE id=?').get(s1);
   const b = db.prepare('SELECT admin_rate, markup_value FROM services WHERE id=?').get(s2);
-  assert.strictEqual(a.admin_rate, applyMarkup(10, 'percent', 30));   // 13
-  assert.strictEqual(b.admin_rate, applyMarkup(4, 'percent', 30));    // 5.2
-  assert.strictEqual(a.markup_value, 30);
+  assert.strictEqual(a.admin_rate, applyMarkup(10, 'percent', 40));   // 14
+  assert.strictEqual(b.admin_rate, applyMarkup(4, 'percent', 40));    // 5.6
+  assert.strictEqual(a.markup_value, 40);
   assert.strictEqual(setting('global_markup_type'), 'percent');
-  assert.strictEqual(setting('global_markup_value'), '30');
+  assert.strictEqual(setting('global_markup_value'), '40');
 });
 
 t('the value provider sync reads (settings) now matches the applied markup, so sync cannot revert it', () => {
   // providerAutoSync reads: getSetting('global_markup_value') ?? 35
   const synced = Number(setting('global_markup_value') ?? 35);
-  assert.strictEqual(synced, 30);
-  assert.notStrictEqual(synced, 25);
+  assert.strictEqual(synced, 40);
+  assert.notStrictEqual(synced, 35);
 });
 
 t('fixed markup is applied as rupees per 1,000 on top of the provider rate', () => {
   gm.applyGlobalMarkup(db, { markup_type: 'fixed', markup_value: 2.5 });
   const a = db.prepare('SELECT admin_rate FROM services WHERE id=?').get(s1);
-  assert.strictEqual(a.admin_rate, applyMarkup(10, 'fixed', 2.5));     // 12.5
+  // cost 10 + 2.5 = 12.5, which is below the 35% minimum (13.5), so the minimum applies.
+  assert.strictEqual(a.admin_rate, Math.max(applyMarkup(10, 'fixed', 2.5), 13.5));
   assert.strictEqual(setting('global_markup_type'), 'fixed');
 });
 
-t('a zero markup is valid and applies exactly (no hidden default of 25)', () => {
-  gm.applyGlobalMarkup(db, { markup_type: 'percent', markup_value: 0 });
-  assert.strictEqual(db.prepare('SELECT admin_rate FROM services WHERE id=?').get(s1).admin_rate, 10);
+t('a zero percent markup is refused (it would sell at cost)', () => {
+  assert.throws(() => gm.applyGlobalMarkup(db, { markup_type: 'percent', markup_value: 0 }), /at least 35%/);
+});
+
+t('a zero fixed markup is valid and is clamped to the 35% minimum', () => {
+  gm.applyGlobalMarkup(db, { markup_type: 'fixed', markup_value: 0 });
+  assert.strictEqual(db.prepare('SELECT admin_rate FROM services WHERE id=?').get(s1).admin_rate, 13.5);
   assert.strictEqual(setting('global_markup_value'), '0');
 });
 
 t('a failure part-way through rolls back BOTH settings and services together', () => {
-  gm.applyGlobalMarkup(db, { markup_type: 'percent', markup_value: 20 });
+  gm.applyGlobalMarkup(db, { markup_type: 'percent', markup_value: 40 });
   const before = snapshot();
-  // A row whose provider rate is not numeric makes the rate invalid mid-loop.
-  const bad = addService('svc-bad', 'not-a-number', 1);
-  assert.throws(() => gm.applyGlobalMarkup(db, { markup_type: 'percent', markup_value: 40 }), /invalid rate/);
+  // A cost so large that the sell rate overflows to Infinity makes the rate invalid mid-loop.
+  const bad = addService('svc-bad', 1.7e308, 1, 1.7e308);
+  assert.throws(() => gm.applyGlobalMarkup(db, { markup_type: 'percent', markup_value: 1000 }), /invalid rate/);
   db.prepare('DELETE FROM services WHERE id=?').run(bad);
   assert.strictEqual(snapshot(), before, 'a partial apply must never persist');
 });
 
 t('the apply stores plain numbers only (never NaN or a string) in the services table', () => {
-  gm.applyGlobalMarkup(db, { markup_type: 'percent', markup_value: 15.5 });
+  gm.applyGlobalMarkup(db, { markup_type: 'percent', markup_value: 45.5 });
   for (const r of db.prepare('SELECT admin_rate, markup_value FROM services').all()) {
     assert.ok(Number.isFinite(r.admin_rate) && Number.isFinite(r.markup_value));
   }

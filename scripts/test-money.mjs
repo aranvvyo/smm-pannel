@@ -25,23 +25,25 @@ t('computePricing no-profit equals base', () => {
   assert.strictEqual(p.base, 1200);
 });
 
+// The floor is the 35% minimum over cost (not the bare cost): cost 12 → minimum 16.20.
+// Fixtures use 17 (≈41.7% margin) so each price is above the minimum.
 t('computePricing normal user with markup', () => {
-  const p = computePricing({ qty: 1000, adminRate: 15, baseRate: 12, noProfit: false });
+  const p = computePricing({ qty: 1000, adminRate: 17, baseRate: 12, noProfit: false });
   assert.strictEqual(p.base, 1200);
-  assert.strictEqual(p.price, 1500);
-  assert.strictEqual(p.final, 1500);
+  assert.strictEqual(p.price, 1700);
+  assert.strictEqual(p.final, 1700);
 });
 
 t('coupon percent discount', () => {
-  const p = computePricing({ qty: 1000, adminRate: 15, baseRate: 12, coupon: { type: 'percent', value: 10 } });
-  assert.strictEqual(p.discount, 150);
-  assert.strictEqual(p.final, 1350); // never below base 1200
+  const p = computePricing({ qty: 1000, adminRate: 17, baseRate: 12, coupon: { type: 'percent', value: 10 } });
+  assert.strictEqual(p.discount, 80);  // 10% would be 170, clamped to 1700-1620
+  assert.strictEqual(p.final, 1620);   // never below the 35% minimum (16.20 × 1000)
 });
 
-t('coupon fixed over-discount is clamped to base (no-loss)', () => {
-  const p = computePricing({ qty: 1000, adminRate: 15, baseRate: 12, coupon: { type: 'fixed_inr', value: 10000 } });
-  assert.strictEqual(p.discount, 300); // max allowed = 1500-1200
-  assert.strictEqual(p.final, 1200);   // exactly base cost
+t('coupon fixed over-discount is clamped to the minimum (no-loss)', () => {
+  const p = computePricing({ qty: 1000, adminRate: 17, baseRate: 12, coupon: { type: 'fixed_inr', value: 10000 } });
+  assert.strictEqual(p.discount, 80); // max allowed = 1700-1620
+  assert.strictEqual(p.final, 1620);  // exactly the minimum
 });
 
 t('clampDiscount never goes negative', () => {

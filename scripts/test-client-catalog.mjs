@@ -4,12 +4,18 @@ import { buildClientCatalog, classifyService, createVisibilityContext, VISIBILIT
 
 let pass = 0; let fail = 0;
 const check = (name, ok, extra = '') => { if (ok) { pass++; console.log(`  PASS  ${name}`); } else { fail++; console.log(`  FAIL  ${name} ${extra}`); } };
-const svc = (id, cat, extra = {}) => ({
-  id, category_id: cat, provider_id: 1, provider_service_id: String(1000 + id), name: `Service ${id}`,
-  description: null, speed_hint: null, type: 'Default', quality: null, min: 10, max: 1000,
-  provider_rate: 1, admin_rate: 1.25, markup_type: 'percent', markup_value: 25, refill: 1, cancel: 0, status: 1,
-  ...extra,
-});
+// Fixtures are INR-priced: cost_inr = provider_rate, freshly checked. admin_rate 1.5 is a
+// 50% margin (above the 35% minimum); services that must be hidden as below-minimum set their own rates.
+const NOW_MS = Date.now();
+const svc = (id, cat, extra = {}) => {
+  const row = {
+    id, category_id: cat, provider_id: 1, provider_service_id: String(1000 + id), name: `Service ${id}`,
+    description: null, speed_hint: null, type: 'Default', quality: null, min: 10, max: 1000,
+    provider_rate: 1, admin_rate: 1.5, markup_type: 'percent', markup_value: 50, refill: 1, cancel: 0, status: 1,
+    ...extra,
+  };
+  return { cost_inr: row.provider_rate, cost_checked_at: NOW_MS, ...row };
+};
 
 const categories = [
   { id: 1, name: 'Instagram', slug: 'cat-instagram-aaaaaaaa', icon: 'instagram' },
@@ -29,7 +35,7 @@ const services = [
   svc(4, 99),                                       // deleted category → Uncategorized (visible)
   svc(5, 1, { admin_rate: 0 }),                     // zero price → hidden (invalid)
   svc(6, 2, { min: 10, admin_rate: 0.05 }),         // rounds to ₹0.00 at min → hidden (invalid)
-  svc(7, 2, { min: 1000, admin_rate: 0.005 }),      // low but orderable → visible (review)
+  svc(7, 2, { min: 1000, provider_rate: 0.001, admin_rate: 0.005 }), // low but orderable → visible (review)
   svc(8, 5),                                        // legacy active dup → Instagram
   svc(9, 2, { status: 0 }),                         // admin hid it → hidden (admin)
   svc(10, 1, { provider_id: 2 }),                   // provider paused → hidden (other)

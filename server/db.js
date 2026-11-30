@@ -51,6 +51,7 @@ export function getDb() {
     db.exec(readFileSync(path.join(config.rootDir, 'server', 'schema.sql'), 'utf8'));
   }
   ensureColumns();
+  backfillPricingCost();
   ensureDefaults();
   seedIfEmpty();
   cleanupDemoProviders();
@@ -61,6 +62,19 @@ export function getDb() {
 // Migrations for databases created before the FINAL IMPLEMENTATION PASS.
 // Each column is added only if missing, so old .db files upgrade in place.
 // ---------------------------------------------------------------------------
+// Non-destructive, idempotent. Existing services keep the cost they already sell at
+// (rates were always treated as rupees). A service counts as freshly priced only if its
+// supplier synced successfully (last_sync_at). Anything else stays unpriced until the
+// next sync, so ordering fails closed. Only NULL rows are touched.
+function backfillPricingCost() {
+  db.exec('UPDATE services SET cost_inr = provider_rate WHERE cost_inr IS NULL');
+  if (db.isPg) {
+    db.exec('UPDATE services s SET cost_checked_at = p.last_sync_at FROM providers p WHERE p.id = s.provider_id AND s.cost_checked_at IS NULL AND p.last_sync_at IS NOT NULL');
+  } else {
+    db.exec('UPDATE services SET cost_checked_at = (SELECT p.last_sync_at FROM providers p WHERE p.id = services.provider_id) WHERE cost_checked_at IS NULL AND (SELECT p.last_sync_at FROM providers p WHERE p.id = services.provider_id) IS NOT NULL');
+  }
+}
+
 function ensureColumns() {
   if (db.isPg) { ensureColumnsPg(); return; }
   const have = (table, col) => db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col);
@@ -70,6 +84,8 @@ function ensureColumns() {
   add('providers', 'markup_type', 'TEXT NOT NULL DEFAULT \'percent\'');
   add('providers', 'markup_value', 'REAL NOT NULL DEFAULT 0');
   add('providers', 'last_sync_at', 'INTEGER');
+  add('services', 'cost_inr', 'REAL');
+  add('services', 'cost_checked_at', 'INTEGER');
   add('providers', 'last_success_at', 'INTEGER');
   add('providers', 'last_error', 'TEXT');
 
@@ -371,8 +387,9 @@ function seedIfEmpty() {
     const insSvc = db.prepare(
       `INSERT INTO services
          (category_id, provider_id, provider_service_id, name, description, speed_hint,
-          min, max, provider_rate, admin_rate, type, refill, cancel, markup_type, markup_value, status, created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'percent',35,1,?)`
+          min, max, provider_rate, admin_rate, type, refill, cancel, markup_type, markup_value, status, created_at,
+          cost_inr, cost_checked_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'percent',35,1,?,?,?)`
     );
     const tSvc = new Map(svcDef.map((s) => [s[1], s]));
     for (const [catSlug, name, desc, speed, min, max, baseRate] of svcDef) {
@@ -382,7 +399,8 @@ function seedIfEmpty() {
         catIdBySlug[catSlug], prov,
         `test-svc-${Math.random().toString(36).slice(2, 8)}`,
         name, desc, speed, min, max, baseRate, adminRate, svc ? svc[7] : 'Default',
-        svc ? svc[8] : 1, svc ? svc[9] : 0, now
+        svc ? svc[8] : 1, svc ? svc[9] : 0, now,
+        baseRate, now // trusted INR cost, freshly checked (seeded services are orderable)
       );
     }
   }

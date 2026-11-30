@@ -69,6 +69,8 @@ CREATE TABLE IF NOT EXISTS providers (
 
 CREATE TABLE IF NOT EXISTS services (
   id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+  cost_inr           REAL,       -- supplier cost, INR per 1000 (see pricingPolicy)
+  cost_checked_at    INTEGER,    -- last successful supplier refresh (ms); stale blocks ordering
   category_id        INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
   provider_id        INTEGER NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
   provider_service_id TEXT,
@@ -459,3 +461,19 @@ CREATE TABLE IF NOT EXISTS supplier_transactions (
   imported_at       INTEGER NOT NULL,
   UNIQUE(provider_id, external_id)
 );
+
+-- Append-only record of every price decision (sync, admin edit, bulk apply, blocks).
+CREATE TABLE IF NOT EXISTS pricing_events (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at   INTEGER NOT NULL,
+  kind         TEXT NOT NULL,
+  service_id   INTEGER,
+  provider_id  INTEGER,
+  actor        TEXT,
+  old_cost_inr REAL,
+  new_cost_inr REAL,
+  old_sell_inr REAL,
+  new_sell_inr REAL,
+  detail       TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_pricing_events_created ON pricing_events(created_at);

@@ -80,6 +80,8 @@ CREATE TABLE IF NOT EXISTS providers (
 
 CREATE TABLE IF NOT EXISTS services (
   id                 BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  cost_inr           DOUBLE PRECISION,
+  cost_checked_at    BIGINT,
   category_id        BIGINT NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
   provider_id        BIGINT NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
   provider_service_id TEXT,
@@ -477,3 +479,23 @@ CREATE TABLE IF NOT EXISTS supplier_transactions (
   imported_at       BIGINT NOT NULL,
   UNIQUE(provider_id, external_id)
 );
+
+-- Upgrades for databases created before the pricing floor (no-ops on new databases).
+ALTER TABLE services ADD COLUMN IF NOT EXISTS cost_inr DOUBLE PRECISION;
+ALTER TABLE services ADD COLUMN IF NOT EXISTS cost_checked_at BIGINT;
+
+-- Append-only record of every price decision (sync, admin edit, bulk apply, blocks).
+CREATE TABLE IF NOT EXISTS pricing_events (
+  id           BIGSERIAL PRIMARY KEY,
+  created_at   BIGINT NOT NULL,
+  kind         TEXT NOT NULL,
+  service_id   BIGINT,
+  provider_id  BIGINT,
+  actor        TEXT,
+  old_cost_inr DOUBLE PRECISION,
+  new_cost_inr DOUBLE PRECISION,
+  old_sell_inr DOUBLE PRECISION,
+  new_sell_inr DOUBLE PRECISION,
+  detail       TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_pricing_events_created ON pricing_events(created_at);
