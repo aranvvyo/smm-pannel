@@ -64,7 +64,7 @@ export default function AdminServices() {
     if (String(global.markup_value ?? '').trim() === '') { toast('Enter a markup value first.', 'error'); return; }
     setBusy(true);
     try {
-      const d = await post('/api/admin/markup/global', { markup_type: global.markup_type, markup_value: Number(global.markup_value) });
+      const d = await post('/api/admin/services/markup/global', { markup_type: global.markup_type, markup_value: Number(global.markup_value) });
       toast(`Applied markup to ${d.updated} services.`, 'success');
       setGlobal(false); load();
     } catch (x) { toast(x.message, 'error'); } finally { setBusy(false); }
