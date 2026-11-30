@@ -73,6 +73,11 @@ export async function placeOrder({ user, serviceId, link, quantity, couponCode =
   }
   const provider = db.prepare('SELECT * FROM providers WHERE id=? AND active=1').get(service.provider_id);
   if (!provider) { const e = new Error('Provider unavailable.'); e.code = 'BAD_PROVIDER'; throw e; }
+  // The supplier must receive ITS OWN service id. Never fall back to our internal id:
+  // that would send an unrelated service to the supplier. Refused before any debit.
+  if (!service.provider_service_id) {
+    const e = new Error('This service is not linked to a supplier service yet.'); e.code = 'UNMAPPED_SERVICE'; throw e;
+  }
   quantity = Math.floor(Number(quantity));
   if (!Number.isFinite(quantity) || quantity < service.min || quantity > service.max) {
     const e = new Error(`Quantity must be between ${service.min} and ${service.max}.`); e.code = 'BAD_QTY'; throw e;
@@ -143,7 +148,7 @@ export async function placeOrder({ user, serviceId, link, quantity, couponCode =
   let routed;
   try {
     routed = await adapter.placeOrder({
-      service: service.provider_service_id || String(service.id),
+      service: String(service.provider_service_id),
       link: linkValue,
       quantity,
       extras,
@@ -323,9 +328,16 @@ function applySyncResult(db, order, st) {
   // An unchanged charge keeps the rate it was stored with.
   const chargeChanged = charge !== order.provider_charge;
   const fxStore = chargeChanged ? fxForCharge(db, currency, charge) : order.provider_fx_rate;
-  db.prepare(
-    `UPDATE orders SET status=?, start_count=?, remains=?, provider_charge=?, provider_currency=?, provider_fx_rate=?, updated_at=? WHERE id=?`
-  ).run(status, startCount, remains, charge, currency, fxStore ?? null, Date.now(), order.id);
+  const update = { status, startCount, remains, charge, currency, fxStore: fxStore ?? null, now: Date.now() };
+  if (status !== order.status && SUPPLIER_REFUND_STATUSES.has(status)) {
+    // The supplier stopped delivering: refund the undelivered share, in the same
+    // transaction as the status change. A lost race changes nothing here.
+    if (!applySupplierRefund(db, order, update)) return;
+  } else {
+    db.prepare(
+      `UPDATE orders SET status=?, start_count=?, remains=?, provider_charge=?, provider_currency=?, provider_fx_rate=?, updated_at=? WHERE id=?`
+    ).run(status, startCount, remains, charge, currency, update.fxStore, update.now, order.id);
+  }
 
   // Financial snapshot on closure. Repeated callbacks for the same status are a no-op
   // (UNIQUE(order_id, status) in order_financial_snapshots).
@@ -340,6 +352,50 @@ function applySyncResult(db, order, st) {
       notify(user.id, 'order', `Order Update • ${status}`,
         `#${order.order_ref} is now ${status.replace('_', ' ')}${remains > 0 ? ` (${remains} remaining)` : ''}.`);
     }
+  }
+}
+
+// Supplier statuses after which the undelivered share of an order is refunded.
+const SUPPLIER_REFUND_STATUSES = new Set(['PARTIAL', 'REFUNDED']);
+
+// Refunds remains/quantity of the original debit, at most once in total.
+// Claims the status change first (WHERE status = previous), so a second sync for
+// the same order cannot refund again. Returns false when the claim was lost.
+function applySupplierRefund(db, order, u) {
+  db.exec('BEGIN');
+  try {
+    const claim = db.prepare(
+      `UPDATE orders SET status=?, start_count=?, remains=?, provider_charge=?, provider_currency=?, provider_fx_rate=?, updated_at=? WHERE id=? AND status=?`
+    ).run(u.status, u.startCount, u.remains, u.charge, u.currency, u.fxStore, u.now, order.id, order.status);
+    if (claim.changes !== 1) { db.exec('ROLLBACK'); return false; }
+
+    const debit = db.prepare(
+      `SELECT amount_inr FROM transactions WHERE type='order' AND ref_id=? AND user_id=? LIMIT 1`
+    ).get(order.id, order.user_id);
+    const paid = debit ? -Number(debit.amount_inr) : 0;
+    const quantity = Math.max(1, Number(order.quantity) || 0);
+    const remains = Math.min(Math.max(0, Number(u.remains) || 0), quantity);
+    const alreadyRefunded = Number(db.prepare(
+      `SELECT COALESCE(SUM(amount_inr), 0) AS s FROM transactions WHERE type='refund' AND ref_id=? AND user_id=?`
+    ).get(order.id, order.user_id).s) || 0;
+    const refund = Math.max(0, Math.min(Math.round((paid * remains) / quantity), paid - alreadyRefunded));
+
+    if (refund > 0) {
+      db.prepare(
+        'UPDATE users SET wallet_balance = wallet_balance + ?, total_spent_inr = CASE WHEN total_spent_inr >= ? THEN total_spent_inr - ? ELSE 0 END WHERE id=?'
+      ).run(refund, refund, refund, order.user_id);
+      const newBalance = Number(db.prepare('SELECT wallet_balance FROM users WHERE id=?').get(order.user_id).wallet_balance);
+      db.prepare(
+        `INSERT INTO transactions (user_id, type, amount_inr, balance_after, ref_id, meta_json, created_at)
+         VALUES (?, 'refund', ?, ?, ?, ?, ?)`
+      ).run(order.user_id, refund, newBalance, order.id,
+        JSON.stringify({ order: order.order_ref, service: null, reason: `supplier_${u.status.toLowerCase()}`, remains }), u.now);
+    }
+    db.exec('COMMIT');
+    return true;
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch { /* none open */ }
+    throw e;
   }
 }
 
