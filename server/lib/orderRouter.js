@@ -94,6 +94,16 @@ export async function placeOrder({ user, serviceId, link, quantity, couponCode =
   extras = { ...(extras || {}) };
   if (commentCheck.text !== null) extras.comments = commentCheck.text;
   else delete extras.comments;
+  // Drip-feed fields are not priced. The supplier multiplies the quantity by the runs,
+  // so a customer could pay for one run and receive many. Refused until the owner
+  // decides how drip-feed is priced. Nothing is debited and the supplier is not called.
+  const hasOption = (v) => v !== undefined && v !== null && v !== '';
+  if (hasOption(extras.runs) || hasOption(extras.interval)) {
+    logSecurity(user.id, user.email, 'order_refused_unpriced_option', 'orders', `service ${service.id}`);
+    const e = new Error('Drip-feed orders are not available right now.'); e.code = 'UNPRICED_OPTION'; throw e;
+  }
+  delete extras.runs;
+  delete extras.interval;
 
   // Coupon resolution + no-loss pricing (all server-side).
   const noProfit = user.no_profit === 1;
