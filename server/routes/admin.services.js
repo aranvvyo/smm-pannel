@@ -222,7 +222,8 @@ r.patch('/:id', (req, res) => {
 r.post('/markup/global', ah(async (req, res) => {
   const check = validateGlobalMarkup(req.body || {});
   if (!check.ok) return sendErr(res, 400, check.message);
-  const out = applyGlobalMarkup(getDb(), check);
+  // The admin's email goes into pricing_events, so bulk repricing is attributed to a person.
+  const out = applyGlobalMarkup(getDb(), { ...check, actor: req.user.email });
   logSecurity(req.user.id, req.user.email, 'global_markup', 'admin');
   return res.json({ updated: out.updated, markup_type: out.markup_type, markup_value: out.markup_value });
 }));

@@ -108,6 +108,12 @@ t('fixed markup is applied as rupees per 1,000 on top of the provider rate', () 
   assert.strictEqual(setting('global_markup_type'), 'fixed');
 });
 
+t('bulk apply records the acting admin, not a generic label', () => {
+  gm.applyGlobalMarkup(db, { markup_type: 'percent', markup_value: 40, actor: 'owner@example.test' });
+  const row = db.prepare("SELECT actor FROM pricing_events WHERE kind='bulk_apply' ORDER BY id DESC LIMIT 1").get();
+  assert.strictEqual(row.actor, 'owner@example.test');
+});
+
 t('a zero percent markup is refused (it would sell at cost)', () => {
   assert.throws(() => gm.applyGlobalMarkup(db, { markup_type: 'percent', markup_value: 0 }), /at least 35%/);
 });
