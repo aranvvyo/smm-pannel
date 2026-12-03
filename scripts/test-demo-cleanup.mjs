@@ -59,7 +59,8 @@ await import('../server/lib/providers/demo.js');
 const db = getDb();
 const demoProv = db.prepare("SELECT id FROM providers WHERE adapter='demo'").get();
 assert.ok(demoProv, 'the SMM_TEST=1 seed must create the demo provider');
-const svc = db.prepare('SELECT * FROM services WHERE provider_id=? AND status=1 ORDER BY id LIMIT 1').get(demoProv.id);
+// Skips Instagram follower refill services: the temporary refill block refuses them by design.
+const svc = db.prepare(`SELECT * FROM services WHERE provider_id=? AND status=1 AND NOT (name LIKE '%Instagram%' AND name LIKE '%ollow%' AND refill=1) ORDER BY id LIMIT 1`).get(demoProv.id);
 assert.ok(svc, 'the SMM_TEST=1 seed must create demo services');
 
 const ins = db.prepare(

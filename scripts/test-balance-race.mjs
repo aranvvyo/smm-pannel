@@ -50,7 +50,7 @@ const refundRows = (id) => db.prepare("SELECT COUNT(*) n FROM transactions WHERE
 console.log('Balance-safety regression tests (SQLite, in-process concurrency)');
 
 await t('two concurrent cancels of one pending order refund exactly once', async () => {
-  const svc = db.prepare(`SELECT * FROM services WHERE provider_id=(SELECT id FROM providers WHERE adapter='demo') AND cancel=1 AND status=1 ORDER BY id LIMIT 1`).get();
+  const svc = db.prepare(`SELECT * FROM services WHERE provider_id=(SELECT id FROM providers WHERE adapter='demo') AND cancel=1 AND status=1 AND NOT (name LIKE '%Instagram%' AND name LIKE '%ollow%' AND refill=1) ORDER BY id LIMIT 1`).get();
   assert.ok(svc, 'seeded cancel-capable demo service required');
   const user = createUser('race-cancel@test.dev', 1_000_000);
   const order = await placeOrder({ user, serviceId: svc.id, link: 'https://instagram.com/race-cancel', quantity: svc.min });
@@ -70,7 +70,7 @@ await t('two concurrent cancels of one pending order refund exactly once', async
 });
 
 await t('a repeated cancel after success is refused and refunds nothing', async () => {
-  const svc = db.prepare(`SELECT * FROM services WHERE provider_id=(SELECT id FROM providers WHERE adapter='demo') AND cancel=1 AND status=1 ORDER BY id LIMIT 1`).get();
+  const svc = db.prepare(`SELECT * FROM services WHERE provider_id=(SELECT id FROM providers WHERE adapter='demo') AND cancel=1 AND status=1 AND NOT (name LIKE '%Instagram%' AND name LIKE '%ollow%' AND refill=1) ORDER BY id LIMIT 1`).get();
   const user = createUser('race-repeat@test.dev', 1_000_000);
   const order = await placeOrder({ user, serviceId: svc.id, link: 'https://instagram.com/race-repeat', quantity: svc.min });
   await cancelOrder({ admin, orderId: order.id });
