@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { calculateMargin, CALC_DEFAULTS, MIN_MARKUP_PERCENT } from '../../lib/marginCalc.js';
 import { get } from '../../api.js';
 import { usePoll, fmtInr, fmtUsd, timeAgo, StatusBadge, LineChart, BarChart } from '../../ui.jsx';
 
@@ -21,30 +22,25 @@ export default function AdminDashboard() {
   return (
     <>
       <h1 className="page-title">Dashboard</h1>
-      <p className="page-sub">Sales, profit and deposits — IST buckets, live numbers.</p>
+      <p className="page-sub">Sales, profit and deposits — IST buckets, live numbers. Profit is after refunds and supplier cost.</p>
 
       <div className="grid grid-4">
-        <div className="card stat-tile card-gradient">
-          <div className="card-label">Total profit</div>
-          <div className="stat-n">{fmtInr(m.totalProfitInr)}</div>
-          <div className="stat-d">margin {m.profitPct}%</div>
-        </div>
-        <div className="card stat-tile">
-          <div className="card-label">Revenue / cost</div>
-          <div className="stat-n" style={{ fontSize: '1.15rem' }}>{fmtInr(m.totalRevenueInr)}</div>
-          <div className="stat-d">provider cost {fmtInr(m.totalCostInr)}</div>
-        </div>
+        <ProfitTile label="Profit today" p={m.daily} />
+        <ProfitTile label="Profit this month" p={m.monthly} />
+        <ProfitTile label="Overall profit" p={m.overall} highlight />
         <div className="card stat-tile">
           <div className="card-label">Crypto deposits</div>
           <div className="stat-n">{fmtInr(m.total)}</div>
           <div className="stat-d">{m.count} confirmed · {m.today_count} today · {fmtInr(m.today)} today</div>
         </div>
-        <div className="card stat-tile">
-          <div className="card-label">Orders this month</div>
-          <div className="stat-n">{m.monthly.orders}</div>
-          <div className="stat-d">profit {fmtInr(m.monthly.profitInr)}</div>
-        </div>
       </div>
+      {m.overall.missingCostOrders > 0 && (
+        <div className="faint" style={{ marginTop: 8, fontSize: '0.85rem' }}>
+          {m.overall.missingCostOrders} order(s) have no recorded supplier cost, so they are not in the profit figures.
+        </div>
+      )}
+
+      <MarginCalculator />
 
       <div className="grid grid-2" style={{ marginTop: 20 }}>
         <div className="card">
@@ -109,5 +105,70 @@ export default function AdminDashboard() {
         </div>
       </div>
     </>
+  );
+}
+
+// One profit period. Margin is profit ÷ revenue; markup is profit ÷ supplier cost.
+function ProfitTile({ label, p, highlight = false }) {
+  return (
+    <div className={`card stat-tile${highlight ? ' card-gradient' : ''}`}>
+      <div className="card-label">{label}</div>
+      <div className="stat-n">{fmtInr(p.profitInr)}</div>
+      <div className="stat-d">{p.orders} orders · revenue {fmtInr(p.revenueInr)} · cost {fmtInr(p.costInr)}</div>
+      <div className="stat-d">margin {p.marginPct}% · markup {p.markupPct}%</div>
+    </div>
+  );
+}
+
+// Type a supplier cost and a selling price (or a markup) to see profit and margin
+// before setting a price. Nothing here changes any price.
+function MarginCalculator() {
+  const [v, setV] = useState({ ...CALC_DEFAULTS });
+  const set = (key) => (e) => setV((x) => ({ ...x, [key]: e.target.value }));
+  const reset = () => setV({ ...CALC_DEFAULTS });
+  const r = calculateMargin(v);
+  const money = (n) => '₹' + Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const field = { display: 'grid', gap: 4, fontSize: 14 };
+
+  return (
+    <div className="card" style={{ marginTop: 20 }}>
+      <div className="flex between" style={{ marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+        <b>Profit & margin calculator</b>
+        <button className="btn btn-ghost btn-sm" type="button" onClick={reset}>Reset</button>
+      </div>
+      <div className="grid grid-4" style={{ alignItems: 'end' }}>
+        <label style={field}>
+          <span className="faint">Quantity</span>
+          <input className="input" inputMode="numeric" value={v.quantity} onChange={set('quantity')} />
+        </label>
+        <label style={field}>
+          <span className="faint">Supplier cost per 1000 (₹)</span>
+          <input className="input" inputMode="decimal" value={v.costPer1k} onChange={set('costPer1k')} />
+        </label>
+        <label style={field}>
+          <span className="faint">Selling price per 1000 (₹, optional)</span>
+          <input className="input" inputMode="decimal" value={v.sellPer1k} onChange={set('sellPer1k')} />
+        </label>
+        <label style={field}>
+          <span className="faint">Markup % (if no selling price)</span>
+          <input className="input" inputMode="decimal" value={v.markupPct} onChange={set('markupPct')} />
+        </label>
+      </div>
+
+      {!r.ok ? (
+        <div className="faint" style={{ marginTop: 14 }}>{r.message}</div>
+      ) : (
+        <div style={{ marginTop: 14, display: 'grid', gap: 6, fontSize: 15 }}>
+          <div>Cost for {Number(v.quantity).toLocaleString('en-IN')}: <b>{money(r.costTotal)}</b></div>
+          <div>Customer pays for this quantity: <b>{money(r.sellTotal)}</b> <span className="faint">({r.source})</span></div>
+          <div>Profit: <b style={{ color: r.loss ? 'var(--danger, #ef4444)' : 'var(--success, #10b981)' }}>{money(r.profit)}</b></div>
+          <div>Margin: <b>{r.marginPct.toFixed(2)}%</b> · Markup on cost: <b>{r.markupPct.toFixed(2)}%</b></div>
+          <div className="faint">Minimum selling price: {money(r.minSellPer1k)} per 1000 ({MIN_MARKUP_PERCENT}% markup)</div>
+          {r.message && (
+            <div style={{ color: r.loss ? 'var(--danger, #ef4444)' : '#f0b429' }}>{r.message}</div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

@@ -1,44 +1,100 @@
 import { getDb } from '../db.js';
 import { startOfISTDay, startOfISTMonth } from './ist.js';
 
-// Admin analytics. Profit = what the owner keeps after provider cost.
-//   profit of an order = price_inr - base_cost_inr  (0 for no-profit users)
-// All aggregates are computed in paise, then divided for display.
+// Admin analytics. Profit = what the owner keeps after the supplier cost, netted
+// for money given back. Per order:
+//   revenue  = price_inr − refunds credited to the customer for that order
+//   cost     = base_cost_inr − the supplier's approved refund (if any)
+//   profit   = revenue − cost
+// Orders with FAILED status are left out (nothing was delivered or charged).
+// Orders with no recorded supplier cost are NOT guessed: they are left out of the
+// profit totals and counted in missingCostOrders, so the owner can see the gap.
+// All money is integer paise.
 
-function aggOrders(where, params = []) {
+const EXCLUDED_STATUSES = ['FAILED'];
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function clamp01(n) {
+  return Math.min(1, Math.max(0, n));
+}
+
+// Order-level rows for [fromMs, toMs), with refunds and approved supplier refunds joined in.
+function orderRows(fromMs, toMs) {
+  const placeholders = EXCLUDED_STATUSES.map(() => '?').join(',');
   return getDb().prepare(
-    `SELECT COALESCE(SUM(price_inr),0) AS revenue,
-            COALESCE(SUM(base_cost_inr),0) AS cost,
-            COUNT(*) AS orders_count
-     FROM orders ${where}`
-  ).get(...params);
+    `SELECT o.id, o.price_inr, o.base_cost_inr,
+            COALESCE((SELECT SUM(t.amount_inr) FROM transactions t
+                       WHERE t.type = 'refund' AND t.ref_id = o.id AND t.user_id = o.user_id), 0) AS refunded_inr,
+            (SELECT rc.supplier_refund FROM refund_candidates rc WHERE rc.order_id = o.id AND rc.status = 'approved' LIMIT 1) AS supplier_refund,
+            (SELECT rc.supplier_base FROM refund_candidates rc WHERE rc.order_id = o.id AND rc.status = 'approved' LIMIT 1) AS supplier_base
+       FROM orders o
+      WHERE o.created_at >= ? AND o.created_at < ? AND o.status NOT IN (${placeholders})`
+  ).all(fromMs, toMs, ...EXCLUDED_STATUSES);
+}
+
+// Profit for one period, from the order rows above. Pure arithmetic on those rows.
+export function profitBetween(fromMs, toMs) {
+  let revenue = 0;
+  let cost = 0;
+  let orders = 0;
+  let missingCostOrders = 0;
+  for (const o of orderRows(fromMs, toMs)) {
+    if (o.base_cost_inr === null || o.base_cost_inr === undefined) {
+      missingCostOrders += 1;
+      continue;
+    }
+    const price = Math.max(0, Math.round(Number(o.price_inr) || 0));
+    const refunded = Math.max(0, Math.round(Number(o.refunded_inr) || 0));
+    const baseCost = Math.max(0, Math.round(Number(o.base_cost_inr) || 0));
+    const sRefund = Number(o.supplier_refund);
+    const sBase = Number(o.supplier_base);
+    const supplierBack = Number.isFinite(sRefund) && Number.isFinite(sBase) && sBase > 0
+      ? clamp01(sRefund / sBase) : 0;
+    const netRevenue = price - refunded;
+    const netCost = Math.round(baseCost * (1 - supplierBack));
+    revenue += netRevenue;
+    cost += netCost;
+    orders += 1;
+  }
+  return {
+    revenueInr: revenue,
+    costInr: cost,
+    profitInr: revenue - cost,
+    orders,
+    missingCostOrders,
+  };
+}
+
+// Margin on the money the customer paid (profit ÷ revenue), and markup on cost.
+function ratios(p) {
+  const marginPct = p.revenueInr > 0 ? Math.round((p.profitInr / p.revenueInr) * 10000) / 100 : 0;
+  const markupPct = p.costInr > 0 ? Math.round((p.profitInr / p.costInr) * 10000) / 100 : 0;
+  return { ...p, marginPct, markupPct };
 }
 
 export function profitMetrics() {
-  const db = getDb();
   const now = Date.now();
-  const today = aggOrders('WHERE created_at >= ?', [startOfISTDay(now)]);
-  const month = aggOrders('WHERE created_at >= ?', [startOfISTMonth(now)]);
-  const all = aggOrders('');
-  const dailyProfit = today.revenue - today.cost;
-  const monthlyProfit = month.revenue - month.cost;
-  const totalProfit = all.revenue - all.cost;
-  const profitPct = all.cost > 0 ? Math.round((totalProfit / all.cost) * 10000) / 100 : 0;
-
+  const todayStart = startOfISTDay(now);
+  const monthStart = startOfISTMonth(now);
+  const daily = ratios(profitBetween(todayStart, todayStart + DAY_MS));
+  const monthly = ratios(profitBetween(monthStart, now + 1));
+  const overall = ratios(profitBetween(0, now + 1));
   return {
-    totalRevenueInr: all.revenue,
-    totalCostInr: all.cost,
-    totalProfitInr: totalProfit,
-    profitPct,
-    daily: { revenueInr: today.revenue, costInr: today.cost, profitInr: dailyProfit, orders: today.orders_count },
-    monthly: { revenueInr: month.revenue, costInr: month.cost, profitInr: monthlyProfit, orders: month.orders_count },
+    // Kept under the old names so existing screens and tests keep working.
+    totalRevenueInr: overall.revenueInr,
+    totalCostInr: overall.costInr,
+    totalProfitInr: overall.profitInr,
+    profitPct: overall.markupPct,
+    marginPct: overall.marginPct,
+    daily,
+    monthly,
+    overall,
   };
 }
 
 export function depositStats() {
-  const db = getDb();
   const now = Date.now();
-  const confirmed = db.prepare(
+  const confirmed = getDb().prepare(
     `SELECT COALESCE(SUM(amount_inr),0) AS total,
             COUNT(*) AS count,
             COALESCE(SUM(CASE WHEN created_at >= ? THEN amount_inr ELSE 0 END),0) AS today,
@@ -60,24 +116,25 @@ export function platformStats() {
   };
 }
 
-// Last N days daily series (IST buckets) for the admin charts.
+// Last N days daily series (IST buckets) for the admin charts. Uses the same
+// profit rules as the metrics above.
 export function dailySeries(days = 14) {
   const db = getDb();
   const out = [];
   const todayStart = startOfISTDay(Date.now());
   for (let d = days - 1; d >= 0; d--) {
-    const start = todayStart - d * 86400000;
-    const end = start + 86400000;
-    const orders = aggOrders('WHERE created_at >= ? AND created_at < ?', [start, end]);
+    const start = todayStart - d * DAY_MS;
+    const end = start + DAY_MS;
+    const p = profitBetween(start, end);
     const dep = db.prepare(
       `SELECT COALESCE(SUM(amount_inr),0) c FROM deposits WHERE status='confirmed' AND created_at >= ? AND created_at < ?`
     ).get(start, end);
     out.push({
       day: new Date(start + 5.5 * 3600 * 1000).toISOString().slice(0, 10),
-      revenueInr: orders.revenue,
-      profitInr: orders.revenue - orders.cost,
+      revenueInr: p.revenueInr,
+      profitInr: p.profitInr,
       depositsInr: dep.c,
-      orders: orders.orders_count,
+      orders: p.orders,
     });
   }
   return out;
