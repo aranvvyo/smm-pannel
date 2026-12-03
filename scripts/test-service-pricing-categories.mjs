@@ -29,33 +29,41 @@ t('a legitimate fractional rate keeps its exact value (₹0.45 per 1000)', () =>
   assert.strictEqual(normalizeRate(0.45), 0.45);
   assert.strictEqual(priceFor(1000, 0.45), 45);
 });
-t('zero, negative and missing rates are INVALID and never customer-visible', () => {
+// Fixtures carry a fresh supplier cost, as every real service does. Without one the
+// no-loss gate fails closed first (blocked), so these tests check the price rules
+// themselves. Every case must stay hidden from customers.
+const FRESH = Date.now();
+t('zero, negative and missing selling prices are never customer-visible', () => {
   for (const rate of [0, -1, NaN, undefined, null]) {
-    const a = assessServicePrice({ admin_rate: rate, provider_rate: rate, min: 10 });
-    assert.strictEqual(a.status, 'invalid', `rate ${rate}`);
-    assert.strictEqual(isCustomerVisible({ admin_rate: rate, provider_rate: rate, min: 10 }), false);
+    const s = { admin_rate: rate, provider_rate: rate, min: 10, cost_inr: 10, cost_checked_at: FRESH };
+    const a = assessServicePrice(s);
+    assert.notStrictEqual(a.status, 'ok', `rate ${rate}`);
+    assert.notStrictEqual(a.status, 'review', `rate ${rate}`);
+    assert.strictEqual(isCustomerVisible(s), false, `rate ${rate}`);
   }
 });
 t('a positive rate that rounds to ₹0.00 at the minimum is UNORDERABLE and hidden', () => {
-  const s = { admin_rate: 0.00004, provider_rate: 0.00004, min: 10 };
-  assert.strictEqual(assessServicePrice(s).status, 'unorderable');
-  assert.strictEqual(isCustomerVisible(s), false);
+  // Observe mode: the minimum-markup floor is not enforced, so the rounding check decides.
+  const s = { admin_rate: 0.00004, provider_rate: 0.00004, min: 10, cost_inr: 0.00004, cost_checked_at: FRESH };
+  assert.strictEqual(assessServicePrice(s, { enforceFloor: false }).status, 'unorderable');
+  assert.strictEqual(isCustomerVisible(s, false, Date.now(), false), false);
 });
-t('an ordinary positive price is OK and visible', () => {
-  const s = { admin_rate: 50, provider_rate: 40, min: 100 };
+t('an ordinary positive price above the minimum markup is OK and visible', () => {
+  const s = { admin_rate: 50, provider_rate: 30, min: 100, cost_inr: 30, cost_checked_at: FRESH };
   assert.strictEqual(assessServicePrice(s).status, 'ok');
   assert.strictEqual(isCustomerVisible(s), true);
 });
 t('an unusually low but positive price is flagged for REVIEW and stays visible', () => {
-  const s = { admin_rate: 0.005, provider_rate: 0.005, min: 1000 };
+  const s = { admin_rate: 0.005, provider_rate: 0.003, min: 1000, cost_inr: 0.003, cost_checked_at: FRESH };
   assert.strictEqual(assessServicePrice(s).status, 'review');
   assert.ok(0.005 < REVIEW_RATE_RUPEES);
   assert.strictEqual(isCustomerVisible(s), true);
 });
-t('"no profit" accounts are judged on the provider rate, not the selling rate', () => {
-  const s = { admin_rate: 0, provider_rate: 12, min: 10 };
-  assert.strictEqual(assessServicePrice(s, { noProfit: false }).status, 'invalid');
+t('"no profit" accounts are judged on the trusted cost, not the selling rate', () => {
+  const s = { admin_rate: 0, provider_rate: 12, min: 10, cost_inr: 12, cost_checked_at: FRESH };
   assert.strictEqual(assessServicePrice(s, { noProfit: true }).status, 'ok');
+  // A normal account selling at ₹0 is never shown, whatever the cost.
+  assert.strictEqual(isCustomerVisible(s, false), false);
 });
 t('a positive price is never displayed as ₹0 (sub-paisa shows its real value)', () => {
   assert.strictEqual(fmtRatePer1k(0.00004), '₹0.00004');
