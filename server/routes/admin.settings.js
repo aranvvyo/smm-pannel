@@ -6,6 +6,7 @@ import { config } from '../config.js';
 import { apironeCreds, apironeTestConnection } from '../lib/apirone.js';
 import { ah, sendErr } from './_helpers.js';
 import { isHiddenSettingKey } from '../lib/settingsVisibility.js';
+import { NOTICE_SETTING_KEYS, validateNoticeSetting } from '../lib/orderNotice.js';
 
 const r = Router();
 r.use(requireAdmin);
@@ -51,11 +52,19 @@ r.post('/', (req, res) => {
     // Our own support channels (Task 9) — never supplier contact data.
     'support_email', 'support_whatsapp', 'support_telegram', 'support_phone',
     ...APIRONE_KEYS,
+    ...NOTICE_SETTING_KEYS,
   ];
   const body = req.body || {};
   let changed = 0;
   for (const key of allowed) {
     if (body[key] === undefined) continue;
+    if (NOTICE_SETTING_KEYS.includes(key)) {
+      const check = validateNoticeSetting(key, body[key]);
+      if (!check.ok) return sendErr(res, 400, check.message);
+      setSetting(key, check.value);
+      changed++;
+      continue;
+    }
     // Apirone credential fields: blank means "keep current value". A cleared
     // credential is not possible through this endpoint (deliberate — use the
     // DB directly if credentials must be revoked).

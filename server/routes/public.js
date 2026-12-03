@@ -2,8 +2,15 @@ import { Router } from 'express';
 import { getDb } from '../db.js';
 import { platformStats } from '../lib/analytics.js';
 import { displayRatePer1k } from '../lib/money.js';
+import { noticeSettings } from '../lib/orderNotice.js';
 
 const r = Router();
+
+// GET /api/order-notice — the customer popup text and the temporary refill block. Public, read-only.
+r.get('/order-notice', (req, res) => {
+  try { return res.json(noticeSettings(getDb())); }
+  catch { return res.json({ order_notice: { enabled: false, title: '', message: '' }, refill_block: { enabled: false, message: '' } }); }
+});
 
 // GET /api/landing/stats — public counters for the landing page.
 r.get('/landing/stats', (req, res) => {

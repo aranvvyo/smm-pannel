@@ -40,6 +40,12 @@ export default function AdminSettings() {
         support_whatsapp: String(s.support_whatsapp || ''),
         support_telegram: String(s.support_telegram || ''),
         support_phone: String(s.support_phone || ''),
+        // Customer popup and the temporary Instagram follower refill block.
+        order_notice_enabled: String(s.order_notice_enabled ?? '1'),
+        order_notice_title: String(s.order_notice_title ?? ''),
+        order_notice_message: String(s.order_notice_message ?? ''),
+        ig_refill_block_enabled: String(s.ig_refill_block_enabled ?? '1'),
+        ig_refill_block_message: String(s.ig_refill_block_message ?? ''),
       };
       const d = await post('/api/admin/settings', body);
       toast(`Settings saved (${d.changed} changed).`, 'success');
@@ -210,6 +216,39 @@ export default function AdminSettings() {
             <input className="input" type="tel" placeholder="+91 9XXXXXXXXX" value={s.support_phone || ''} onChange={set('support_phone')} />
           </div>
         </div>
+
+        <div className="divider" style={{ marginTop: 16 }} />
+        <b style={{ color: 'var(--text)' }}>Order pop-up and refill notice</b>
+        <p className="faint" style={{ fontSize: '0.86rem', marginTop: 4 }}>
+          The pop-up shows before a customer places an order. Change the text here at any time.
+          The refill block stops Instagram follower services that offer refill, to avoid drops.
+        </p>
+        <div className="grid grid-2" style={{ marginTop: 4 }}>
+          <div>
+            <label className="label">Order pop-up</label>
+            <select className="select" value={String(s.order_notice_enabled ?? '1')} onChange={set('order_notice_enabled')}>
+              <option value="1">On</option>
+              <option value="0">Off</option>
+            </select>
+          </div>
+          <div>
+            <label className="label">Pop-up title (max 80)</label>
+            <input className="input" maxLength={80} value={s.order_notice_title || ''} onChange={set('order_notice_title')} />
+          </div>
+        </div>
+        <label className="label" style={{ marginTop: 10 }}>Pop-up message (max 500)</label>
+        <textarea className="input" rows={3} maxLength={500} value={s.order_notice_message || ''} onChange={set('order_notice_message')} />
+        <div className="grid grid-2" style={{ marginTop: 12 }}>
+          <div>
+            <label className="label">Refill block for Instagram followers</label>
+            <select className="select" value={String(s.ig_refill_block_enabled ?? '1')} onChange={set('ig_refill_block_enabled')}>
+              <option value="1">On (block refill orders)</option>
+              <option value="0">Off (allow refill orders)</option>
+            </select>
+          </div>
+        </div>
+        <label className="label" style={{ marginTop: 10 }}>Message shown when blocked (max 500, required)</label>
+        <textarea className="input" rows={3} maxLength={500} value={s.ig_refill_block_message || ''} onChange={set('ig_refill_block_message')} />
 
         <button className="btn btn-primary" style={{ marginTop: 20 }} disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button>
       </form>

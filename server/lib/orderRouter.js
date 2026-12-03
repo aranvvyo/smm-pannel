@@ -1,4 +1,5 @@
 import { decorateRefills, requestRefill, recoveredRefillViews } from './refills.js';
+import { temporaryBlockFor } from './orderNotice.js';
 import { recordRefundCandidate, SUPPLIER_REFUND_STATUSES } from './refundCandidates.js';
 import { recoveredHistory } from './orderRecovery.js';
 import { getDb } from '../db.js';
@@ -74,6 +75,9 @@ export async function placeOrder({ user, serviceId, link, quantity, couponCode =
   if (!service || service.status !== 1) {
     const e = new Error('Service is not available.'); e.code = 'BAD_SERVICE'; throw e;
   }
+  // Temporary block (admin-controlled): refused before any debit or supplier call.
+  const blocked = temporaryBlockFor(db, service);
+  if (blocked) { const e = new Error(blocked.message); e.code = blocked.code; throw e; }
   const provider = db.prepare('SELECT * FROM providers WHERE id=? AND active=1').get(service.provider_id);
   if (!provider) { const e = new Error('Provider unavailable.'); e.code = 'BAD_PROVIDER'; throw e; }
   // The supplier must receive ITS OWN service id. Never fall back to our internal id:
@@ -242,6 +246,8 @@ export function quoteOrder({ serviceId, quantity, couponCode, noProfit }) {
   const db = getDb();
   const service = db.prepare('SELECT * FROM services WHERE id=?').get(serviceId);
   if (!service || service.status !== 1) { const e = new Error('Service unavailable.'); e.code = 'BAD_SERVICE'; throw e; }
+  const blocked = temporaryBlockFor(db, service);
+  if (blocked) { const e = new Error(blocked.message); e.code = blocked.code; throw e; }
   quantity = Math.floor(Number(quantity));
   if (!Number.isFinite(quantity) || quantity < service.min || quantity > service.max) {
     const e = new Error(`Quantity must be between ${service.min} and ${service.max}.`); e.code = 'BAD_QTY'; throw e;

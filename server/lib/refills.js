@@ -1,4 +1,5 @@
 import { createAdapter } from './provider.js';
+import { temporaryBlockFor } from './orderNotice.js';
 
 export class RefillError extends Error {
   constructor(message, code='REFILL_INELIGIBLE', status=409) { super(message); this.code=code; this.status=status; }
@@ -30,6 +31,10 @@ export async function requestRefill({db,user,orderId}) {
   if(!o || (user?.role!=='admin'&&Number(o.user_id)!==Number(user?.id)))fail('Order not found.','NOT_FOUND',404);
   const view=decorateRefills(db,[o])[0].refill;
   if(!view.eligible)fail(view.reason);
+  // Temporary block (admin-controlled): no refill is sent to the supplier for it.
+  const svc=db.prepare('SELECT name, refill FROM services WHERE id=?').get(o.service_id);
+  const blocked=temporaryBlockFor(db,svc);
+  if(blocked)fail(blocked.message,blocked.code,409);
   const provider=db.prepare('SELECT * FROM providers WHERE id=?').get(o.provider_id);
   let adapter;
   try{adapter=createAdapter(provider.adapter,provider);}catch{fail('Supplier refill is unavailable. Contact support.');}

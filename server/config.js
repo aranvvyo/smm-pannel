@@ -91,6 +91,13 @@ export const config = {
     // Discord channel through the existing Discord bot (Admin → Discord Integration).
     discord_logs_inr_enabled: '1',
     discord_logs_inr_channel_id: '1578146416071548989',
+    // Customer notice popup on order, and the temporary Instagram follower refill block.
+    // Edited by the admin in Settings → Order notice.
+    order_notice_enabled: '1',
+    order_notice_title: 'Please read before you order',
+    order_notice_message: 'Some services are temporarily limited. Check the service details before you place your order.',
+    ig_refill_block_enabled: '1',
+    ig_refill_block_message: 'Instagram Followers with Refill are temporarily unavailable to avoid drops. Please choose a service without refill, or try again later.',
   },
 
   // Apirone base URL (self-hosted or apirone.com). Credentials come from

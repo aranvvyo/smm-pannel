@@ -9,6 +9,7 @@ import { fmtRatePer1k, flagLabel, platformIcon, serviceIdLabel, usableCategories
 import ServiceCombobox from '../../components/ServiceCombobox.jsx';
 import { filterServices } from '../../lib/serviceSearch.js';
 import { commentLines, commentProblem } from '../../lib/commentLines.js';
+import { blockMessageFor, orderNoticeFor } from '../../lib/orderNotice.js';
 
 const VALID_ICONS = new Set(['camera', 'play', 'thumbsUp', 'birds', 'send', 'music', 'sparkles', 'zap', 'users', 'eye', 'heart', 'package']);
 // Id of the server's Popular category (POPULAR_CATEGORY_ID in server/lib/popularServices.js).
@@ -31,6 +32,10 @@ export default function OrderPage() {
   const [couponOpen, setCouponOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [placing, setPlacing] = useState(false);
+  // Admin-edited popup text (GET /api/order-notice). Popups are shown before the request.
+  const [notice, setNotice] = useState(null);
+  const [popup, setPopup] = useState(null);       // { kind: 'notice' | 'blocked', title, message }
+  const ackRef = useRef(false);                   // true once the customer has read the notice
   const [placed, setPlaced] = useState(null);
   const [err, setErr] = useState('');
   // Quote state (quote, loading, quote error) is owned by the
@@ -59,6 +64,10 @@ export default function OrderPage() {
       setCats(d.categories);
       setProviderConfigured(d.provider_configured);
     }).catch(() => { setProviderConfigured(false); });
+  }, []);
+
+  useEffect(() => {
+    get('/api/order-notice').then((d) => setNotice(d)).catch(() => setNotice(null));
   }, []);
 
   // Defense-in-depth: the API already merges duplicate category
@@ -213,6 +222,16 @@ export default function OrderPage() {
       setErr(commentProblem(extras.comments, qty));
       return;
     }
+    // Customer popups, before anything is sent. A temporarily blocked service is refused
+    // here and again by the server. The order notice is shown once per click.
+    if (ackRef.current) {
+      ackRef.current = false;
+    } else {
+      const blocked = blockMessageFor(svc, notice);
+      if (blocked) { setPopup({ kind: 'blocked', title: 'Temporarily unavailable', message: blocked }); return; }
+      const pre = orderNoticeFor(notice);
+      if (pre) { setPopup({ kind: 'notice', title: pre.title, message: pre.message }); return; }
+    }
     inFlight.current = true;
     setErr(''); setPlacing(true);
     // Type-specific extras travel with the order (e.g. Comments services take
@@ -242,6 +261,13 @@ export default function OrderPage() {
         setErr(x.message);
       }
     } finally { setPlacing(false); inFlight.current = false; }
+  };
+
+  // The customer read the popup and chose to continue: place the order now.
+  const continueAfterNotice = () => {
+    setPopup(null);
+    ackRef.current = true;
+    place({ preventDefault() {} });
   };
 
   // A quote is usable only when it was computed for exactly
@@ -304,6 +330,7 @@ export default function OrderPage() {
 
   return (
     <div className="anime-page">
+      {popup && <OrderPopup popup={popup} onClose={() => setPopup(null)} onContinue={continueAfterNotice} />}
       <h1 className="page-title">New Order</h1>
       <p className="page-sub">Pick a service, drop your target link, and let the machine do the rest.</p>
 
@@ -492,6 +519,34 @@ export default function OrderPage() {
           </button>
         </div>
       </form>
+    </div>
+  );
+}
+
+// Popup shown before an order. "notice" lets the customer continue; "blocked" only closes.
+function OrderPopup({ popup, onClose, onContinue }) {
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="order-popup-title"
+      onClick={onClose}
+      style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, zIndex: 1000 }}
+    >
+      <div className="card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440, width: '100%' }}>
+        <h3 id="order-popup-title" style={{ marginTop: 0 }}>{popup.title}</h3>
+        <p style={{ whiteSpace: 'pre-line', lineHeight: 1.6 }}>{popup.message}</p>
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+          {popup.kind === 'notice' ? (
+            <>
+              <button className="btn btn-ghost" type="button" onClick={onClose}>Not now</button>
+              <button className="btn btn-primary" type="button" onClick={onContinue}>I understand, place order</button>
+            </>
+          ) : (
+            <button className="btn btn-primary" type="button" onClick={onClose}>OK</button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
