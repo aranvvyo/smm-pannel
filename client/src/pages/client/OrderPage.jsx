@@ -11,6 +11,8 @@ import { filterServices } from '../../lib/serviceSearch.js';
 import { commentLines, commentProblem } from '../../lib/commentLines.js';
 
 const VALID_ICONS = new Set(['camera', 'play', 'thumbsUp', 'birds', 'send', 'music', 'sparkles', 'zap', 'users', 'eye', 'heart', 'package']);
+// Id of the server's Popular category (POPULAR_CATEGORY_ID in server/lib/popularServices.js).
+const POPULAR_CAT_ID = -1;
 
 export default function OrderPage() {
   const { user } = useAuth();
@@ -83,23 +85,40 @@ export default function OrderPage() {
   // Categories that actually contain services. Empty ones are never offered.
   const categories = useMemo(() => usableCategories(catsDeduped), [catsDeduped]);
 
-  const allServices = useMemo(
-    () => catsDeduped.flatMap((c) => c.services.map((s) => ({
+  // The Popular category (id -1, sent first) lists services that also appear in
+  // their real category. Each service is kept once, so no option is shown twice.
+  const allServices = useMemo(() => {
+    const seen = new Set();
+    return catsDeduped.flatMap((c) => c.services.map((s) => ({
       ...s,
       // The API payload carries category_id; fall back to the
       // enclosing category so filtering is always correct.
       category_id: s.category_id ?? c.id,
       category_name: c.name,
       category_icon: c.icon,
-    }))),
+    }))).filter((s) => {
+      if (seen.has(s.id)) return false;
+      seen.add(s.id);
+      return true;
+    });
+  }, [catsDeduped]);
+
+  // Ids in the Popular category. Its id is the server's POPULAR_CATEGORY_ID (-1).
+  const popularIdSet = useMemo(
+    () => new Set((catsDeduped.find((c) => c.popular)?.services || []).map((s) => s.id)),
     [catsDeduped]
   );
+  const isPopular = (id) => String(id) === String(POPULAR_CAT_ID);
 
   const services = useMemo(() => {
     // Within the selected category only; "All categories" (catId '')
     // searches across every eligible service. Search matches an exact
     // service ID first, then keywords (see client/src/lib/serviceSearch.js).
-    const base = catId ? allServices.filter((s) => s.category_id === Number(catId)) : allServices;
+    const base = !catId
+      ? allServices
+      : isPopular(catId)
+        ? allServices.filter((s) => popularIdSet.has(s.id))
+        : allServices.filter((s) => s.category_id === Number(catId));
     const matched = filterServices(base, search);
     // Keep the selected service in the list, so the native select never
     // shows a stale or blank choice after a search narrows the results.
@@ -141,7 +160,7 @@ export default function OrderPage() {
   const changeCategory = (id) => {
     const next = id;
     setCatId(next);
-    const stillValid = !!svc && (!next || svc.category_id === Number(next));
+    const stillValid = !!svc && (!next || svc.category_id === Number(next) || (isPopular(next) && popularIdSet.has(svc.id)));
     if (!stillValid) {
       setServiceId('');
       setSvc(null);

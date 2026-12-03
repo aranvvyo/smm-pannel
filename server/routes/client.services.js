@@ -5,6 +5,7 @@ import { displayRatePer1k } from '../lib/money.js';
 import { trustedCost } from '../lib/pricingPolicy.js';
 import { floorEnforced } from '../lib/pricingMode.js';
 import { buildClientCatalog } from '../lib/clientCatalog.js';
+import { popularServiceIds } from '../lib/popularServices.js';
 import { sendErr } from './_helpers.js';
 
 const r = Router();
@@ -34,6 +35,7 @@ r.get('/', requireAuth, (req, res) => {
 
   const { categories } = buildClientCatalog({
     categories: cats, allCategories, services: svcs, providers, noProfit, enforceFloor: floorEnforced(),
+    popularIds: popularServiceIds(db),
   });
   return res.json({ categories, no_profit: noProfit, provider_configured: providerConfigured });
 });

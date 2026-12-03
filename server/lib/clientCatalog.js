@@ -26,6 +26,7 @@ import { canonicalizeCategories, categoryNameKey } from './providerSync.js';
 import { assessServicePrice } from './servicePrice.js';
 import { displayRatePer1k } from './money.js';
 import { trustedCost } from './pricingPolicy.js';
+import { POPULAR_CATEGORY_ID, POPULAR_LIMIT } from './popularServices.js';
 
 // Synthetic id for active services whose category row was deleted. Display and
 // filter key only. Order placement uses the service id, never this.
@@ -124,22 +125,27 @@ export function classifyService(s, ctx, noProfit = false, enforceFloor = true) {
  * Classify every service and build the customer catalog from the visible ones.
  * @returns {{ categories: Array<object>, counts: Record<string, number>, uncategorized: number }}
  */
-export function buildClientCatalog({ categories, allCategories, services, providers, noProfit = false, enforceFloor = true }) {
+export function buildClientCatalog({ categories, allCategories, services, providers, noProfit = false, enforceFloor = true, popularIds = [], popularLimit = POPULAR_LIMIT }) {
   const ctx = createVisibilityContext({ categories, allCategories, providers });
   const counts = Object.fromEntries(Object.values(VISIBILITY).map((b) => [b, 0]));
   const servicesByCat = new Map(); // canonical id -> mapped services
   const orphanServices = [];
+  const visibleById = new Map();   // service id -> mapped service (for the Popular category)
 
   for (const s of services) {
     const c = classifyService(s, ctx, noProfit, enforceFloor);
     counts[c.bucket]++;
     if (c.bucket !== VISIBILITY.VISIBLE) continue;
     if (c.categoryId === UNCATEGORIZED_ID) {
-      orphanServices.push({ ...mapClientService(s, noProfit), category_id: UNCATEGORIZED_ID, source_category_id: s.category_id });
+      const orphan = { ...mapClientService(s, noProfit), category_id: UNCATEGORIZED_ID, source_category_id: s.category_id };
+      orphanServices.push(orphan);
+      visibleById.set(s.id, orphan);
       continue;
     }
+    const mapped = { ...mapClientService(s, noProfit), category_id: c.categoryId };
     if (!servicesByCat.has(c.categoryId)) servicesByCat.set(c.categoryId, []);
-    servicesByCat.get(c.categoryId).push({ ...mapClientService(s, noProfit), category_id: c.categoryId });
+    servicesByCat.get(c.categoryId).push(mapped);
+    visibleById.set(s.id, mapped);
   }
 
   const byCat = ctx.canonical
@@ -156,6 +162,27 @@ export function buildClientCatalog({ categories, allCategories, services, provid
       sort: 0,
       active: 1,
       services: orphanServices,
+    });
+  }
+
+  // Popular: real recent demand (popularIds is ranked, most popular first). Only
+  // services that are visible right now are listed, so nothing unsellable appears.
+  const popular = [];
+  for (const id of popularIds) {
+    if (popular.length >= popularLimit) break;
+    const svc = visibleById.get(Number(id));
+    if (svc) popular.push(svc);
+  }
+  if (popular.length > 0) {
+    byCat.unshift({
+      id: POPULAR_CATEGORY_ID,
+      name: 'Popular',
+      slug: 'popular',
+      icon: 'package',
+      sort: -1,
+      active: 1,
+      popular: true,
+      services: popular,
     });
   }
 
