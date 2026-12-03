@@ -25,6 +25,7 @@ export const CHANNEL_KINDS = Object.freeze({
   order: 'Order Logs',
   auth: 'Login / Logout Logs',
   profit: 'Product Cost & Profit Logs',
+  inr: 'INR Payment Confirmations',
 });
 const KIND_KEYS = Object.keys(CHANNEL_KINDS);
 export const CLOSED_STATUSES = Object.freeze(['COMPLETED', 'PARTIAL', 'CANCELED', 'FAILED', 'REFUNDED']);
@@ -487,6 +488,50 @@ export function enqueueOrderCreated(db, orderId, now = Date.now()) {
     created_at: o.created_at,
   });
   return { queued: enqueue(db, { idemKey: `order:${o.id}`, kind: 'order', event: 'order_created', embed, now }) };
+}
+
+// An INR deposit the customer marked "I Have Paid". The alert tells the owner
+// which UPI payment to look for (the order ID is the UPI payment note). It never
+// credits anything: verification stays a manual admin step.
+export function buildInrClaimEmbed(p) {
+  return {
+    title: '💸 INR payment claimed: check your UPI app',
+    color: COLORS.warn,
+    fields: [
+      field('Deposit #', String(p.deposit_id), true),
+      field('Paynote / Order ID', p.order_id || 'Not available', true),
+      field('Customer ID', String(p.user_id), true),
+      field('Account', maskEmail(p.email), true),
+      field('Customer pays', fmtInr(p.total_paise), true),
+      field('Wallet credit', fmtInr(p.credit_paise), true),
+      field('Customer surcharge', fmtInr(p.surcharge_paise), true),
+      field('Claimed', fmtTime(p.claimed_at), false),
+      field('Next step', 'Confirm the UPI payment with this Paynote in your UPI app, then verify the deposit in Admin → INR deposits. Nothing is credited until you verify.', false),
+    ],
+    footer: { text: 'InstaSMM · INR payment confirmations' },
+    timestamp: new Date(Number(p.claimed_at)).toISOString(),
+  };
+}
+
+export function enqueueInrClaim(db, { depositId, now = Date.now() }) {
+  const d = db.prepare(
+    `SELECT d.id, d.user_id, d.credit_paise, d.total_paise, d.surcharge_paise, d.order_id, d.status, u.email
+     FROM inr_deposits d LEFT JOIN users u ON u.id = d.user_id WHERE d.id = ?`
+  ).get(depositId);
+  if (!d) return { queued: false, reason: 'no_deposit' };
+  if (!channelReady(db, 'inr')) return { queued: false, reason: 'disabled' };
+  const embed = buildInrClaimEmbed({
+    deposit_id: d.id,
+    order_id: d.order_id,
+    user_id: d.user_id,
+    email: d.email,
+    total_paise: Number(d.total_paise),
+    credit_paise: Number(d.credit_paise),
+    surcharge_paise: Number(d.surcharge_paise),
+    claimed_at: now,
+  });
+  // One alert per deposit: a repeated claim click never posts twice.
+  return { queued: enqueue(db, { idemKey: `inr_claim:${d.id}`, kind: 'inr', event: 'inr_claim', embed, now }) };
 }
 
 // ---- financial calculation (realized, from the ledger) ----------------------

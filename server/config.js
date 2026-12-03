@@ -87,6 +87,10 @@ export const config = {
     support_whatsapp: '',
     support_telegram: '',
     support_phone: '',
+    // INR payment confirmations (customer pressed "I Have Paid") post to this
+    // Discord channel through the existing Discord bot (Admin → Discord Integration).
+    discord_logs_inr_enabled: '1',
+    discord_logs_inr_channel_id: '1578146416071548989',
   },
 
   // Apirone base URL (self-hosted or apirone.com). Credentials come from
@@ -128,7 +132,8 @@ export const config = {
     apiKey: String(process.env.VCGETAWAY_API_KEY || '').trim(),
     apiUrl: String(process.env.VCGETAWAY_API_URL || 'https://vcgatewaypro.com/payment_api.php').trim(),
     webhookSecret: String(process.env.VCGETAWAY_WEBHOOK_SECRET || '').trim(),
-    upiId: String(process.env.VCGETAWAY_UPI_ID || 'paytm.s1dw5n5@pty').trim(),
+    // Receiving UPI for manual INR deposits. VCGETAWAY_UPI_ID, when set on the server, overrides this.
+    upiId: String(process.env.VCGETAWAY_UPI_ID || 'mahaloot.store.singh@fam').trim(),
     // Automatic wallet crediting from a verified provider status. This flag is
     // necessary but NOT sufficient: crediting also requires a confirmed
     // verification contract in vcGatewayAdapter.js. Keep false until both are

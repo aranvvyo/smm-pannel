@@ -6,6 +6,7 @@ import { verifyDepositOnce } from '../lib/inrVerification.js';
 import { ah, sendErr } from './_helpers.js';
 import { assertDepositsOpen } from '../lib/depositMaintenance.js';
 import { createYoupiPayment, youpiSettings } from '../lib/youpi.js';
+import { enqueueInrClaim } from '../lib/discordLogs.js';
 
 // Maintenance gate for STARTING an INR request or payment claim. Reads, the
 // status check of an existing deposit, and admin review are never blocked.
@@ -71,6 +72,10 @@ r.post('/:id/claim', ah(async (req, res) => {
     return sendErr(res, out.reason === 'not-found' ? 404 : 400,
       out.reason === 'not-found' ? 'Deposit not found.' : 'This deposit is no longer pending.');
   }
+  // Owner alert in Discord (INR confirmation channel). Recording the claim never
+  // depends on it: a Discord problem is logged, not shown to the customer.
+  try { enqueueInrClaim(getDb(), { depositId: out.deposit.id }); }
+  catch (e) { console.error('[discord-logs] inr claim alert not queued:', String(e?.message || e).slice(0, 160)); }
   return res.json({ deposit: toClientView(out.deposit) });
 }));
 
