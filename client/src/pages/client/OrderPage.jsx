@@ -195,10 +195,13 @@ export default function OrderPage() {
   useEffect(() => {
     clearTimeout(deb.current);
     if (!serviceId || !qty || Number(qty) <= 0) { quoteFlow.invalidate(); return; }
+    // A temporarily blocked service gets no quote request: the customer sees the
+    // admin's message when they press Place order, not a quote error.
+    if (blockMessageFor(svc, notice)) { quoteFlow.invalidate(); return; }
     deb.current = setTimeout(() => {
       quoteFlow.request({ serviceId, quantity: Number(qty), couponCode });
     }, 450);
-  }, [serviceId, qty, coupon, quoteFlow]);
+  }, [serviceId, qty, coupon, quoteFlow, svc, notice]);
 
   // Clear any pending debounced quote on unmount — a timer
   // must never fire into an unmounted component.
@@ -208,6 +211,10 @@ export default function OrderPage() {
     e.preventDefault();
     // Refuse a duplicate submission while one is in flight.
     if (inFlight.current) return;
+    // Temporary block (admin message): shown before anything else, so it is never hidden
+    // behind a quote error. The server refuses the order again regardless.
+    const blockedNow = blockMessageFor(svc, notice);
+    if (blockedNow) { setPopup({ kind: 'blocked', title: 'Temporarily unavailable', message: blockedNow }); return; }
     if (!svc || !link.trim() || !qty) { setErr('Choose a service, target link and quantity.'); return; }
     // Final client-side guard: refuse a missing, stale or
     // input-mismatched quote, or a quantity outside the
@@ -227,8 +234,6 @@ export default function OrderPage() {
     if (ackRef.current) {
       ackRef.current = false;
     } else {
-      const blocked = blockMessageFor(svc, notice);
-      if (blocked) { setPopup({ kind: 'blocked', title: 'Temporarily unavailable', message: blocked }); return; }
       const pre = orderNoticeFor(notice);
       if (pre) { setPopup({ kind: 'notice', title: pre.title, message: pre.message }); return; }
     }
@@ -514,7 +519,9 @@ export default function OrderPage() {
               </div>
             )}
           </div>
-          <button className="btn btn-primary" disabled={placing || quoteBusy || !svc || !link.trim() || !qty || !qtyInRange || !quoteMatches || (svc?.type === 'Comments' && !!commentProblem(extras.comments, qty))}>
+          {/* A temporarily blocked service has no quote by design; the button stays
+              enabled so a click shows the admin's message instead of doing nothing. */}
+          <button className="btn btn-primary" disabled={placing || (!blockMessageFor(svc, notice) && (quoteBusy || !svc || !link.trim() || !qty || !qtyInRange || !quoteMatches || (svc?.type === 'Comments' && !!commentProblem(extras.comments, qty))))}>
             {placing ? 'Placing order…' : <><Icon name="zap" size={15} /> Pay & Place Order</>}
           </button>
         </div>
