@@ -20,6 +20,9 @@ const UNSUPPORTED = [
 ];
 
 const coinOf = (minor, dec) => (Number(minor || 0) / Math.pow(10, dec)).toLocaleString('en-US', { maximumFractionDigits: dec });
+// EVM addresses are case-insensitive (the server stores them lowercase), so a
+// checksum-cased default must still count as the same address.
+const sameAddr = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 const maskAddr = (a) => { a = String(a || ''); return a.length <= 12 ? a : `${a.slice(0, 6)}…${a.slice(-4)}`; };
 // "Sent" means the gateway accepted the transfer. On-chain confirmation is not
 // verified here, so it is not labelled "Completed".
@@ -54,24 +57,41 @@ export default function AdminWithdraw() {
   const [replacing, setReplacing] = useState({});   // currency → checkbox (replace)
   const [addrBusy, setAddrBusy] = useState(false);
 
+  const [loadErr, setLoadErr] = useState('');
+  const [rowErr, setRowErr] = useState({}); // currency → last save error shown on that row
+
+  // Saved addresses come from their own request, so a problem with the history
+  // query can never hide them. Drafts show the saved address, else the default.
+  const applyAddresses = (list, defs) => {
+    const savedMap = Object.fromEntries((list || []).map((a) => [a.currency, a.address]));
+    setAddresses(Object.fromEntries((list || []).map((a) => [a.currency, a])));
+    setDrafts(Object.fromEntries(Object.keys(CUR).map((id) => [id, savedMap[id] || (defs || {})[id] || ''])));
+  };
+
   const load = async () => {
+    setLoadErr('');
+    let defs = {};
     try {
       const d = await get('/api/admin/withdrawals');
       setConfigured(d.configured);
       setHistory(d.withdrawals || []);
-      setAddresses(Object.fromEntries((d.addresses || []).map((a) => [a.currency, a])));
-      const savedMap = Object.fromEntries((d.addresses || []).map((a) => [a.currency, a.address]));
-      setDefaults(d.defaults || {});
-      // Saved address first; otherwise the owner's default is prefilled (still saved only on click).
-      setDrafts(Object.fromEntries(Object.keys(CUR).map((id) => [id, savedMap[id] || (d.defaults || {})[id] || ''])));
-      if (d.configured) {
-        try {
-          const b = await get('/api/admin/withdrawals/balances');
-          setBalances(b.balances || {});
-          setBalFail(b.failures || []);
-        } catch { /* gateway unreachable — balances stay absent (never fake) */ }
-      }
-    } catch { /* surface nothing — page stays up */ }
+      defs = d.defaults || {};
+      setDefaults(defs);
+    } catch (x) {
+      setLoadErr(`Could not load withdrawal data: ${x.message || 'unknown error'}`);
+    }
+    try {
+      const a = await get('/api/admin/withdrawals/addresses');
+      setDefaults(a.defaults || defs);
+      applyAddresses(a.addresses, a.defaults || defs);
+    } catch (x) {
+      setLoadErr((prev) => prev || `Could not load saved addresses: ${x.message || 'unknown error'}`);
+    }
+    try {
+      const b = await get('/api/admin/withdrawals/balances');
+      setBalances(b.balances || {});
+      setBalFail(b.failures || []);
+    } catch { /* balances unavailable — the table shows a dash, never a fake number */ }
   };
 
   const reloadBalances = async () => {
@@ -134,8 +154,9 @@ export default function AdminWithdraw() {
   const saveAddress = async (currency) => {
     const a = CUR[currency];
     const address = String(drafts[currency] || '').trim();
-    if (!address) { toast('Enter an address.', 'error'); return; }
+    if (!address) { setRowErr({ ...rowErr, [currency]: 'Enter an address.' }); return; }
     setAddrBusy(true);
+    setRowErr({ ...rowErr, [currency]: '' });
     try {
       await put(`/api/admin/withdrawals/addresses/${currency}`, {
         address,
@@ -143,13 +164,13 @@ export default function AdminWithdraw() {
       });
       toast(`${a.label} address saved.`, 'success');
       const d = await get('/api/admin/withdrawals/addresses');
-      setAddresses(Object.fromEntries(d.addresses.map((x) => [x.currency, x])));
+      applyAddresses(d.addresses, d.defaults || defaults);
     } catch (x) {
-      if (x.code === 'ADDRESS_REPLACE_CONFIRM') {
-        toast('That network already has an address — tick “replace” to swap it.', 'warn');
-      } else {
-        toast(x.message, 'error');
-      }
+      const msg = x.code === 'ADDRESS_REPLACE_CONFIRM'
+        ? 'That network already has an address — tick “replace” to swap it.'
+        : `Not saved: ${x.message || 'unknown error'}`;
+      setRowErr((e) => ({ ...e, [currency]: msg }));
+      toast(msg, 'error');
     } finally { setAddrBusy(false); }
   };
 
@@ -174,6 +195,9 @@ export default function AdminWithdraw() {
           <span className="faint" style={{ fontSize: '0.8rem', alignSelf: 'center' }}>
             Live · every 30s{updatedAt ? ` · updated ${updatedAt.toLocaleTimeString('en-IN')}` : ''}
           </span>
+        )}
+        {loadErr && (
+          <div className="field-error" style={{ width: '100%' }}>{loadErr}</div>
         )}
         {!configured && (
           <span className="badge badge-warn">Apirone not configured — withdrawals disabled (no fakes)</span>
@@ -369,19 +393,19 @@ export default function AdminWithdraw() {
             {Object.keys(CUR).map((id) => {
               const w = c(id);
               const saved = addresses[id];
-              const changed = saved && drafts[id]?.trim() && drafts[id].trim() !== saved.address;
+              const changed = !!saved && !!drafts[id]?.trim() && !sameAddr(drafts[id], saved.address);
               return (
                 <div key={id} className="card" style={{ background: 'var(--bg-elev)', boxShadow: 'none', padding: 12 }}>
                   <div className="flex between" style={{ marginBottom: 6 }}>
                     <b style={{ color: 'var(--text)' }}>{w.label}</b>
                     <span className="badge badge-muted" style={{ fontSize: '0.7rem' }}>{w.net}</span>
                   </div>
-                  {saved && !changed && (
+                  {saved && (
                     <div className="muted" style={{ fontSize: '0.78rem', wordBreak: 'break-all', marginBottom: 6 }}>Saved: {saved.address}</div>
                   )}
                   <input className="input mono" value={drafts[id] || ''} onChange={(e) => setDrafts({ ...drafts, [id]: e.target.value })}
                     placeholder={`Paste a ${w.net} address…`} autoComplete="off" />
-                  {defaults[id] && drafts[id] !== defaults[id] && (
+                  {defaults[id] && !sameAddr(drafts[id], defaults[id]) && (
                     <button type="button" className="btn btn-outline btn-sm" style={{ marginTop: 6 }}
                       onClick={() => setDrafts({ ...drafts, [id]: defaults[id] })}>
                       Use my default address
@@ -399,6 +423,7 @@ export default function AdminWithdraw() {
                     onClick={() => saveAddress(id)}>
                     <Icon name="check" size={14} stroke={2.4} /> Save address
                   </button>
+                  {rowErr[id] && <div className="field-error" style={{ marginTop: 6, fontSize: '0.82rem' }}>{rowErr[id]}</div>}
                 </div>
               );
             })}
