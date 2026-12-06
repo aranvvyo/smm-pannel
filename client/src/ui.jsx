@@ -150,6 +150,75 @@ export function Icon({ name, size = 20, stroke = 1.8, className = '', style, fil
   );
 }
 
+/* ---- Theme (light / dark) ----
+   The initial theme is applied by the inline script in index.html before first
+   paint; this component only flips it, persists it and keeps the browser chrome
+   colour in sync. */
+const THEME_KEY = 'instasmm:theme';
+const THEME_COLOR = { dark: '#0a0a0a', light: '#eae8e2' };
+
+/* One small store so the navbar button and the menu entry never disagree about
+   the current theme. */
+const themeListeners = new Set();
+
+function readTheme() {
+  return (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'dark') ? 'dark' : 'light';
+}
+
+export function setTheme(next) {
+  if (typeof document === 'undefined') return;
+  document.documentElement.setAttribute('data-theme', next);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', THEME_COLOR[next]);
+  try { localStorage.setItem(THEME_KEY, next); } catch { /* storage blocked */ }
+  themeListeners.forEach((fn) => fn(next));
+}
+
+export function useTheme() {
+  const [theme, setLocal] = useState(readTheme);
+  useEffect(() => {
+    const fn = (t) => setLocal(t);
+    themeListeners.add(fn);
+    return () => { themeListeners.delete(fn); };
+  }, []);
+  return theme;
+}
+
+export function ThemeToggle({ className = '' }) {
+  const theme = useTheme();
+  const next = theme === 'dark' ? 'light' : 'dark';
+  return (
+    <button
+      type="button"
+      className={`theme-toggle ${className}`.trim()}
+      onClick={() => setTheme(next)}
+      aria-label={`Switch to ${next} theme`}
+      title={`Switch to ${next} theme`}
+    >
+      <Icon name={next === 'dark' ? 'moon' : 'sun'} size={17} stroke={1.8} />
+    </button>
+  );
+}
+
+/* Labeled variant for menus: "Dark mode" / "Light mode" with an on/off pill. */
+export function ThemeMenuItem({ className = '' }) {
+  const theme = useTheme();
+  const dark = theme === 'dark';
+  return (
+    <button
+      type="button"
+      className={className}
+      onClick={() => setTheme(dark ? 'light' : 'dark')}
+      aria-pressed={dark}
+      title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+    >
+      <Icon name={dark ? 'sun' : 'moon'} size={15} stroke={1.8} />
+      {dark ? 'Light mode' : 'Dark mode'}
+      <span className="theme-state" aria-hidden="true">{dark ? 'On' : 'Off'}</span>
+    </button>
+  );
+}
+
 export function Spinner({ label = 'Loading…' }) {
   return (
     <div className="loading-screen">
@@ -260,7 +329,7 @@ export function LineChart({ data, labelKey = 'day', valueKey = 'profitInr', heig
         </linearGradient>
       </defs>
       {[0.25, 0.5, 0.75].map((f) => (
-        <line key={f} x1={P} x2={W - P} y1={H - P * 2 * f - P} y2={H - P * 2 * f - P} stroke="#263449" strokeDasharray="3 4" />
+        <line key={f} x1={P} x2={W - P} y1={H - P * 2 * f - P} y2={H - P * 2 * f - P} stroke="var(--chart-grid)" strokeDasharray="3 4" />
       ))}
       {data.length > 1 && <polygon points={area} fill="url(#areafill)" />}
       {data.length > 1 && <polyline points={pts} fill="none" stroke={color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />}
@@ -280,7 +349,7 @@ export function BarChart({ data, valueKey = 'depositsInr', height = 180, color =
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="chart" role="img">
       {[0.25, 0.5, 0.75].map((f) => (
-        <line key={f} x1={P} x2={W - P} y1={H - P * 2 * f - P} y2={H - P * 2 * f - P} stroke="#263449" strokeDasharray="3 4" />
+        <line key={f} x1={P} x2={W - P} y1={H - P * 2 * f - P} y2={H - P * 2 * f - P} stroke="var(--chart-grid)" strokeDasharray="3 4" />
       ))}
       {data.map((d, i) => {
         const bh = ((Number(d[valueKey]) || 0) / max) * (H - P * 2);

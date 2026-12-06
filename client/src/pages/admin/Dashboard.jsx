@@ -239,11 +239,11 @@ function MarginCalculator() {
         <div style={{ marginTop: 14, display: 'grid', gap: 6, fontSize: 15 }}>
           <div>Cost for {Number(v.quantity).toLocaleString('en-IN')}: <b>{money(r.costTotal)}</b></div>
           <div>Customer pays for this quantity: <b>{money(r.sellTotal)}</b> <span className="faint">({r.source})</span></div>
-          <div>Profit: <b style={{ color: r.loss ? 'var(--danger, #ef4444)' : 'var(--success, #10b981)' }}>{money(r.profit)}</b></div>
+          <div>Profit: <b style={{ color: r.loss ? 'var(--danger)' : 'var(--success)' }}>{money(r.profit)}</b></div>
           <div>Margin: <b>{r.marginPct.toFixed(2)}%</b> · Markup on cost: <b>{r.markupPct.toFixed(2)}%</b></div>
           <div className="faint">Minimum selling price: {money(r.minSellPer1k)} per 1000 ({MIN_MARKUP_PERCENT}% markup)</div>
           {r.message && (
-            <div style={{ color: r.loss ? 'var(--danger, #ef4444)' : '#f0b429' }}>{r.message}</div>
+            <div style={{ color: r.loss ? 'var(--danger)' : 'var(--warn)' }}>{r.message}</div>
           )}
         </div>
       )}

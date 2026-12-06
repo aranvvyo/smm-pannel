@@ -69,7 +69,7 @@ function PartialCalculator({ c, onUse }) {
             <b style={{ fontSize: 17 }}>{rupees(calc.paise)}</b>
           </>
         ) : (
-          <span style={{ color: '#f0b429' }}>{calc.message}</span>
+          <span style={{ color: 'var(--warn)' }}>{calc.message}</span>
         )}
       </div>
       {calc.ok && !suggestedMatches && (
@@ -132,7 +132,7 @@ function Candidate({ c, onDecided }) {
         <div>Our service ID: {c.service_id ?? '—'} · {c.service_name || 'service deleted'}</div>
         <div>
           Supplier service ID: <b>{c.supplier_service_id ?? '—'}</b>
-          {c.supplier_service_id != null && <span style={{ color: '#3fb950' }}> ✓ same ID sent to supplier</span>}
+          {c.supplier_service_id != null && <span style={{ color: 'var(--success)' }}> ✓ same ID sent to supplier</span>}
         </div>
         <div>Supplier order ID: <b>{c.provider_order_id ?? '—'}</b> {c.provider_name ? `· ${c.provider_name}` : ''}</div>
         <div>Customer paid: <b>{rupees(c.user_paid_paise)}</b> · Quantity {c.quantity}, undelivered {c.remains}</div>
@@ -143,7 +143,7 @@ function Candidate({ c, onDecided }) {
         </div>
         <div style={{ fontSize: 16, marginTop: 4 }}>Suggested credit: <b>{rupees(c.suggested_paise)}</b></div>
         {!confirmedByTransaction && pending && (
-          <div style={{ color: '#f0b429', fontSize: 13 }}>Not yet confirmed. Import the supplier transaction list to confirm the amount.</div>
+          <div style={{ color: 'var(--warn)', fontSize: 13 }}>Not yet confirmed. Import the supplier transaction list to confirm the amount.</div>
         )}
         {c.status === 'approved' && <div>Credited: <b>{rupees(c.credited_paise)}</b></div>}
       </div>
@@ -168,7 +168,7 @@ function Candidate({ c, onDecided }) {
             </div>
           </div>
           {overPaid && (
-            <div style={{ color: '#f0b429', fontSize: 13, marginTop: 6 }}>
+            <div style={{ color: 'var(--warn)', fontSize: 13, marginTop: 6 }}>
               More than the customer paid ({rupees(paidPaise)}). Lower the amount to approve.
             </div>
           )}
@@ -260,7 +260,7 @@ export default function RefundApprovals() {
             <div style={{ marginTop: 10, fontSize: 14 }}>
               Rows read: {summary.rows} · new: {summary.inserted} · refunds matched: {summary.matched}
               {summary.unmatched_supplier_orders?.length > 0 && (
-                <div style={{ color: '#f0b429' }}>No order found for supplier order(s): {summary.unmatched_supplier_orders.join(', ')}</div>
+                <div style={{ color: 'var(--warn)' }}>No order found for supplier order(s): {summary.unmatched_supplier_orders.join(', ')}</div>
               )}
             </div>
           )}

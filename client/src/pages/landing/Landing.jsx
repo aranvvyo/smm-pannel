@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { get } from '../../api.js';
-import { useCountUp, Icon } from '../../ui.jsx';
+import { useCountUp, Icon, ThemeToggle } from '../../ui.jsx';
 
 // The hero shows a static order preview (no WebGL). It is labelled as an
 // example, so it is never mistaken for live delivery data.
@@ -135,6 +135,7 @@ export default function Landing() {
               <a href="#support">Support</a>
             </div>
             <div className="flex" style={{ marginLeft: 'auto' }}>
+              <ThemeToggle />
               {user ? (
                 <Link className="btn btn-primary btn-sm" to={cta}>Dashboard <Icon name="arrowRight" size={15} stroke={2.4} /></Link>
               ) : (
@@ -232,7 +233,7 @@ export default function Landing() {
         <div className="grid grid-3 home-grid" style={{ marginTop: 24 }}>
           {BENEFITS.map(({ icon, title, body }) => (
             <div key={title} className="card">
-              <div className="svc-icon" style={{ marginBottom: 10, color: 'var(--accent-2)', background: 'rgba(34,211,238,0.08)', border: '1px solid rgba(34,211,238,0.25)' }}>
+              <div className="svc-icon" style={{ marginBottom: 10, color: 'var(--accent-2)', background: 'rgba(16,185,129,0.09)', border: '1px solid rgba(16,185,129,0.26)' }}>
                 <Icon name={icon} size={19} stroke={1.7} />
               </div>
               <b>{title}</b>

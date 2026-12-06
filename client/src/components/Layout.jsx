@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation, NavLink } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext.jsx';
-import { usePoll, useToast, fmtInr, Icon } from '../ui.jsx';
+import { usePoll, useToast, fmtInr, Icon, ThemeToggle, ThemeMenuItem } from '../ui.jsx';
 import { get } from '../api.js';
 
 export function Layout({ children }) {
@@ -146,6 +146,7 @@ export function Navbar({ links = [], wallet = null, admin = false }) {
           )}
 
           <div className="nav-actions">
+            <ThemeToggle />
             {wallet != null && (
               <span className="badge badge-success hide-mobile" title="Available balance (INR)">
                 <span className="dot" style={{ background: 'var(--success)' }} /> {fmtInr(wallet)}
@@ -201,6 +202,7 @@ export function Navbar({ links = [], wallet = null, admin = false }) {
                       <Icon name="wallet" size={15} stroke={1.8} /> Wallet
                     </Link>
                   )}
+                  <ThemeMenuItem className="profile-item" />
                   <button className="profile-item profile-item-danger" role="menuitem" onClick={onLogout}>
                     <Icon name="logout" size={15} stroke={1.8} /> Logout
                   </button>
@@ -227,6 +229,7 @@ export function Navbar({ links = [], wallet = null, admin = false }) {
               )}
               <div className="mobile-divider" />
               <div className="mobile-user muted" style={{ fontSize: '0.85rem', padding: '8px 0' }}>{user?.name || user?.email}</div>
+              <ThemeMenuItem className="profile-item" />
               <button className="btn btn-ghost btn-sm" onClick={onLogout} style={{ textAlign: 'left', padding: '8px 0' }}>Logout</button>
             </div>
           </div>

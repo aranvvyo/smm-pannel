@@ -109,7 +109,7 @@ export default function DiscordIntegration() {
       </div>
 
       {!cfg.key_configured && (
-        <div className="card" style={{ borderColor: '#f59e0b' }}>
+        <div className="card" style={{ borderColor: 'var(--warn)' }}>
           <strong>Encryption key missing.</strong> The server needs BACKUP_ENCRYPTION_KEY before a bot token can be saved. Ask the server administrator to set it.
         </div>
       )}
@@ -124,9 +124,9 @@ export default function DiscordIntegration() {
           {bot.username && <div>Bot username: <strong>{bot.username}</strong></div>}
           {bot.checked_at && <div style={{ opacity: 0.7 }}>Last checked {fmtWhen(bot.checked_at)}</div>}
           {bot.token_saved && !bot.token_usable && (
-            <div style={{ color: '#fbbf24' }}>The saved token cannot be decrypted with the current server key. Enter the bot token again. Nothing else was changed.</div>
+            <div style={{ color: 'var(--warn)' }}>The saved token cannot be decrypted with the current server key. Enter the bot token again. Nothing else was changed.</div>
           )}
-          {bot.error && <div style={{ color: '#f87171' }}>{bot.error}</div>}
+          {bot.error && <div style={{ color: 'var(--danger)' }}>{bot.error}</div>}
         </div>
 
         <form onSubmit={saveToken} style={{ marginTop: 14, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -144,7 +144,7 @@ export default function DiscordIntegration() {
             {busy['bot-test'] ? 'Testing…' : 'Test bot connection'}
           </button>
           <button className="btn" onClick={() => setConfirmOpen(true)} disabled={tokenBusy || !bot.token_saved}
-            style={{ color: '#f87171' }}>
+            style={{ color: 'var(--danger)' }}>
             Disconnect bot
           </button>
         </div>
@@ -174,7 +174,7 @@ export default function DiscordIntegration() {
               <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', fontSize: 13 }}>
                 <span>Status:</span> <Badge spec={CHANNEL_LABELS[c.status]} />
               </div>
-              {c.error && <div style={{ fontSize: 12, color: '#f87171' }}>{c.error}</div>}
+              {c.error && <div style={{ fontSize: 12, color: 'var(--danger)' }}>{c.error}</div>}
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button className="btn btn-primary" onClick={() => saveChannel(c.kind)} disabled={cBusy}>
                   {busy[`save-${c.kind}`] ? 'Saving…' : 'Save'}
@@ -203,7 +203,7 @@ export default function DiscordIntegration() {
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 14 }}>
             <button className="btn" onClick={() => { setConfirmOpen(false); setConfirmText(''); }}>Cancel</button>
             <button className="btn" onClick={disconnect} disabled={confirmText !== 'DISCONNECT' || !!busy.disconnect}
-              style={{ color: '#f87171' }}>{busy.disconnect ? 'Disconnecting…' : 'Disconnect'}</button>
+              style={{ color: 'var(--danger)' }}>{busy.disconnect ? 'Disconnecting…' : 'Disconnect'}</button>
           </div>
         </Modal>
       )}
