@@ -5,6 +5,7 @@ import { profitMetrics, depositStats, dailySeries, platformStats } from '../lib/
 import { creditDeposit } from '../lib/apirone.js';
 import { fmtIST } from '../lib/ist.js';
 import { sendErr } from './_helpers.js';
+import { liveSupplierBalances } from '../lib/supplierBalance.js';
 
 const dashboardRouter = Router();
 dashboardRouter.use(requireAdmin);
@@ -29,6 +30,16 @@ dashboardRouter.get('/', (req, res) => {
        FROM deposits d JOIN users u ON u.id=d.user_id ORDER BY d.created_at DESC LIMIT 8`
     ).all(),
   });
+});
+
+// GET /api/admin/dashboard/supplier-balances — live, read-only supplier balances
+// (cached 60s). A failed provider shows its error, never a number.
+dashboardRouter.get('/supplier-balances', async (req, res) => {
+  try {
+    return res.json(await liveSupplierBalances(getDb()));
+  } catch (e) {
+    return sendErr(res, 500, 'Could not read supplier balances.');
+  }
 });
 
 const depositsRouter = Router();

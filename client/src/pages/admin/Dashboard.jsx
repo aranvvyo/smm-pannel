@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { calculateMargin, CALC_DEFAULTS, MIN_MARKUP_PERCENT } from '../../lib/marginCalc.js';
 import { get } from '../../api.js';
 import { usePoll, fmtInr, fmtUsd, timeAgo, StatusBadge, LineChart, BarChart } from '../../ui.jsx';
@@ -39,6 +39,8 @@ export default function AdminDashboard() {
           {m.overall.missingCostOrders} order(s) have no recorded supplier cost, so they are not in the profit figures.
         </div>
       )}
+
+      <LiveBalances />
 
       <MarginCalculator />
 
@@ -105,6 +107,82 @@ export default function AdminDashboard() {
         </div>
       </div>
     </>
+  );
+}
+
+// Live balances, refreshed every 60 seconds: the supplier accounts (read-only
+// balance calls) and the crypto wallets (Apirone). A failed read shows its
+// error or "unavailable" — never a fabricated number.
+const WALLETS = [
+  { id: 'LTC', label: 'Litecoin (LTC)', decimals: 8 },
+  { id: 'TRC20_USDT', label: 'USDT (TRC20)', decimals: 6 },
+  { id: 'BEP20_USDT', label: 'USDT (BEP20)', decimals: 6 },
+  { id: 'ERC20_USDT', label: 'USDT (ERC20)', decimals: 6 },
+];
+
+function LiveBalances() {
+  const [supplier, setSupplier] = useState(null);
+  const [wallet, setWallet] = useState(null);
+  const [walletOff, setWalletOff] = useState(false);
+  const [at, setAt] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const s = await get('/api/admin/dashboard/supplier-balances');
+        if (alive) setSupplier(s.providers || []);
+      } catch { if (alive) setSupplier([]); }
+      try {
+        const w = await get('/api/admin/withdrawals/balances');
+        if (alive) { setWallet(w.balances || {}); setWalletOff(false); }
+      } catch { if (alive) setWalletOff(true); }
+      if (alive) setAt(new Date());
+    };
+    load();
+    const t = setInterval(load, 60000);
+    return () => { alive = false; clearInterval(t); };
+  }, []);
+
+  const coin = (minor, dec) => (Number(minor || 0) / Math.pow(10, dec)).toLocaleString('en-US', { maximumFractionDigits: dec });
+
+  return (
+    <div className="card" style={{ marginTop: 20 }}>
+      <div className="flex between" style={{ marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+        <b>Live balances</b>
+        <span className="faint" style={{ fontSize: '0.8rem' }}>
+          Refreshes every 60s{at ? ` · updated ${at.toLocaleTimeString('en-IN')}` : ''}
+        </span>
+      </div>
+      <div className="grid grid-2">
+        <div>
+          <div className="card-label" style={{ marginBottom: 8 }}>Supplier accounts</div>
+          {supplier === null && <div className="faint">Loading…</div>}
+          {supplier && supplier.length === 0 && <div className="faint">No active suppliers.</div>}
+          {supplier && supplier.map((p) => (
+            <div key={p.id} className="flex between" style={{ padding: '6px 0', borderBottom: '1px solid var(--border-soft)' }}>
+              <span>{p.name}</span>
+              {p.error
+                ? <span className="faint" style={{ fontSize: '0.8rem' }} title={p.error}>Unavailable</span>
+                : <b className="mono">{Number(p.balance).toLocaleString('en-IN', { maximumFractionDigits: 2 })} {p.currency}</b>}
+            </div>
+          ))}
+        </div>
+        <div>
+          <div className="card-label" style={{ marginBottom: 8 }}>Crypto wallets</div>
+          {walletOff && <div className="faint">Apirone is not configured or unreachable.</div>}
+          {!walletOff && wallet === null && <div className="faint">Loading…</div>}
+          {!walletOff && wallet && WALLETS.map((w) => (
+            <div key={w.id} className="flex between" style={{ padding: '6px 0', borderBottom: '1px solid var(--border-soft)' }}>
+              <span>{w.label}</span>
+              {wallet[w.id] == null
+                ? <span className="faint" style={{ fontSize: '0.8rem' }}>Unavailable</span>
+                : <b className="mono">{coin(wallet[w.id], w.decimals)}</b>}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }
 
