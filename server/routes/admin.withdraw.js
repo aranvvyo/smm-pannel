@@ -9,33 +9,13 @@ import {
 } from '../lib/apirone.js';
 import { ah, sendErr } from './_helpers.js';
 import { executeWithdrawal } from '../lib/withdrawalExecution.js';
+import { DEFAULT_WITHDRAW_ADDRESSES, normalizeWithdrawalAddress } from '../lib/withdrawDefaults.js';
 
 const r = Router();
 r.use(requireAdmin); // Admin/Owner-only — clients get 403 on the whole surface.
 
 // Network label for the UI (derived from the currency, never client-supplied).
 const NET_LABEL = { LTC: 'Litecoin', TRC20_USDT: 'TRC20', BEP20_USDT: 'BEP20', ERC20_USDT: 'ERC20' };
-
-// Strict, network-specific address validation (Task 8). Per-pattern:
-//   LTC    → bech32 (`ltc1…`) or legacy base58 (`L…`/`M…`)
-//   TRC20  → Tron base58 (`T` + 33)
-//   BEP20/ERC20 → EVM (`0x` + 40 hex) — a TRC20 address never matches, and vice
-//   versa, so the wrong network can never be selected accidentally.
-function normalizeWithdrawalAddress(currency, raw) {
-  const s = String(raw || '').trim();
-  if (!s) return null;
-  if (currency === 'LTC') {
-    const addr = s.replace(/^(litecoin:|LTC:)/i, '');
-    if (/^ltc1[0-9a-z]{20,}$/.test(addr)) return addr;
-    if (/^[LM3][1-9A-HJ-NP-Za-km-z]{25,34}$/.test(addr)) return addr;
-    return null;
-  }
-  if (currency === 'TRC20_USDT') return /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(s) ? s : null;
-  if (currency === 'BEP20_USDT' || currency === 'ERC20_USDT') {
-    return /^0x[a-fA-F0-9]{40}$/.test(s) ? s.toLowerCase() : null;
-  }
-  return null;
-}
 
 // The withdrawal flow NEVER reads an address from the request body — it only
 // ever uses the admin's saved address for that exact currency/network.
@@ -75,6 +55,7 @@ r.get('/', (req, res) => {
     addresses,
     exchange_rate: rate,
     configured: isApironeConfigured(),
+    defaults: DEFAULT_WITHDRAW_ADDRESSES,
     networks: Object.entries(NET_LABEL).map(([id, net]) => ({ id, code: cryptoCurrencyCode(id), net })),
   });
 });
@@ -115,7 +96,7 @@ r.get('/balance', ah(async (req, res) => {
 // GET /api/admin/withdrawals/addresses — the saved withdrawal addresses.
 r.get('/addresses', (req, res) => {
   const rows = getDb().prepare('SELECT currency, address, network, created_at, updated_at FROM withdraw_addresses').all();
-  return res.json({ addresses: rows });
+  return res.json({ addresses: rows, defaults: DEFAULT_WITHDRAW_ADDRESSES });
 });
 
 // PUT /api/admin/withdrawals/addresses/:currency — save or replace an address.

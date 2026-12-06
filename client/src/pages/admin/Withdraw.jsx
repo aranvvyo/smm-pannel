@@ -37,6 +37,8 @@ export default function AdminWithdraw() {
   const [balFail, setBalFail] = useState([]);
   const [addresses, setAddresses] = useState({}); // currency → { address, network }
   const [history, setHistory] = useState([]);
+  const [defaults, setDefaults] = useState({}); // owner's default destinations (prefill only)
+  const [updatedAt, setUpdatedAt] = useState(null);
 
   // Review & confirm modal (per-currency withdraw).
   const [review, setReview] = useState(null);       // currency id
@@ -58,7 +60,10 @@ export default function AdminWithdraw() {
       setConfigured(d.configured);
       setHistory(d.withdrawals || []);
       setAddresses(Object.fromEntries((d.addresses || []).map((a) => [a.currency, a])));
-      setDrafts(Object.fromEntries((d.addresses || []).map((a) => [a.currency, a.address])));
+      const savedMap = Object.fromEntries((d.addresses || []).map((a) => [a.currency, a.address]));
+      setDefaults(d.defaults || {});
+      // Saved address first; otherwise the owner's default is prefilled (still saved only on click).
+      setDrafts(Object.fromEntries(Object.keys(CUR).map((id) => [id, savedMap[id] || (d.defaults || {})[id] || ''])));
       if (d.configured) {
         try {
           const b = await get('/api/admin/withdrawals/balances');
@@ -75,8 +80,16 @@ export default function AdminWithdraw() {
       const b = await get('/api/admin/withdrawals/balances');
       setBalances(b.balances || {});
       setBalFail(b.failures || []);
+      setUpdatedAt(new Date());
     } catch { /* transient */ }
   };
+
+  // Live balances: refresh every 30 seconds while Apirone is configured.
+  useEffect(() => {
+    if (!configured) return undefined;
+    const t = setInterval(reloadBalances, 30000);
+    return () => clearInterval(t);
+  }, [configured]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -157,6 +170,11 @@ export default function AdminWithdraw() {
         <button className="btn btn-outline btn-sm" onClick={() => { load(); reloadBalances(); }}>
           <Icon name="refresh" size={14} stroke={2} /> Refresh balances
         </button>
+        {configured && (
+          <span className="faint" style={{ fontSize: '0.8rem', alignSelf: 'center' }}>
+            Live · every 30s{updatedAt ? ` · updated ${updatedAt.toLocaleTimeString('en-IN')}` : ''}
+          </span>
+        )}
         {!configured && (
           <span className="badge badge-warn">Apirone not configured — withdrawals disabled (no fakes)</span>
         )}
@@ -343,6 +361,10 @@ export default function AdminWithdraw() {
             One address per network — validated here and used automatically at withdraw time. Replacing an
             existing address requires explicit confirmation.
           </p>
+          <p className="faint" style={{ fontSize: '0.8rem', marginBottom: 12 }}>
+            USDT on BEP20 and ERC20 uses the same 0x address. Send USDT only on the network the panel
+            shows; a deposit on any other network (including Polygon) cannot be withdrawn from here.
+          </p>
           <div className="stack" style={{ gap: 10 }}>
             {Object.keys(CUR).map((id) => {
               const w = c(id);
@@ -359,6 +381,12 @@ export default function AdminWithdraw() {
                   )}
                   <input className="input mono" value={drafts[id] || ''} onChange={(e) => setDrafts({ ...drafts, [id]: e.target.value })}
                     placeholder={`Paste a ${w.net} address…`} autoComplete="off" />
+                  {defaults[id] && drafts[id] !== defaults[id] && (
+                    <button type="button" className="btn btn-outline btn-sm" style={{ marginTop: 6 }}
+                      onClick={() => setDrafts({ ...drafts, [id]: defaults[id] })}>
+                      Use my default address
+                    </button>
+                  )}
                   {changed && (
                     <label className="flex" style={{ gap: 8, marginTop: 8, cursor: 'pointer', alignItems: 'flex-start' }}>
                       <input type="checkbox" checked={replacing[id] === true} onChange={(e) => setReplacing({ ...replacing, [id]: e.target.checked })} style={{ marginTop: 3 }} />
