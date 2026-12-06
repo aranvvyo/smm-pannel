@@ -14,6 +14,8 @@ import { blockMessageFor, orderNoticeFor } from '../../lib/orderNotice.js';
 const VALID_ICONS = new Set(['camera', 'play', 'thumbsUp', 'birds', 'send', 'music', 'sparkles', 'zap', 'users', 'eye', 'heart', 'package']);
 // Id of the server's Popular category (POPULAR_CATEGORY_ID in server/lib/popularServices.js).
 const POPULAR_CAT_ID = -1;
+// "1 service" / "12 services" — never "1 services".
+const countServices = (n) => `${Number(n).toLocaleString()} service${Number(n) === 1 ? '' : 's'}`;
 
 export default function OrderPage() {
   const { user } = useAuth();
@@ -92,7 +94,15 @@ export default function OrderPage() {
   }, [cats]);
 
   // Categories that actually contain services. Empty ones are never offered.
-  const categories = useMemo(() => usableCategories(catsDeduped), [catsDeduped]);
+  // Popular always comes first, then the server's order. Built here, not left to
+  // the API's order, so the dropdown stays right whatever the server sends.
+  const categories = useMemo(() => {
+    const isPop = (c) => String(c.id) === String(POPULAR_CAT_ID);
+    return usableCategories(catsDeduped)
+      .map((c, i) => ({ c, i }))
+      .sort((a, b) => (isPop(b.c) ? 1 : 0) - (isPop(a.c) ? 1 : 0) || a.i - b.i)
+      .map(({ c }) => c);
+  }, [catsDeduped]);
 
   // The Popular category (id -1, sent first) lists services that also appear in
   // their real category. Each service is kept once, so no option is shown twice.
@@ -360,9 +370,9 @@ export default function OrderPage() {
               <Icon name={showCategory && platformIcon(showCategory.name) ? platformIcon(showCategory.name) : (showCategory && VALID_ICONS.has(showCategory.icon) ? showCategory.icon : 'layers')} size={16} />
             </span>
             <select id="cat-select" className="select-shell-input" value={catId} onChange={(e) => changeCategory(e.target.value)}>
-              <option value="">All categories · {allServices.length.toLocaleString()} services</option>
+              <option value="">All categories · {countServices(allServices.length)}</option>
               {categories.map((c) => (
-                <option key={c.id} value={c.id}>{c.name} · {c.services.length.toLocaleString()} services</option>
+                <option key={c.id} value={c.id}>{c.name} · {countServices(c.services.length)}</option>
               ))}
             </select>
             <span className="select-shell-caret" aria-hidden="true">
@@ -404,10 +414,7 @@ export default function OrderPage() {
           ].filter(Boolean);
           return (
             <div className="svc-detail">
-              <div className="svc-detail-head">
-                <span className="svc-id-badge">ID {serviceIdLabel(svc)}</span>
-                <span className="svc-detail-name">{svc.name}</span>
-              </div>
+              {/* The selected-service card above already shows the ID and name. */}
               {svc.category_name && <div className="svc-detail-cat muted">{svc.category_name}</div>}
               {svc.description && <p className="svc-detail-desc muted">{svc.description}</p>}
               <div className="svc-detail-grid">
