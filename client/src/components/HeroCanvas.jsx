@@ -57,7 +57,10 @@ function Product({ platform, still }) {
     const badge = new ExtrudeGeometry(roundedOutline(2.05, .47), { depth: .28, bevelEnabled: true, bevelThickness: .1, bevelSize: .1, bevelSegments: 6, curveSegments: 24 });
     const positions = badge.attributes.position;
     const colors = [];
-    const palettes = { instagram: ['#ffce55', '#ff733d', '#e92a81', '#a52acb', '#594acb'], telegram: ['#168ac5', '#32b8ef'], x: ['#111111', '#262626'], youtube: ['#c9001c', '#ff2942'], facebook: ['#0954c4', '#238aff'] };
+    // Stops are deliberately deeper than the published brand hexes: the studio
+    // environment and key light lift every face by roughly 20-25% on screen, so
+    // these land on Facebook #1877F2, YouTube #FF0000 and Telegram #2AABEE.
+    const palettes = { instagram: ['#ffce55', '#ff733d', '#e92a81', '#a52acb', '#594acb'], telegram: ['#0b86cc', '#11aae9'], x: ['#111111', '#262626'], youtube: ['#b8000c', '#e80010'], facebook: ['#0a4cc2', '#0f7aea'] };
     const stops = palettes[platform].map((c) => new Color(c));
     for (let i = 0; i < positions.count; i++) {
       const t = Math.max(0, Math.min(.9999, (positions.getY(i) + 1.15) / 2.3 * .78 + (positions.getX(i) + 1.15) / 2.3 * .22));
@@ -69,22 +72,46 @@ function Product({ platform, still }) {
     const outline = roundedOutline(1.44, .4);
     outline.holes.push(roundedOutline(1.16, .28, Path));
     const frame = new ExtrudeGeometry(outline, { depth: .035, bevelEnabled: true, bevelThickness: .018, bevelSize: .018, bevelSegments: 3, curveSegments: 24 });
-    const polygon = (points) => {
-      const shape = new Shape(); points.forEach(([x,y],i) => i ? shape.lineTo(x,y) : shape.moveTo(x,y)); shape.closePath();
+    const polygon = (points, radius = 0) => {
+      const shape = new Shape();
+      if (!radius) {
+        points.forEach(([x,y],i) => i ? shape.lineTo(x,y) : shape.moveTo(x,y));
+        shape.closePath();
+      } else {
+        // Soft corners: each vertex is replaced by a quadratic curve between two
+        // points set back along its edges, capped so short edges never overlap.
+        const nodes = points.map((p, i) => {
+          const prev = points[(i - 1 + points.length) % points.length], next = points[(i + 1) % points.length];
+          const toPrev = [prev[0] - p[0], prev[1] - p[1]], toNext = [next[0] - p[0], next[1] - p[1]];
+          const lp = Math.hypot(toPrev[0], toPrev[1]), ln = Math.hypot(toNext[0], toNext[1]);
+          const r = Math.min(radius, lp * .45, ln * .45);
+          return { from: [p[0] + toPrev[0] / lp * r, p[1] + toPrev[1] / lp * r], to: [p[0] + toNext[0] / ln * r, p[1] + toNext[1] / ln * r], c: p };
+        });
+        shape.moveTo(nodes[0].to[0], nodes[0].to[1]);
+        for (let i = 1; i <= nodes.length; i++) {
+          const v = nodes[i % nodes.length];
+          shape.lineTo(v.from[0], v.from[1]);
+          shape.quadraticCurveTo(v.c[0], v.c[1], v.to[0], v.to[1]);
+        }
+        shape.closePath();
+      }
       return new ExtrudeGeometry(shape, { depth: .045, bevelEnabled: true, bevelThickness: .012, bevelSize: .012, bevelSegments: 3 });
     };
-    const symbols = platform === 'telegram' ? [polygon([[-.77,.05],[.77,.65],[.49,-.65],[.05,-.29],[.48,.37],[-.18,-.15],[-.34,-.52],[-.4,-.1]])]
-      : platform === 'youtube' ? [polygon([[-.27,.4],[.42,0],[-.27,-.4]])]
+    // Telegram: tail (left), nose (upper right), lower right corner, fold notch,
+    // bottom-left wing. One clean outline — the previous run doubled back on
+    // itself and pinched off a thin sliver under the wing.
+    const symbols = platform === 'telegram' ? [polygon([[-.8,.02],[.8,.62],[.46,-.7],[.02,-.24],[-.4,-.58]])]
+      : platform === 'youtube' ? [polygon([[-.36,.38],[.44,0],[-.36,-.38]], .1)]
       : platform === 'x' ? [polygon([[-.68,.73],[-.29,.73],[.68,-.73],[.29,-.73]]),polygon([[.5,.73],[.7,.73],[-.5,-.73],[-.7,-.73]])]
       : platform === 'facebook' ? [polygon([[.38,.77],[.12,.77],[-.13,.64],[-.22,.39],[-.22,.16],[-.46,.16],[-.46,-.12],[-.22,-.12],[-.22,-.8],[.1,-.8],[.1,-.12],[.37,-.12],[.42,.16],[.1,.16],[.1,.36],[.16,.46],[.38,.46]])] : [];
     return { badge, frame, symbols };
   }, [platform]);
   useEffect(() => () => { geometries.badge.dispose(); geometries.frame.dispose(); geometries.symbols.forEach((g) => g.dispose()); }, [geometries]);
-  const entry = useRef(still ? 1 : 0);
-  useFrame((state, dt) => {
+  useFrame((state) => {
     if (!spin.current) return;
-    entry.current = Math.min(1, entry.current + dt * 2.8);
-    spin.current.position.x = still ? 0 : (1 - entry.current) ** 3 * 3.5;
+    // The badge stays centred from the very first frame: a slide-in that starts
+    // off-screen leaves an empty frame whenever the animation clock does not
+    // advance (background tab, throttled rAF, remount on platform change).
     spin.current.rotation.y = -.28 + (still ? 0 : Math.sin(state.clock.elapsedTime * .45) * .22);
     spin.current.rotation.x = -.08;
     spin.current.rotation.z = -.07;

@@ -58,7 +58,8 @@ function ScenePlaceholder({ label, platform }) {
   );
 }
 
-const LOGOS = [{ key: 'instagram', name: 'Instagram' }, { key: 'telegram', name: 'Telegram' }, { key: 'x', name: 'X' }, { key: 'youtube', name: 'YouTube' }, { key: 'facebook', name: 'Facebook' }];
+// The platforms the panel sells for, in the order they are advertised.
+const LOGOS = [{ key: 'instagram', name: 'Instagram' }, { key: 'youtube', name: 'YouTube' }, { key: 'facebook', name: 'Facebook' }, { key: 'telegram', name: 'Telegram' }, { key: 'x', name: 'X' }];
 
 export default function HeroScene() {
   const [slide, setSlide] = useState(0);
@@ -67,6 +68,15 @@ export default function HeroScene() {
   const [canGL, setCanGL] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [failed, setFailed] = useState(false);
+  // Auto-advance so every platform is seen without touching the arrows. It
+  // stops while the visitor is interacting with the carousel.
+  const [paused, setPaused] = useState(false);
+
+  useEffect(() => {
+    if (paused || !enabled || prefersReducedMotion()) return undefined;
+    const id = setInterval(() => setSlide((v) => (v + 1) % LOGOS.length), 4500);
+    return () => clearInterval(id);
+  }, [paused, enabled]);
 
   useEffect(() => {
     const gl = webglAvailable();
@@ -76,8 +86,15 @@ export default function HeroScene() {
     setEnabled(gl && !prefersReducedMotion());
   }, []);
 
+  // Hovering or focusing anywhere in the carousel (frame, arrows or dots) holds
+  // the auto-advance, so a manual choice is never overridden.
   return (
-    <div className="hero3d">
+    <div className="hero3d"
+      onPointerEnter={() => setPaused(true)}
+      onPointerLeave={() => setPaused(false)}
+      onFocusCapture={() => setPaused(true)}
+      onBlurCapture={() => setPaused(false)}
+    >
       <div className="hero3d-frame" role="region" aria-label="3D social app logos" aria-roledescription="carousel"
         onPointerDown={(e) => { if (e.target.closest('button')) return; gesture.current = { x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
         onPointerUp={(e) => { const start = gesture.current; gesture.current = null; if (!start) return; const dx = e.clientX - start.x, dy = e.clientY - start.y; if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) move(dx < 0 ? 1 : -1); }}

@@ -1,11 +1,16 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { get } from '../../api.js';
 import { useCountUp, Icon, ThemeToggle } from '../../ui.jsx';
 
-// The hero shows a static order preview (no WebGL). It is labelled as an
-// example, so it is never mistaken for live delivery data.
+// The 3D badge carousel (three.js + React Three Fiber + drei) is code-split, so
+// the homepage paints before any 3D code downloads. The WebGL-unavailable,
+// reduced-motion and load-failure fallbacks all live in HeroScene.jsx.
+const HeroScene = lazy(() => import('../../components/HeroScene.jsx'));
+
+// Under the 3D scene: a static order preview. It is labelled as an example, so
+// it is never mistaken for live delivery data.
 function OrderPreview({ service }) {
   const name = service?.name || 'Instagram Followers';
   const cat = service?.category || 'Instagram';
@@ -185,7 +190,12 @@ export default function Landing() {
               <Stat n={stats.completed} label="Completed" />
             </div>
           </div>
-          <OrderPreview service={preview[0]} />
+          <div className="hero-visual">
+            <Suspense fallback={<div className="hero3d-skeleton" aria-hidden="true" />}>
+              <HeroScene />
+            </Suspense>
+            <OrderPreview service={preview[0]} />
+          </div>
         </div>
       </section>
 
