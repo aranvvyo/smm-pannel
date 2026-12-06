@@ -65,14 +65,19 @@ r.get('/', (req, res) => {
 // docs). A failed/absent read is reported as `null` (never a fabricated number).
 r.get('/balances', ah(async (req, res) => {
   if (!isApironeConfigured()) return sendErr(res, 400, 'Apirone credentials are not configured.');
+  // One currency at a time, with one retry: parallel calls trip the gateway's
+  // rate limit and one failure used to blank every balance on the page.
   const balances = {};
   const failures = [];
-  await Promise.all(Object.keys(CURRENCY_MAP).map(async (c) => {
-    try {
-      balances[c] = await apironeWalletBalance(c);
-      if (balances[c] == null) failures.push(c);
-    } catch { failures.push(c); }
-  }));
+  for (const c of Object.keys(CURRENCY_MAP)) {
+    let value = null;
+    for (let attempt = 0; attempt < 2 && value == null; attempt++) {
+      try { value = await apironeWalletBalance(c); } catch { value = null; }
+      if (value == null && attempt === 0) await new Promise((resolve) => setTimeout(resolve, 400));
+    }
+    balances[c] = value;
+    if (value == null) failures.push(c);
+  }
   return res.json({ balances, failures, configured: true, networks: NET_LABEL });
 }));
 

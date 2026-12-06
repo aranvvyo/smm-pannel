@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { get, post, put } from '../../api.js';
 import { useToast, timeAgo, fmtUsd, Icon, Modal } from '../../ui.jsx';
 
@@ -87,21 +87,28 @@ export default function AdminWithdraw() {
     } catch (x) {
       setLoadErr((prev) => prev || `Could not load saved addresses: ${x.message || 'unknown error'}`);
     }
-    try {
-      const b = await get('/api/admin/withdrawals/balances');
-      setBalances(b.balances || {});
-      setBalFail(b.failures || []);
-    } catch { /* balances unavailable — the table shows a dash, never a fake number */ }
   };
 
+  // One balance request at a time. A currency whose read fails keeps its last
+  // known balance (so the Withdraw button does not switch off on a transient
+  // error); a currency never read successfully stays blank, never a made-up number.
+  const balInFlight = useRef(false);
   const reloadBalances = async () => {
-    if (!configured) return;
+    if (balInFlight.current) return;
+    balInFlight.current = true;
     try {
       const b = await get('/api/admin/withdrawals/balances');
-      setBalances(b.balances || {});
+      const fresh = b.balances || {};
+      setBalances((prev) => {
+        const next = { ...prev };
+        for (const [k, v] of Object.entries(fresh)) if (v != null) next[k] = v;
+        return next;
+      });
       setBalFail(b.failures || []);
       setUpdatedAt(new Date());
-    } catch { /* transient */ }
+    } catch { /* keep the last known balances */ } finally {
+      balInFlight.current = false;
+    }
   };
 
   // Live balances: refresh every 30 seconds while Apirone is configured.
@@ -111,7 +118,7 @@ export default function AdminWithdraw() {
     return () => clearInterval(t);
   }, [configured]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); reloadBalances(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fresh idempotency key per withdraw intent (regenerated when the modal
   // re-opens) so a double-click can never double-pay.
