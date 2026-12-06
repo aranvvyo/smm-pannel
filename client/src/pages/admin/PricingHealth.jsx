@@ -31,50 +31,52 @@ export default function PricingHealth() {
   useEffect(() => { load(); }, []);
 
   return (
-    <div style={{ padding: 16, maxWidth: 1000, margin: '0 auto', fontSize: 15 }}>
-      <h2 style={{ marginTop: 0 }}>Pricing health</h2>
-      <p style={{ color: '#555', marginTop: 0 }}>
+    <div style={{ maxWidth: 1000, margin: '0 auto' }}>
+      <h1 className="page-title">Pricing health</h1>
+      <p className="page-sub">
         Services customers cannot order right now, and why. A service is blocked when its supplier cost is unknown or stale,
         or when its selling price is below the minimum markup over the supplier cost.
       </p>
-      <button className="btn btn-sm" disabled={loading} onClick={load}>{loading ? 'Loading…' : 'Refresh'}</button>
+      <button className="btn btn-outline btn-sm" disabled={loading} onClick={load}>{loading ? 'Loading…' : 'Refresh'}</button>
 
       {data && (
         <>
-          <div style={{ marginTop: 14, display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-            <span>Active services: <b>{data.summary.active_services}</b></span>
-            <span>Blocked: <b>{data.summary.blocked}</b></span>
-            <span>Below minimum: <b>{data.summary.below_minimum}</b></span>
-            <span>Cost missing or stale: <b>{data.summary.cost_missing_or_stale}</b></span>
-            <span>Minimum markup: <b>{data.min_markup_percent}%</b></span>
-            <span>Mode: <b>{data.mode === 'enforce' ? 'Enforce (below-minimum services hidden and refused)' : 'Observe (existing prices unchanged; new writes checked)'}</b></span>
+          <div className="card mt" style={{ padding: '14px 16px' }}>
+            <div className="flex wrap" style={{ gap: '8px 22px', fontSize: '0.9rem' }}>
+              <span className="muted">Active services: <b style={{ color: 'var(--text)' }}>{data.summary.active_services}</b></span>
+              <span className="muted">Blocked: <b style={{ color: 'var(--text)' }}>{data.summary.blocked}</b></span>
+              <span className="muted">Below minimum: <b style={{ color: 'var(--text)' }}>{data.summary.below_minimum}</b></span>
+              <span className="muted">Cost missing or stale: <b style={{ color: 'var(--text)' }}>{data.summary.cost_missing_or_stale}</b></span>
+              <span className="muted">Minimum markup: <b style={{ color: 'var(--text)' }}>{data.min_markup_percent}%</b></span>
+              <span className="muted">Mode: <b style={{ color: 'var(--text)' }}>{data.mode === 'enforce' ? 'Enforce (below-minimum services hidden and refused)' : 'Observe (existing prices unchanged; new writes checked)'}</b></span>
+            </div>
           </div>
 
-          <h3>Blocked services</h3>
+          <h2 className="section-title" style={{ fontSize: '1.15rem', marginTop: 26 }}>Blocked services</h2>
           {data.blocked.length === 0 ? (
-            <p style={{ color: '#2e7d32' }}>No blocked services. Every active service meets the minimum markup.</p>
+            <p style={{ color: 'var(--success)' }}>No blocked services. Every active service meets the minimum markup.</p>
           ) : (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+            <div className="table-wrap">
+              <table>
                 <thead>
-                  <tr style={{ textAlign: 'left', borderBottom: '1px solid #ccc' }}>
-                    <th style={{ padding: 6 }}>ID</th>
-                    <th style={{ padding: 6 }}>Service</th>
-                    <th style={{ padding: 6 }}>Selling rate</th>
-                    <th style={{ padding: 6 }}>Supplier cost (INR)</th>
-                    <th style={{ padding: 6 }}>Cost checked</th>
-                    <th style={{ padding: 6 }}>Reason</th>
+                  <tr>
+                    <th>ID</th>
+                    <th>Service</th>
+                    <th>Selling rate</th>
+                    <th>Supplier cost (INR)</th>
+                    <th>Cost checked</th>
+                    <th>Reason</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.blocked.map((s) => (
-                    <tr key={s.id} style={{ borderBottom: '1px solid #eee' }}>
-                      <td style={{ padding: 6 }}>{s.id}</td>
-                      <td style={{ padding: 6 }}>{s.name}</td>
-                      <td style={{ padding: 6 }}>{money(s.admin_rate)}</td>
-                      <td style={{ padding: 6 }}>{money(s.cost_inr)}</td>
-                      <td style={{ padding: 6 }}>{when(s.cost_checked_at)}</td>
-                      <td style={{ padding: 6 }}>{REASON_LABEL[s.code] || s.reason}</td>
+                    <tr key={s.id}>
+                      <td className="mono">{s.id}</td>
+                      <td>{s.name}</td>
+                      <td>{money(s.admin_rate)}</td>
+                      <td>{money(s.cost_inr)}</td>
+                      <td className="faint">{when(s.cost_checked_at)}</td>
+                      <td>{REASON_LABEL[s.code] || s.reason}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -82,33 +84,33 @@ export default function PricingHealth() {
             </div>
           )}
 
-          <h3>Recent pricing events</h3>
+          <h2 className="section-title" style={{ fontSize: '1.15rem', marginTop: 26 }}>Recent pricing events</h2>
           {data.events.length === 0 ? (
-            <p style={{ color: '#555' }}>No pricing events yet.</p>
+            <p className="muted">No pricing events yet.</p>
           ) : (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <div className="table-wrap">
+              <table>
                 <thead>
-                  <tr style={{ textAlign: 'left', borderBottom: '1px solid #ccc' }}>
-                    <th style={{ padding: 6 }}>When</th>
-                    <th style={{ padding: 6 }}>Kind</th>
-                    <th style={{ padding: 6 }}>Service</th>
-                    <th style={{ padding: 6 }}>Actor</th>
-                    <th style={{ padding: 6 }}>Cost</th>
-                    <th style={{ padding: 6 }}>Sell</th>
-                    <th style={{ padding: 6 }}>Detail</th>
+                  <tr>
+                    <th>When</th>
+                    <th>Kind</th>
+                    <th>Service</th>
+                    <th>Actor</th>
+                    <th>Cost</th>
+                    <th>Sell</th>
+                    <th>Detail</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.events.map((e) => (
-                    <tr key={e.id} style={{ borderBottom: '1px solid #eee' }}>
-                      <td style={{ padding: 6 }}>{when(e.created_at)}</td>
-                      <td style={{ padding: 6 }}>{e.kind}</td>
-                      <td style={{ padding: 6 }}>{e.service_id ?? '—'}</td>
-                      <td style={{ padding: 6 }}>{e.actor || '—'}</td>
-                      <td style={{ padding: 6 }}>{money(e.old_cost_inr)} → {money(e.new_cost_inr)}</td>
-                      <td style={{ padding: 6 }}>{money(e.old_sell_inr)} → {money(e.new_sell_inr)}</td>
-                      <td style={{ padding: 6 }}>{e.detail || ''}</td>
+                    <tr key={e.id}>
+                      <td className="faint">{when(e.created_at)}</td>
+                      <td>{e.kind}</td>
+                      <td>{e.service_id ?? '—'}</td>
+                      <td>{e.actor || '—'}</td>
+                      <td>{money(e.old_cost_inr)} → {money(e.new_cost_inr)}</td>
+                      <td>{money(e.old_sell_inr)} → {money(e.new_sell_inr)}</td>
+                      <td>{e.detail || ''}</td>
                     </tr>
                   ))}
                 </tbody>

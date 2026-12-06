@@ -84,7 +84,7 @@ r.get('/', requireAuth, (req, res) => {
 
 // Refill is always authenticated and ownership is checked again in the service.
 r.post('/:id/refill', requireAuth, ah(async (req,res) => {
-  if(req.headers.origin){try{const origin=new URL(req.headers.origin);if(!['http:','https:'].includes(origin.protocol)||origin.host!==req.get('host'))return sendErr(res,403,'Cross-origin request rejected.');}catch{return sendErr(res,403,'Invalid origin.');}}
+  if(req.headers.origin){try{const origin=new URL(req.headers.origin);const fwd=String(req.headers['x-forwarded-host']||'').split(',')[0].trim();if(!['http:','https:'].includes(origin.protocol)||(origin.host!==req.get('host')&&origin.host!==fwd))return sendErr(res,403,'Cross-origin request rejected.');}catch{return sendErr(res,403,'Invalid origin.');}}
   const recoveredId=recoveredNumericId(req.params.id);
   if(recoveredId){
     try { return res.json(await requestRecoveredRefill({db:getDb(),user:req.user,recoveredId})); }

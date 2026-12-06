@@ -117,7 +117,7 @@ select, option { font-family: var(--font); }
 .btn-primary { background: var(--grad); color: #03140d; box-shadow: none; }
 .btn-primary:hover { filter: brightness(1.08); }
 .btn-outline { background: transparent; border-color: var(--border); color: var(--text); }
-.btn-outline:hover { border-color: var(--accent); color: #fff; }
+.btn-outline:hover { border-color: var(--accent); color: var(--text); }
 .btn-ghost { background: transparent; color: var(--muted); border-color: transparent; }
 .btn-ghost:hover { color: var(--text); background: var(--surface); }
 .btn-danger { background: rgba(248,113,113,0.12); border-color: rgba(248,113,113,0.35); color: var(--danger); }
@@ -176,9 +176,11 @@ select option:disabled { color: var(--faint); }
 .badge-danger { background: rgba(248,113,113,0.14); color: var(--danger); }
 .badge-info { background: rgba(56,189,248,0.14); color: var(--info); }
 .badge-muted { background: var(--surface-2); color: var(--muted); }
-.badge-hot { background: rgba(251,191,36,0.14); color: var(--warn); }
+/* Solid amber chip: the badge is often rendered on top of the emerald primary
+   button, where a translucent tint left the label unreadable (1.8:1). */
+.badge-hot { background: #fbbf24; color: #35240a; font-weight: 800; }
 .hot-wrap { position: relative; }
-.hot-badge { position:absolute; top:-8px; right:-6px; font-size:0.58rem; padding:2px 6px; border-radius:999px; background: rgba(251,191,36,0.14); color: var(--warn); }
+.hot-badge { position:absolute; top:-8px; right:-6px; font-size:0.58rem; padding:2px 6px; border-radius:999px; background: #fbbf24; color: #35240a; font-weight: 800; }
 
 /* ---------- Status dots ---------- */
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
@@ -232,7 +234,25 @@ tbody tr:hover { background: rgba(16,185,129,0.06); }
 .desktop-nav { display: none; }
 @media (min-width: 1080px) { .desktop-nav { display: flex !important; } }
 
-.nav-links { display: flex; gap: 4px; margin-left: 8px; flex: 1; min-width: 0; }
+.nav-links {
+  display: flex; gap: 4px; margin-left: 8px; flex: 1; min-width: 0;
+  /* The link row is wider than the 1200px container once the balance pill, bell
+     and avatar are in place, so labels used to spill out and paint over the
+     balance. Scroll the row instead of letting it overlap, with no visible bar. */
+  overflow-x: auto; scrollbar-width: none;
+}
+.nav-links::-webkit-scrollbar { display: none; }
+/* Nine text links plus logo, balance, bell, theme switch and the avatar do not
+   fit on a desktop window: the bell already opens Notifications, so drop that
+   duplicate link and tighten the rest instead of letting them overlap. */
+.nav-links > a[href="/notifications"] { display: none; }
+@media (max-width: 1340px) {
+  .nav-link { padding: 8px 9px; }
+}
+@media (max-width: 1200px) {
+  .nav-links > a[href="/deposit/inr"] { display: none; }
+  .nav-link { padding: 8px 7px; font-size: 0.86rem; }
+}
 /* Earlier `.desktop-nav{display:none}` loses to this rule by cascade order
    alone (equal specificity, later source) — so desktop links visibly leaked
    onto mobile below 1080px (duplicate nav). Force it off: mobile shows only
@@ -240,7 +260,7 @@ tbody tr:hover { background: rgba(16,185,129,0.06); }
 .nav-links.desktop-nav { display: none; }
 .nav-link { padding: 8px 12px; border-radius: 9px; color: var(--muted); font-weight: 600; font-size: 0.9rem; white-space: nowrap; }
 .nav-link:hover { color: var(--text); text-decoration: none; background: var(--surface); }
-.nav-link.active { color: #fff; background: var(--surface-2); }
+.nav-link.active { color: var(--text); background: var(--surface-2); }
 .nav-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 /* Long emails must never widen the navbar — truncate within a flexible box. */
 .nav-email { min-width: 0; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -310,7 +330,7 @@ tbody tr:hover { background: rgba(16,185,129,0.06); }
   transition: background 0.12s, color 0.12s;
 }
 .mobile-link:hover { background: var(--surface); color: var(--text); text-decoration: none; }
-.mobile-link.active { color: #fff; background: var(--surface-2); }
+.mobile-link.active { color: var(--text); background: var(--surface-2); }
 .mobile-wallet {
   display: flex; align-items: center; gap: 8px;
   padding: 10px 12px; color: var(--success); font-weight: 600; font-size: 0.92rem;
@@ -462,7 +482,7 @@ tbody tr:hover { background: rgba(16,185,129,0.06); }
 }
 .admin-side a.side-link .side-icon { display: inline-flex; opacity: 0.85; }
 .admin-side a.side-link:hover { background: var(--surface); color: var(--text); text-decoration: none; }
-.admin-side a.side-link.active { background: rgba(16,185,129,0.14); color: #fff; box-shadow: inset 0 0 0 1px rgba(16,185,129,0.35); }
+.admin-side a.side-link.active { background: rgba(16,185,129,0.14); color: var(--text); box-shadow: inset 0 0 0 1px rgba(16,185,129,0.35); }
 .admin-main { flex: 1; min-width: 0; padding: 20px 16px 60px; }
 @media (min-width: 640px) { .admin-main { padding: 26px 26px 60px; } }
 .admin-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
@@ -506,7 +526,7 @@ tbody tr:hover { background: rgba(16,185,129,0.06); }
 /* Toolbar row for filter chips */
 .filter-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
 .chip { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font-size: 0.85rem; font-weight: 600; cursor: pointer; transition: background 0.12s, color 0.12s; }
-.chip.active { background: var(--grad); color: #fff; border-color: transparent; }
+.chip.active { background: var(--grad); color: #03140d; border-color: transparent; }
 /* Touch screens: filter chips get a comfortable tap height. */
 @media (pointer: coarse) { .chip { min-height: 40px; } }
 .chip.badge-danger { background: rgba(248,113,113,0.14); color: var(--danger); }
@@ -1224,6 +1244,14 @@ input, select, textarea, button { max-width: 100%; }
   --radius: 14px;
   --radius-sm: 10px;
   --shadow-lg: 0 24px 60px -28px rgba(0, 0, 0, 0.8);
+  /* Tokens shared by both themes; the light theme re-values them below. */
+  --border-strong: #2f3a44;
+  --chart-grid: #263449;
+  --nav-bg: rgba(10, 13, 16, 0.85);
+  --tabs-bg: rgba(10, 13, 16, 0.92);
+  --overlay: rgba(0, 0, 0, 0.72);
+  --sheen: rgba(255, 255, 255, 0.04);
+  --grid-line: rgba(255, 255, 255, 0.035);
 }
 
 body { letter-spacing: -0.005em; }
@@ -1323,7 +1351,7 @@ h1, h2, h3 { letter-spacing: -0.025em; text-wrap: balance; }
   padding: 7px 13px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface);
   color: var(--muted); font-size: 0.85rem; font-weight: 600; cursor: pointer; white-space: nowrap;
 }
-.chip:hover { color: var(--text); border-color: #2f3a44; }
+  .chip:hover { color: var(--text); border-color: var(--border-strong); }
 .chip[aria-pressed="true"] { color: #03140d; background: var(--accent); border-color: var(--accent); }
 .chip-count { opacity: 0.7; margin-left: 4px; font-weight: 600; }
 .filter-search { flex: 1 1 220px; min-width: 0; }
@@ -1427,3 +1455,176 @@ img, svg, video { max-width: 100%; }
 .observation-section code,.observation-result{overflow-wrap:anywhere;white-space:pre-wrap;word-break:break-word}
 .observation-result{padding:16px;background:var(--surface);border-radius:8px}
 @media(max-width:760px){.observation-grid{grid-template-columns:1fr;gap:8px}.observation-actions>.btn{width:100%}}
+
+/* =============================================================================
+   v4 theme layer — light theme, theme switch, and light-mode corrections.
+   Dark stays the default. Nothing above changes unless a light override is
+   declared here, so dark mode renders exactly as before.
+   ========================================================================== */
+
+html, body { background: var(--bg); }
+body { transition: background-color 0.2s ease, color 0.2s ease; }
+
+/* ---------- Theme switch button ---------- */
+.theme-toggle {
+  display: inline-flex; align-items: center; justify-content: center;
+  flex-shrink: 0; width: 38px; height: 38px; border-radius: 10px;
+  background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+.theme-toggle:hover { color: var(--text); border-color: var(--border-strong); }
+@media (pointer: coarse) { .theme-toggle { min-width: 44px; min-height: 44px; } }
+
+/* "Dark mode · Off" pill inside menu entries. */
+.theme-state {
+  margin-left: auto; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.05em;
+  text-transform: uppercase; color: var(--faint); border: 1px solid var(--border);
+  border-radius: 999px; padding: 1px 7px;
+}
+
+/* ---------- Light theme ---------- */
+[data-theme="light"] {
+  color-scheme: light;
+  /* Warm paper, never pure white. The canvas sits ~8% below white and the
+     card surface tops out at #f8f7f3, so a full-screen dashboard does not
+     glare; the slight warm cast keeps text edges soft instead of harsh. */
+  --bg: #eae8e2;
+  --bg-elev: #f2f0ea;
+  --surface: #f8f7f3;
+  --surface-2: #e1dfd8;
+  --border: #d6d3cb;
+  --border-soft: #dfdcd4;
+  --border-strong: #c0bcb2;
+  --text: #171a1d;
+  --muted: #4c5157;
+  --faint: #676d75;
+  --accent: #0e9370;
+  --accent-2: #0a7458;
+  --grad: #12a97d;
+  --success: #0a7d59;
+  --warn: #8f5f0b;
+  --danger: #b3392f;
+  --info: #0a6389;
+  --ring: rgba(14, 147, 112, 0.55);
+  --glow: 0 0 0 1px rgba(14, 147, 112, 0.16);
+  --shadow: 0 1px 2px rgba(28, 25, 20, 0.05), 0 10px 24px -18px rgba(28, 25, 20, 0.38);
+  --shadow-lg: 0 20px 50px -30px rgba(28, 25, 20, 0.4);
+  --chart-grid: #d9d6ce;
+  --nav-bg: rgba(238, 236, 230, 0.82);
+  --tabs-bg: rgba(242, 240, 234, 0.95);
+  --overlay: rgba(24, 26, 29, 0.42);
+  --sheen: rgba(24, 26, 29, 0.035);
+  --grid-line: rgba(24, 26, 29, 0.065);
+}
+
+/* Paper is flat on its own, so a very soft emerald-to-sky wash gives the page
+   depth without turning empty space into a white wall. */
+[data-theme="light"] body {
+  background:
+    radial-gradient(1100px 720px at 100% -10%, rgba(14, 147, 112, 0.07), transparent 62%),
+    radial-gradient(900px 640px at -8% 108%, rgba(10, 99, 137, 0.05), transparent 60%),
+    var(--bg);
+}
+
+[data-theme="light"] .nav { background: var(--nav-bg); }
+[data-theme="light"] .landing-nav { background: var(--nav-bg) !important; }
+[data-theme="light"] .bottom-tabs { background: var(--tabs-bg); }
+[data-theme="light"] .modal-overlay { background: var(--overlay); }
+[data-theme="light"] .card { background: var(--surface); }
+[data-theme="light"] .profile-dropdown { box-shadow: var(--shadow-lg); }
+[data-theme="light"] .toast { border-color: var(--border); }
+[data-theme="light"] .btn-primary:hover { background: #0c7f5f; }
+[data-theme="light"] .btn-primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+
+/* White ink is unreadable on the brighter light-mode emerald: use ink instead. */
+[data-theme="light"] .profile-avatar,
+[data-theme="light"] .vc-preset.active,
+[data-theme="light"] .badge-accent { color: #05130e; }
+
+/* Native dropdowns must follow the light palette too. */
+[data-theme="light"] select { color-scheme: light; }
+[data-theme="light"] select option,
+[data-theme="light"] select optgroup { background-color: var(--surface); color: var(--text); }
+[data-theme="light"] select option:checked,
+[data-theme="light"] select option:hover,
+[data-theme="light"] select option:focus { background-color: rgba(14, 147, 112, 0.14); }
+
+/* Admin sidebar: the active link reads as accent ink on a light tint. */
+[data-theme="light"] .admin-side a.side-link.active {
+  color: var(--accent-2); background: rgba(14, 147, 112, 0.10);
+  box-shadow: inset 0 0 0 1px rgba(14, 147, 112, 0.25);
+}
+[data-theme="light"] .admin-side { border-right-color: var(--border-soft); }
+
+/* ---------- Landing page in light mode ---------- */
+/* .anime-page paints a flat --bg, which punched a hard-edged rectangle through
+   the light theme's page wash. Let the wash show through instead. */
+[data-theme="light"] .anime-page { background: transparent; }
+
+[data-theme="light"] .landing-page::before {
+  background:
+    radial-gradient(640px 460px at 8% -6%, rgba(14, 147, 112, 0.12), transparent 70%),
+    radial-gradient(560px 420px at 96% 4%, rgba(10, 99, 137, 0.08), transparent 70%),
+    radial-gradient(760px 520px at 50% 48%, rgba(14, 147, 112, 0.05), transparent 70%);
+}
+[data-theme="light"] .landing-page .hero::before {
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+}
+[data-theme="light"] .landing-page .hero .grad-text {
+  background-image: linear-gradient(115deg, #0a5f49 0%, #0e9370 48%, #0a6389 100%);
+  filter: none;
+}
+[data-theme="light"] .landing-page .section-title { background: none; color: var(--text); -webkit-text-fill-color: currentColor; }
+[data-theme="light"] .hero-stat .n { background: none; color: var(--accent-2); -webkit-text-fill-color: currentColor; }
+[data-theme="light"] .hero-eyebrow { background: rgba(14, 147, 112, 0.10); border-color: rgba(14, 147, 112, 0.30); }
+[data-theme="light"] .brand-chip { background: var(--sheen); border-color: color-mix(in srgb, var(--c) 45%, transparent); }
+[data-theme="light"] .feature-pill { background: var(--sheen); }
+[data-theme="light"] .landing-page .hero-stats {
+  background: linear-gradient(180deg, #f8f7f3, #eeece6);
+  border-color: var(--border-soft);
+  box-shadow: 0 18px 40px -34px rgba(28, 25, 20, 0.45);
+}
+[data-theme="light"] .landing-page .hero-stat + .hero-stat { border-left-color: var(--border-soft); }
+[data-theme="light"] .landing-page .hero-stat:nth-child(n + 3) { border-top-color: var(--border-soft); }
+[data-theme="light"] .landing-page .card { background: var(--surface); }
+[data-theme="light"] .landing-page .hero3d-frame {
+  background:
+    radial-gradient(circle at 50% 42%, rgba(14, 147, 112, 0.13), transparent 60%),
+    radial-gradient(circle at 85% 92%, rgba(10, 99, 137, 0.09), transparent 55%),
+    var(--bg-elev);
+  border-color: rgba(14, 147, 112, 0.28);
+  box-shadow: var(--shadow-lg);
+}
+[data-theme="light"] .landing-page .hero3d-frame::after {
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+}
+[data-theme="light"] .landing-page .card-gradient.cta-card {
+  background:
+    radial-gradient(420px 220px at 50% 0%, rgba(14, 147, 112, 0.13), transparent 70%),
+    var(--surface);
+  border-color: rgba(14, 147, 112, 0.35);
+  box-shadow: 0 20px 50px -34px rgba(28, 25, 20, 0.38);
+}
+[data-theme="light"] .order-preview {
+  background: radial-gradient(120% 90% at 0% 0%, rgba(14, 147, 112, 0.11), transparent 55%), var(--surface);
+}
+[data-theme="light"] .site-footer { border-top-color: var(--border-soft); }
+
+/* ---------- Client detail panels in light mode ---------- */
+[data-theme="light"] .vc-card3d-face {
+  color: var(--text);
+  box-shadow: 0 24px 50px -26px rgba(28, 25, 20, 0.38), 0 6px 16px rgba(28, 25, 20, 0.08);
+}
+[data-theme="light"] .vc-shine { mix-blend-mode: soft-light; }
+[data-theme="light"] .qr-img { background: #fdfcf8; }
+[data-theme="light"] .svc-chip, [data-theme="light"] .svc-icon { border-color: var(--border-soft); }
+[data-theme="light"] .empty-icon { background: var(--surface-2); }
+[data-theme="light"] .loading-screen { color: var(--faint); }
+[data-theme="light"] .table-wrap { background: var(--surface); border-color: var(--border-soft); }
+[data-theme="light"] ::-webkit-scrollbar-thumb { background: var(--border-strong); }
+

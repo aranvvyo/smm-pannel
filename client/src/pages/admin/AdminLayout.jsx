@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
-import { useToast, Icon } from '../../ui.jsx';
+import { useToast, Icon, ThemeToggle } from '../../ui.jsx';
 
 const NAV = [
   ['/admin', 'chart', 'Dashboard'],
@@ -69,6 +69,7 @@ export default function AdminLayout() {
           </button>
           <div className="faint" style={{ fontSize: '0.85rem' }}>{new Date().toLocaleString('en-IN', { dateStyle: 'full' })}</div>
           <div className="admin-user">
+            <ThemeToggle />
             <span className="badge badge-b"><span className="dot" style={{ background: 'var(--accent)' }} /> {user?.email}</span>
             <Link to="/" className="muted" style={{ fontSize: '0.85rem' }}>View site <Icon name="arrowRight" size={13} stroke={2.2} style={{ verticalAlign: '-2px' }} /></Link>
           </div>

@@ -82,7 +82,16 @@ app.use('/api', (req, res, next) => {
   if (!origin) return next(); // no browser context (curl, Postman) — cookie still SameSite-gated
   let originHost;
   try { originHost = new URL(origin).host; } catch { return next(); }
-  if (String(req.headers.host || '') !== originHost) {
+  // A reverse proxy (Render, Cloudflare, a preview tunnel) may present a
+  // different Host than the public Origin the browser sends. Trust the
+  // operator-configured public origin and the proxy's forwarded host as well,
+  // otherwise every mutation 403s behind such a proxy. Any other origin is
+  // still rejected, so the CSRF protection is unchanged.
+  let publicHost = '';
+  try { publicHost = new URL(config.publicBaseUrl).host; } catch { /* not configured */ }
+  const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
+  const host = String(req.headers.host || '');
+  if (host !== originHost && originHost !== publicHost && originHost !== forwardedHost) {
     return res.status(403).json({ error: 'Cross-origin request rejected.' });
   }
   return next();
