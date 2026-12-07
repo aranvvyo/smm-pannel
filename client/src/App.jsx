@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext.jsx';
 import { ToastProvider, Spinner } from './ui.jsx';
 import { Layout, Navbar } from './components/Layout.jsx';
+import RocketCursor from './components/RocketCursor.jsx';
 
 import Landing from './pages/landing/Landing.jsx';
 import Login from './pages/auth/Login.jsx';
@@ -100,6 +101,7 @@ export default function App() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <RocketCursor />
     </ToastProvider>
   );
 }

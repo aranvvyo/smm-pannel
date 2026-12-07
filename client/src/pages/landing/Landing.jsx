@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { get } from '../../api.js';
 import { useCountUp, Icon, ThemeToggle } from '../../ui.jsx';
+// The pinned scroll stage is tiny; it lazy-loads the (large) 3D chunk itself.
+import ScrollShowcase from '../../components/ScrollShowcase.jsx';
 
 // The 3D badge carousel (three.js + React Three Fiber + drei) is code-split, so
 // the homepage paints before any 3D code downloads. The WebGL-unavailable,
@@ -198,6 +200,9 @@ export default function Landing() {
           </div>
         </div>
       </section>
+
+      {/* Pinned 3D showcase — scrolling turns the badge and advances the platform */}
+      <ScrollShowcase />
 
       {/* Popular services — real data from /api/landing/services */}
       <section className="section container" id="services">

@@ -3,7 +3,7 @@
 //
 // Shows a procedural 3D Instagram badge. Visitors can drag
 // horizontally to turn it; vertical drags still scroll the page (touch-action: pan-y).
-import { Component, Suspense, useEffect, useMemo, useRef } from 'react';
+import { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Sparkles } from '@react-three/drei';
 import { Color, ExtrudeGeometry, Float32BufferAttribute, Path, PMREMGenerator, Shape } from 'three';
@@ -51,7 +51,15 @@ function roundedOutline(size, radius, Type = Shape) {
   return shape;
 }
 
-function Product({ platform, still }) {
+// ScrollShowcase gives every platform one equal slice of the section's
+// progress, so each badge starts turned away and far off, then comes in.
+const localProgress = (scroll, stepCount) => {
+  if (!scroll) return 0;
+  const raw = Math.min(0.9999, Math.max(0, scroll.current));
+  return (raw * stepCount) % 1;
+};
+
+function Product({ platform, still, scroll, stepCount }) {
   const spin = useRef();
   const geometries = useMemo(() => {
     const badge = new ExtrudeGeometry(roundedOutline(2.05, .47), { depth: .28, bevelEnabled: true, bevelThickness: .1, bevelSize: .1, bevelSegments: 6, curveSegments: 24 });
@@ -109,13 +117,17 @@ function Product({ platform, still }) {
   useEffect(() => () => { geometries.badge.dispose(); geometries.frame.dispose(); geometries.symbols.forEach((g) => g.dispose()); }, [geometries]);
   useFrame((state) => {
     if (!spin.current) return;
+    // progress comes from the pinned scroll section in ScrollShowcase; it is
+    // absent in the hero, where the carousel drives the badge instead.
+    const p = localProgress(scroll, stepCount);
     // The badge stays centred from the very first frame: a slide-in that starts
     // off-screen leaves an empty frame whenever the animation clock does not
     // advance (background tab, throttled rAF, remount on platform change).
-    spin.current.rotation.y = -.28 + (still ? 0 : Math.sin(state.clock.elapsedTime * .45) * .22);
-    spin.current.rotation.x = -.08;
-    spin.current.rotation.z = -.07;
-    spin.current.position.y = still ? 0 : Math.sin(state.clock.elapsedTime * .8) * .08;
+    spin.current.rotation.y = -.28 - .55 + p * 1.15 + (still ? 0 : Math.sin(state.clock.elapsedTime * .45) * .22);
+    spin.current.rotation.x = -.08 - p * .14;
+    spin.current.rotation.z = -.07 + p * .08;
+    spin.current.position.y = (still ? 0 : Math.sin(state.clock.elapsedTime * .8) * .08) + p * .1;
+    spin.current.scale.setScalar(1 + p * .06);
   });
   return <group ref={spin}>
     <mesh geometry={geometries.badge} position={[0, 0, -.18]}><meshStandardMaterial vertexColors metalness={.25} roughness={.28} /></mesh>
@@ -129,7 +141,7 @@ function Product({ platform, still }) {
 }
 
 // Gentle camera drift + desktop pointer parallax (fine-pointer devices only).
-function CameraRig({ still }) {
+function CameraRig({ still, scroll, stepCount }) {
   const target = useRef({ x: 0, y: 0 });
   const cur = useRef({ x: 0, y: 0 });
 
@@ -147,27 +159,52 @@ function CameraRig({ still }) {
     const k = Math.min(1, dt * 2.5);
     cur.current.x += (target.current.x - cur.current.x) * k;
     cur.current.y += (target.current.y - cur.current.y) * k;
+    // Scroll dolly: the pinned stage parks the camera further back than the
+    // hero frame so each badge has room to travel toward the viewer. The range
+    // is deliberately shallow — any closer and the badge clips the viewport.
+    const p = localProgress(scroll, stepCount);
+    const z = scroll ? 7.4 - p * 1.7 : 5.4;
     state.camera.position.x = cur.current.x;
-    state.camera.position.y = 0.3 + cur.current.y;
+    state.camera.position.z += (z - state.camera.position.z) * Math.min(1, dt * 6);
+    state.camera.position.y = 0.3 + cur.current.y + (scroll ? p * 0.25 : 0);
     state.camera.lookAt(0, 0, 0);
   });
   return null;
 }
 
-export default function HeroCanvas({ platform, onError }) {
+// Repaints once when the canvas comes back on screen after being parked.
+function Wake({ running }) {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => { if (running) invalidate(); }, [running, invalidate]);
+  return null;
+}
+
+export default function HeroCanvas({ platform, onError, scroll = null, stepCount = 5 }) {
   const still = reducedMotion();
+  // A canvas that scrolled out of view stops rendering — the homepage and the
+  // pinned stage can both be alive, and two idle rAF loops are wasted frames.
+  const host = useRef(null);
+  const [onScreen, setOnScreen] = useState(true);
+  useEffect(() => {
+    const el = host.current;
+    if (!el || typeof IntersectionObserver !== 'function') return undefined;
+    const io = new IntersectionObserver(([entry]) => setOnScreen(entry.isIntersecting), { rootMargin: '15% 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const running = !still && onScreen;
   return (
-    <div className="hero3d-stage">
+    <div className="hero3d-stage" ref={host}>
       <Canvas
         dpr={[1, 1.5]}
-        frameloop={still ? 'demand' : 'always'}
+        frameloop={running ? 'always' : 'demand'}
         gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
         camera={{ position: [0, 0.3, 5.4], fov: 30 }}
       >
         <StudioEnvironment />
         <SceneBoundary onError={onError}>
           <Suspense fallback={null}>
-            <Product key={platform} platform={platform} still={still} />
+            <Product key={platform} platform={platform} still={still} scroll={scroll} stepCount={stepCount} />
           </Suspense>
         </SceneBoundary>
         {/* Cool key light and emerald/violet rims: light only, the model's materials are untouched. */}
@@ -175,7 +212,8 @@ export default function HeroCanvas({ platform, onError }) {
         <directionalLight position={[3, 5, 4]} intensity={1.6} color="#ffffff" />
         <directionalLight position={[-4, 2, -3]} intensity={0.9} color="#67e8f9" />
         <pointLight position={[0, -1.2, 1.6]} intensity={0.6} color="#10b981" distance={6} />
-        <CameraRig still={still} />
+        <CameraRig still={still} scroll={scroll} stepCount={stepCount} />
+        <Wake running={running} />
         {!still && <Sparkles count={14} scale={[3.2, 2.4, 2.4]} size={1.6} speed={0.18} color="#34d399" opacity={0.45} />}
       </Canvas>
     </div>

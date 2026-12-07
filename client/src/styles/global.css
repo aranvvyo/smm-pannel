@@ -1669,3 +1669,192 @@ body { transition: background-color 0.2s ease, color 0.2s ease; }
 [data-theme="light"] .table-wrap { background: var(--surface); border-color: var(--border-soft); }
 [data-theme="light"] ::-webkit-scrollbar-thumb { background: var(--border-strong); }
 
+
+/* ==========================================================================
+   Scroll-driven 3D stage + rocket pointer
+   ADDITIVE ONLY: new classes only, no existing rule is redefined here.
+   ========================================================================== */
+
+/* ── Pinned 3D showcase ───────────────────────────────────────────────────
+   The section is tall; its inner panel sticks to the viewport while the
+   scroll progress (0 → 1, written to --p by ScrollShowcase) dollies the badge
+   toward the viewer. */
+.scroll-stage { position: relative; height: 400vh; height: 400svh; z-index: 0; }
+@media (max-width: 900px) { .scroll-stage { height: 340vh; height: 340svh; } }
+
+.scroll-stage-pin {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 62% 46%, rgba(16, 185, 129, 0.16), transparent 62%),
+    radial-gradient(circle at 30% 80%, rgba(34, 211, 238, 0.08), transparent 60%);
+}
+
+.scroll-stage-canvas { position: absolute; inset: 0; pointer-events: none; }
+.scroll-stage-canvas .hero3d-stage { position: absolute; inset: 0; cursor: default; }
+@media (min-width: 900px) { .scroll-stage-canvas { inset: 0 0 0 28%; } }
+
+.scroll-stage-copy {
+  position: relative;
+  z-index: 2;
+  width: min(1180px, 90vw);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 100px 0 64px;
+  pointer-events: none;
+}
+
+/* Captions share one grid cell so they cross-fade in place (no jumping). */
+.scroll-captions { display: grid; }
+.scroll-caption {
+  grid-area: 1 / 1;
+  opacity: 0;
+  translate: 0 14px;
+  transition: opacity 0.4s ease, translate 0.4s ease;
+}
+.scroll-caption.is-on { opacity: 1; translate: 0 0; }
+.scroll-caption h2 {
+  margin: 0 0 8px;
+  font-size: clamp(1.9rem, 4.6vw, 3.1rem);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  line-height: 1.02;
+  color: var(--text);
+}
+.scroll-caption h2::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 12px;
+  border-radius: 50%;
+  background: var(--c, var(--accent));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--c, var(--accent)) 70%, transparent);
+  vertical-align: 0.32em;
+}
+.scroll-caption p {
+  margin: 0;
+  max-width: 30ch;
+  font-size: clamp(0.9rem, 1.5vw, 1.02rem);
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.scroll-progress {
+  margin-top: 26px;
+  width: min(320px, 62vw);
+  height: 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+  overflow: hidden;
+}
+.scroll-progress span {
+  display: block;
+  height: 100%;
+  transform-origin: left center;
+  transform: scaleX(var(--p, 0));
+  background: linear-gradient(90deg, var(--accent), #22d3ee);
+}
+
+/* Static logo panel for reduced-motion / WebGL-less visitors. */
+.scroll-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  align-content: center;
+  padding: 24px;
+}
+.scroll-tile {
+  width: clamp(64px, 9vw, 92px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 22px;
+  color: var(--c, var(--accent));
+  background: color-mix(in srgb, var(--c, var(--accent)) 14%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--c, var(--accent)) 38%, transparent);
+  box-shadow: 0 18px 40px -26px color-mix(in srgb, var(--c, var(--accent)) 80%, transparent);
+}
+
+@media (max-width: 900px) {
+  /* Phones: the badge sits in the upper area so the captions never cross it. */
+  .scroll-stage-canvas { inset: 0 0 26% 0; }
+  .scroll-stage-copy { justify-content: flex-end; padding: 80px 0 42px; }
+  .scroll-caption p { max-width: 34ch; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-caption { transition: none; }
+}
+
+/* ── Scroll reveal for landing sections ───────────────────────────────────
+   Native scroll-driven animation: the browser animates while the element
+   travels through the viewport, on the compositor — no scroll listeners and
+   no JS. Browsers without support simply show everything in place. */
+@keyframes reveal-up {
+  from { opacity: 0.12; translate: 0 30px; scale: 0.985; }
+  to   { opacity: 1;    translate: 0 0;    scale: 1; }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .landing-page .section-head,
+    .landing-page .home-grid > .card,
+    .landing-page .faq-item,
+    .landing-page .cta-card {
+      animation: reveal-up linear both;
+      animation-timeline: view();
+      animation-range: entry 8% cover 34%;
+    }
+  }
+}
+
+/* ── Rocket pointer ───────────────────────────────────────────────────────
+   Native cursor is hidden only while the rocket is mounted (fine pointers
+   with hover); text fields keep their caret. */
+html.rocket-cursor,
+html.rocket-cursor * { cursor: none; }
+html.rocket-cursor input,
+html.rocket-cursor textarea,
+html.rocket-cursor select,
+html.rocket-cursor [contenteditable="true"] { cursor: text; }
+
+.rocket-cursor-el {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 30px;
+  height: 30px;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0;
+  color: var(--accent-2, #34d399);
+  filter: drop-shadow(0 6px 14px rgba(16, 185, 129, 0.45));
+  transition: opacity 0.18s ease;
+  will-change: transform;
+}
+.rocket-cursor-el.is-on { opacity: 1; }
+.rocket-cursor-el.is-text { opacity: 0; }
+.rocket-cursor-el.is-on.is-text { transition-duration: 0.06s; }
+.rocket-cursor-el .rc-flame {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: rc-pulse 0.55s ease-in-out infinite alternate;
+}
+@keyframes rc-pulse {
+  from { transform: scaleY(0.72) scaleX(1); opacity: 0.75; }
+  to   { transform: scaleY(1.15) scaleX(0.9); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rocket-cursor-el .rc-flame { animation: none; }
+}
