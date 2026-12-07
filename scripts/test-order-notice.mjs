@@ -100,7 +100,7 @@ await ta('a blocked refill service is refused with the admin message, before any
   catch (e) { err = e; }
   assert.ok(err, 'expected a refusal');
   assert.equal(err.code, N.SERVICE_TEMPORARILY_UNAVAILABLE);
-  assert.ok(err.message.includes('temporarily unavailable'));
+  assert.ok(err.message.includes('Instagram Followers'));
   assert.equal(supplierCalls, 0, 'the supplier was called');
   assert.equal(Number(db.prepare('SELECT wallet_balance FROM users WHERE id=?').get(buyer.id).wallet_balance), balanceBefore);
   assert.equal(Number(db.prepare('SELECT COUNT(*) c FROM transactions WHERE user_id=?').get(buyer.id).c), txBefore);

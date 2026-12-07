@@ -17,7 +17,7 @@ export const DEFAULT_ORDER_NOTICE = Object.freeze({
 });
 export const DEFAULT_REFILL_BLOCK = Object.freeze({
   enabled: '1',
-  message: 'Instagram Followers with Refill are temporarily unavailable to avoid drops. Please choose a service without refill, or try again later.',
+  message: 'Instagram Followers are Unable Because of Last Update Buy a Refill for Sequrity, non drop are waste for now it\'s dropping a lot.',
 });
 
 export const NOTICE_SETTING_KEYS = Object.freeze([

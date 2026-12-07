@@ -544,19 +544,24 @@ export default function OrderPage() {
 }
 
 // Popup shown before an order. "notice" lets the customer continue; "blocked" only closes.
+// Styled with theme tokens so it follows the active theme (dark / light) and
+// keeps a classic centered-card look on both mobile and desktop.
 function OrderPopup({ popup, onClose, onContinue }) {
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="order-popup-title"
+      className="order-popup-overlay"
       onClick={onClose}
-      style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, zIndex: 1000 }}
     >
-      <div className="card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440, width: '100%' }}>
-        <h3 id="order-popup-title" style={{ marginTop: 0 }}>{popup.title}</h3>
-        <p style={{ whiteSpace: 'pre-line', lineHeight: 1.6 }}>{popup.message}</p>
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+      <div className="order-popup-card" onClick={(e) => e.stopPropagation()}>
+        <div className="order-popup-head">
+          <span className="order-popup-icon" aria-hidden="true"><Icon name="alert" size={18} /></span>
+          <h3 id="order-popup-title" className="order-popup-title">{popup.title}</h3>
+        </div>
+        <p className="order-popup-message">{popup.message}</p>
+        <div className="order-popup-actions">
           {popup.kind === 'notice' ? (
             <>
               <button className="btn btn-ghost" type="button" onClick={onClose}>Not now</button>
