@@ -151,16 +151,20 @@ await t('[2] definitive rejection: refunded exactly once, order REJECTED, never 
 });
 
 // 3 ──────────────────────────────────────────────────────────────────────────
-await t('[3] supplier insufficient balance: safe customer message, private alert, no leak', async () => {
+await t('[3] supplier insufficient balance: order queued as Pending, no refund, private alert, no leak', async () => {
   const p = makeProvider({ name: 'Funds Supplier' }); const s = makeService(p);
   const u = makeUser(500000);
   const rawSupplierText = 'Not enough balance on SUPPLIER-ACCOUNT-99';
   behaviour = () => { throw refused('insufficient_supplier_funds', rawSupplierText); };
   const res = await outcome(place(U(u.id), s, 'https://instagram.com/funds-1'));
-  assert.ok(!res.ok && res.error.code === 'PROVIDER_ERROR');
-  assert.ok(!res.error.message.includes('SUPPLIER-ACCOUNT'), 'the customer message carries no supplier text');
-  assert.ok(res.error.message.includes('not charged'), 'the customer is told the truth: not charged');
-  assert.strictEqual(wallet(u.id), 500000, 'refunded');
+  // The customer's order is accepted as Pending and waits in the supplier queue.
+  // The customer is not told the supplier is short of funds.
+  assert.ok(res.ok, 'the customer order is not failed');
+  assert.strictEqual(res.value.status, 'PENDING', 'the customer sees Pending');
+  assert.ok(!JSON.stringify(res.value).includes('SUPPLIER-ACCOUNT'), 'the customer order carries no supplier text');
+  assert.ok(wallet(u.id) < 500000, 'payment stays reserved while the order waits');
+  const queued = db.prepare('SELECT status, last_error FROM supplier_queue WHERE order_id=?').get(res.value.id);
+  assert.ok(queued && queued.status === 'waiting' && queued.last_error === 'insufficient_supplier_funds', 'parked in the supplier queue');
   const logged = alertsLogged().filter((a) => a.action === 'supplier_insufficient_funds');
   assert.strictEqual(logged.length, 1, 'one private admin alert for the confirmed insufficient balance');
   assert.ok(logged[0].detail.includes('insufficient_supplier_funds'));

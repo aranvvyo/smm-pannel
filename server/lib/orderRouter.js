@@ -8,6 +8,7 @@ import { computePricing } from './money.js';
 import { assessOrderable, trustedCost, minimumPaise } from './pricingPolicy.js';
 import { floorEnforced } from './pricingMode.js';
 import { createAdapter } from './provider.js';
+import { queueOrderForSupplier, processSupplierQueue } from './supplierQueue.js';
 import { notify } from './notifier.js';
 import { enqueueOrderCreated, recordOrderClosed, CLOSED_STATUSES, fxForCharge } from './discordLogs.js';
 import { expireStaleDeposits } from './apirone.js';
@@ -186,6 +187,17 @@ export async function placeOrder({ user, serviceId, link, quantity, couponCode =
     });
   } catch (e) {
     const { kind, category } = classifyProviderFailure(e);
+    if (kind === 'rejected' && category === 'insufficient_supplier_funds') {
+      // The supplier is out of funds, not refusing the order. Park it: the customer
+      // sees a normal Pending order and nothing about the supplier's balance.
+      queueOrderForSupplier(db, { orderId, providerId: provider.id, providerServiceId: service.provider_service_id, link: linkValue, quantity, extras });
+      alertAdmin('supplier_insufficient_funds', { providerId: provider.id, providerName: provider.name, orderRef, category });
+      try { enqueueOrderCreated(db, orderId); }
+      catch (err) { console.error('[discord-logs] order-created queue failed:', String(err.message).slice(0, 160)); }
+      try { notify(user.id, 'order', 'Order Created', `#${orderRef} — ${service.name} × ${quantity}. Pending.`); }
+      catch { /* never block on a notification */ }
+      return orderWithService(db, orderId);
+    }
     if (kind === 'rejected') failRejected(db, provider, orderId, orderRef, category);
     failAmbiguous(db, provider, orderId, orderRef, category);
   }
@@ -289,6 +301,7 @@ export function startOrderTicker() {
   const run = () => {
     Promise.resolve(syncOrderStatuses()).catch((e) => console.error('[instasmm] order tick error:', e.message));
     try { expireStaleDeposits(); } catch { /* noop */ }
+    processSupplierQueue({ db: getDb() }).catch((e) => console.error('[instasmm] supplier queue error:', e.message));
   };
   run();
   setInterval(run, TICK_MS);
@@ -305,7 +318,8 @@ export async function syncOrderStatuses() {
   // synced — otherwise it would be stuck PENDING/IN_PROGRESS forever.
   const active = db.prepare(
     `SELECT o.* FROM orders o
-     WHERE o.status IN ('PENDING','IN_PROGRESS')`
+     WHERE o.status IN ('PENDING','IN_PROGRESS')
+       AND NOT EXISTS (SELECT 1 FROM supplier_queue q WHERE q.order_id = o.id AND q.status IN ('waiting','submitting'))`
   ).all();
 
   // Group per provider so actions that support batch status (smmpost

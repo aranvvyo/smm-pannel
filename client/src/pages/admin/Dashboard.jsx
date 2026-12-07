@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { calculateMargin, CALC_DEFAULTS, MIN_MARKUP_PERCENT } from '../../lib/marginCalc.js';
-import { get } from '../../api.js';
+import { get, post } from '../../api.js';
 import { usePoll, fmtInr, fmtUsd, timeAgo, StatusBadge, LineChart, BarChart } from '../../ui.jsx';
 
 export default function AdminDashboard() {
@@ -41,6 +41,8 @@ export default function AdminDashboard() {
       )}
 
       <LiveBalances />
+
+      <SupplierQueue />
 
       <MarginCalculator />
 
@@ -182,6 +184,75 @@ function LiveBalances() {
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+// Orders the supplier could not fund yet. They are waiting for a top-up and the
+// customer sees them as Pending. Admin only. Shows fixed categories, never supplier text.
+function SupplierQueue() {
+  const [rows, setRows] = useState(null);
+  const [msg, setMsg] = useState('');
+  const load = async () => {
+    try { const d = await get('/api/admin/supplier-queue'); setRows(d.queue || []); }
+    catch (x) { setMsg(x.message || 'Could not load the supplier queue.'); }
+  };
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 30000);
+    return () => clearInterval(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const act = async (fn) => {
+    setMsg('');
+    try { await fn(); await load(); }
+    catch (x) { setMsg(x.message || 'That did not go through.'); }
+  };
+  const ago = (ms) => {
+    const m = Math.round((Date.now() - Number(ms)) / 60000);
+    return m < 60 ? `${m} min` : `${Math.round(m / 60)} h`;
+  };
+
+  if (rows === null) return null;
+  return (
+    <div className="card" style={{ marginTop: 20 }}>
+      <div className="flex between" style={{ marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+        <b>Waiting for supplier top-up</b>
+        <span className="faint" style={{ fontSize: '0.8rem' }}>{rows.length} order{rows.length === 1 ? '' : 's'} · the customer sees these as Pending</span>
+      </div>
+      {msg && <div className="field-error" style={{ marginBottom: 10 }}>{msg}</div>}
+      {rows.length === 0 && <div className="faint">Nothing is waiting.</div>}
+      {rows.length > 0 && (
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Order</th><th>Service</th><th>Supplier</th><th>Qty</th><th>Waiting</th><th>Tries</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.order_id}>
+                  <td className="mono">{r.order_ref}</td>
+                  <td>{r.service_name || '—'}</td>
+                  <td>{r.provider_name || '—'}</td>
+                  <td>{Number(r.quantity).toLocaleString('en-IN')}</td>
+                  <td className="faint">{ago(r.created_at)}</td>
+                  <td>{r.attempts}</td>
+                  <td>{r.status === 'held' ? 'Needs review' : r.status === 'submitting' ? 'Sending' : 'Waiting'}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    {r.status === 'waiting' && (
+                      <button className="btn btn-outline btn-sm" onClick={() => act(() => post(`/api/admin/supplier-queue/${r.order_id}/retry`, {}))}>Retry now</button>
+                    )}
+                    {r.status === 'waiting' && (
+                      <button className="btn btn-ghost btn-sm" style={{ marginLeft: 6 }}
+                        onClick={() => window.confirm(`Cancel ${r.order_ref} and refund the customer?`) && act(() => post(`/api/admin/supplier-queue/${r.order_id}/cancel-refund`, {}))}>
+                        Cancel &amp; refund
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
