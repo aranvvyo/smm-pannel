@@ -97,7 +97,7 @@ export const config = {
     order_notice_title: 'Please read before you order',
     order_notice_message: 'Some services are temporarily limited. Check the service details before you place your order.',
     ig_refill_block_enabled: '1',
-    ig_refill_block_message: 'Instagram Followers are Unable Because of Last Update Buy a Refill for Sequrity, non drop are waste for now it\'s dropping a lot.',
+    ig_refill_block_message: 'Buy Refill Service to avoid unstableilty and all like that',
   },
 
   // Apirone base URL (self-hosted or apirone.com). Credentials come from

@@ -68,7 +68,7 @@ t('defaults are seeded for a new install', () => {
   const s = N.noticeSettings(db);
   assert.equal(s.order_notice.enabled, true);
   assert.equal(s.refill_block.enabled, true);
-  assert.ok(s.refill_block.message.includes('Instagram Followers'));
+  assert.ok(s.refill_block.message.includes('Buy Refill Service'));
 });
 t('the admin message change is what the customer sees', () => {
   setSetting('ig_refill_block_message', 'Back on Monday. Thank you.');
@@ -100,7 +100,7 @@ await ta('a blocked refill service is refused with the admin message, before any
   catch (e) { err = e; }
   assert.ok(err, 'expected a refusal');
   assert.equal(err.code, N.SERVICE_TEMPORARILY_UNAVAILABLE);
-  assert.ok(err.message.includes('Instagram Followers'));
+  assert.ok(err.message.includes('Buy Refill Service'));
   assert.equal(supplierCalls, 0, 'the supplier was called');
   assert.equal(Number(db.prepare('SELECT wallet_balance FROM users WHERE id=?').get(buyer.id).wallet_balance), balanceBefore);
   assert.equal(Number(db.prepare('SELECT COUNT(*) c FROM transactions WHERE user_id=?').get(buyer.id).c), txBefore);
