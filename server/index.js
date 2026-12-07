@@ -42,6 +42,7 @@ import { setSecurityListener } from './middleware/auth.js';
 import { onSecurityEvent, startDiscordWorker } from './lib/discordLogs.js';
 import { getBackupService } from './lib/dbBackupRuntime.js';
 import adminWithdrawRoutes from './routes/admin.withdraw.js';
+import adminSupplierQueueRoutes from './routes/admin.supplierQueue.js';
 import adminInrDepositRoutes from './routes/admin.inrDeposits.js';
 import adminDepositMaintenanceRoutes from './routes/admin.depositMaintenance.js';
 import depositStatusRoutes from './routes/depositStatus.js';
@@ -138,6 +139,7 @@ app.use('/api/admin/settings', adminSettingsRoutes);
 app.use('/api/admin/backup', adminBackupRoutes);
 app.use('/api/admin/discord-logs', adminDiscordLogsRoutes);
 app.use('/api/admin/withdrawals', adminWithdrawRoutes);
+app.use('/api/admin/supplier-queue', adminSupplierQueueRoutes);
 
 // --- 404 for unknown API paths (never leak anything) ---
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));

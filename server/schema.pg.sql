@@ -499,3 +499,21 @@ CREATE TABLE IF NOT EXISTS pricing_events (
   detail       TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_pricing_events_created ON pricing_events(created_at);
+
+-- Orders the supplier could not fund yet. The customer's order stays Pending;
+-- a worker resubmits each one once the supplier balance is topped up.
+CREATE TABLE IF NOT EXISTS supplier_queue (
+  order_id            BIGINT PRIMARY KEY REFERENCES orders(id),
+  provider_id         BIGINT NOT NULL REFERENCES providers(id),
+  provider_service_id TEXT NOT NULL,
+  link                TEXT NOT NULL,
+  quantity            INTEGER NOT NULL,
+  extras_json         TEXT,
+  status              TEXT NOT NULL,          -- waiting | submitting | done | failed | held | cancelled
+  attempts            INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at     BIGINT NOT NULL,
+  last_error          TEXT,                   -- admin-only category, never supplier text
+  created_at          BIGINT NOT NULL,
+  updated_at          BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_supplier_queue_due ON supplier_queue(status, next_attempt_at);
