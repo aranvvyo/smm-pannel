@@ -155,6 +155,7 @@ export default function ServiceCombobox({
                 <span className="svc-row-meta">
                   {s.category_name}{s.price_per_1k != null ? ` · ${fmtRatePer1k(s.price_per_1k)} / 1000` : ''}
                 </span>
+                {s.description && <span className="svc-row-desc">{s.description}</span>}
               </span>
             </li>
           ))}
