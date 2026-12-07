@@ -20,8 +20,16 @@ export default function RocketCursor() {
     const el = node.current;
     if (!el) return undefined;
 
+    // The native cursor is only hidden once the rocket has actually painted a
+    // frame, so a failed mount or a skipped pointer event can never leave the
+    // visitor with no pointer at all.
     const root = document.documentElement;
-    root.classList.add('rocket-cursor');
+    let hidden = false;
+    const hideNative = () => {
+      if (hidden) return;
+      hidden = true;
+      root.classList.add('rocket-cursor');
+    };
 
     let tx = window.innerWidth / 2, ty = window.innerHeight / 2;
     let x = tx, y = ty, px = tx, py = ty;
@@ -50,6 +58,7 @@ export default function RocketCursor() {
         visible = true;
         x = tx; y = ty; px = tx; py = ty;
         el.classList.add('is-on');
+        hideNative();
       }
       const target = e.target;
       const overText = target instanceof Element && target.closest(TEXT_SELECTOR);
@@ -68,7 +77,7 @@ export default function RocketCursor() {
     document.addEventListener('mouseleave', onHide);
 
     return () => {
-      root.classList.remove('rocket-cursor');
+      if (hidden) root.classList.remove('rocket-cursor');
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointerup', onUp);

@@ -163,7 +163,7 @@ function CameraRig({ still, scroll, stepCount }) {
     // hero frame so each badge has room to travel toward the viewer. The range
     // is deliberately shallow — any closer and the badge clips the viewport.
     const p = localProgress(scroll, stepCount);
-    const z = scroll ? 7.4 - p * 1.7 : 5.4;
+    const z = scroll ? 7.4 - p * 1.25 : 5.4;
     state.camera.position.x = cur.current.x;
     state.camera.position.z += (z - state.camera.position.z) * Math.min(1, dt * 6);
     state.camera.position.y = 0.3 + cur.current.y + (scroll ? p * 0.25 : 0);

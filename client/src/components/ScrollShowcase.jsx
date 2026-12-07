@@ -101,9 +101,14 @@ export default function ScrollShowcase() {
             </Suspense>
           ) : (
             <div className="scroll-fallback">
-              {STEPS.map((s) => (
-                <div key={s.key} className="scroll-tile" style={{ '--c': s.c }}>
-                  <Icon name={s.icon} size={26} stroke={1.8} />
+              {STEPS.map((s, i) => (
+                <div
+                  key={s.key}
+                  className={`scroll-tile${i === step ? ' is-on' : ''}`}
+                  style={{ '--c': s.c }}
+                  aria-hidden={i !== step}
+                >
+                  <Icon name={s.icon} size={58} stroke={1.7} />
                 </div>
               ))}
             </div>
