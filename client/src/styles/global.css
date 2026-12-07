@@ -2041,3 +2041,31 @@ td.mono, .card-value, .su-total b { font-variant-numeric: tabular-nums; }
 @media (max-width: 480px) {
   .order-popup-actions .btn { flex: 1 1 120px; }
 }
+
+/* ---------- Category / service controls: one-line labels, values and messages ---------- */
+.order-fields .label {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: var(--muted);
+}
+.select-shell { width: 100%; min-width: 0; }
+.select-shell-input { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.svc-combo-input .input-inner { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.svc-selected { min-width: 0; }
+.svc-selected-main { flex-wrap: nowrap; min-width: 0; }
+.svc-selected-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.svc-selected-meta { color: var(--muted); }
+.svc-selected-meta span { white-space: nowrap; }
+.svc-change { white-space: nowrap; color: var(--accent-2); }
+.svc-detail-stat {
+  display: flex; align-items: baseline; gap: 8px;
+  min-width: 0; white-space: nowrap;
+}
+.svc-detail-stat .row-label { margin: 0; white-space: nowrap; color: var(--faint); }
+.svc-detail-stat b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.svc-detail-cat { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.svc-detail-desc { color: var(--muted); }
+.order-fields .field-error { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--danger); }
+@media (max-width: 480px) {
+  .field-error { white-space: normal; overflow-wrap: anywhere; }
+  .svc-detail-stat { gap: 6px; }
+}
