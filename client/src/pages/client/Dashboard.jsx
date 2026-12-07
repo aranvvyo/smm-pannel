@@ -49,32 +49,31 @@ export default function ClientDashboard() {
 
       {/* Engagement cards: real DB counts / actions, never a sliced-array number. */}
       <div className="grid grid-3" style={{ marginBottom: 24 }}>
-        <div className="card">
+        <div className="card stat-card">
           <div className="card-label"><Icon name="order" size={14} stroke={2} /> Orders</div>
-          <div className="card-value" style={{ fontSize: '1.15rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-            {wallet ? wallet.stats?.orders_total ?? 0 : '…'}
-            <Link to="/orders" className="faint" style={{ fontSize: '0.8rem' }}>view all →</Link>
-          </div>
-          <div className="muted" style={{ fontSize: '0.8rem' }}>
-            {wallet ? (wallet.stats?.orders_completed ?? 0) + ' completed' : ''}
+          <div className="stat-num">{wallet ? wallet.stats?.orders_total ?? 0 : '…'}</div>
+          <div className="stat-foot">
+            {wallet ? (wallet.stats?.orders_completed ?? 0) + ' completed' : ''}{' '}
+            <Link to="/orders">View all →</Link>
           </div>
         </div>
-        <div className="card">
+        <div className="card stat-card">
           <div className="card-label"><Icon name="wallet" size={14} stroke={2} /> Balance (INR)</div>
-          <div className="card-value" style={{ fontSize: '1.15rem' }}>{wallet ? fmtInr(wallet.balance_inr) : '…'}</div>
-          <div className="muted" style={{ fontSize: '0.8rem' }}>
+          <div className="stat-num">{wallet ? fmtInr(wallet.balance_inr) : '…'}</div>
+          <div className="stat-foot">
             {wallet ? (wallet.stats?.deposits_total ?? 0) + ' deposits' + (wallet.stats?.deposits_pending ? ` · ${wallet.stats.deposits_pending} awaiting payment` : '') : ''}
           </div>
         </div>
-        <div className="card">
+        <div className="card stat-card">
           <div className="card-label"><Icon name="sparkles" size={14} stroke={2} /> What&apos;s next</div>
-          <div className="muted" style={{ fontSize: '0.85rem', paddingTop: 6 }}>
+          <div className="muted" style={{ fontSize: '0.9rem', lineHeight: 1.55, paddingTop: 10 }}>
             {orders.length === 0 ? 'Place your first order to get started.' : 'Track progress on your recent orders.'}
           </div>
+          <div className="stat-foot"><Link to="/order">Start a new order →</Link></div>
         </div>
       </div>
 
-      <h2 className="page-sub" style={{ fontWeight: 800, color: 'var(--text)' }}>Recent orders</h2>
+      <h2 className="block-title">Recent orders</h2>
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         {recent.length === 0 ? (
           <Empty icon="package" text="No orders yet — place your first order!" />

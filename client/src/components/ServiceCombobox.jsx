@@ -15,6 +15,9 @@ export default function ServiceCombobox({
   const [active, setActive] = useState(0);
   const wrapRef = useRef(null);
   const inputRef = useRef(null);
+  const listRef = useRef(null);
+  const drag = useRef(null);          // active mouse drag on the list
+  const dragMoved = useRef(false);    // a drag just ended: swallow the click
   const listId = useId();
 
   const shown = useMemo(() => options.slice(0, MAX_SHOWN), [options]);
@@ -29,9 +32,38 @@ export default function ServiceCombobox({
   }, []);
 
   const pick = (s) => {
+    // A row click that ended a scroll-drag must not choose a service.
+    if (dragMoved.current) { dragMoved.current = false; return; }
     onSelect(String(s.id));
     onQuery('');
     setOpen(false);
+  };
+
+  // Mouse only: press and drag anywhere on the list scrolls it (down or up).
+  // Touch already pans natively, and the rows never select text, so a drag
+  // can no longer turn into a text selection on either device.
+  const onListPointerDown = (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    const el = listRef.current;
+    if (!el) return;
+    drag.current = { y: e.clientY, top: el.scrollTop, id: e.pointerId };
+  };
+  const onListPointerMove = (e) => {
+    const d = drag.current, el = listRef.current;
+    if (!d || !el) return;
+    const dy = e.clientY - d.y;
+    if (!dragMoved.current && Math.abs(dy) > 4) {
+      dragMoved.current = true;
+      el.classList.add('is-dragging');
+      el.setPointerCapture?.(d.id);
+    }
+    if (dragMoved.current) el.scrollTop = d.top - dy;
+  };
+  const endDrag = () => {
+    drag.current = null;
+    listRef.current?.classList.remove('is-dragging');
+    // Let the click that follows this mouseup see the flag, then clear it.
+    if (dragMoved.current) setTimeout(() => { dragMoved.current = false; }, 0);
   };
 
   const onKeyDown = (e) => {
@@ -91,7 +123,18 @@ export default function ServiceCombobox({
       </div>
 
       {showList && (
-        <ul id={listId} role="listbox" className="svc-list" aria-label="Matching services">
+        <ul
+          id={listId}
+          ref={listRef}
+          role="listbox"
+          className="svc-list"
+          aria-label="Matching services"
+          onPointerDown={onListPointerDown}
+          onPointerMove={onListPointerMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onPointerLeave={endDrag}
+        >
           {shown.map((s, i) => (
             <li
               key={s.id}

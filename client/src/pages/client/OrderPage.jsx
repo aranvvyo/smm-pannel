@@ -359,7 +359,9 @@ export default function OrderPage() {
         </div>
       )}
 
-      <form onSubmit={place} className="card order-form" style={{ maxWidth: 700 }}>
+      <form onSubmit={place} className="card order-form order-wide">
+        <div className="order-layout">
+        <div className="order-fields">
         {/* 2. Category — compact native dropdown (opens only when tapped). */}
         <label className="label" htmlFor="cat-select">Category</label>
         {providerConfigured === null ? (
@@ -471,20 +473,6 @@ export default function OrderPage() {
           <div className="field-error"><Icon name="alert" size={14} /> Quantity must be between {svc.min.toLocaleString()} and {svc.max.toLocaleString()}.</div>
         )}
 
-        {/* 6. Charge. Figures come only from the server quote. */}
-        <div className="divider" />
-        <div className="stack" style={{ gap: 8 }}>
-          <div className="flex between"><span className="muted">Price</span><span>{q ? fmtInr(preCoupon) : (svc && qty ? `≈ ${fmtInr(Math.round(Number(qty) * svc.price_per_1k * 100 / 1000))}` : '—')}</span></div>
-          {discount > 0 && (
-            <div className="flex between"><span className="muted" style={{ color: 'var(--success)' }}>Coupon discount</span>
-              <span style={{ color: 'var(--success)' }}>−{fmtInr(discount)}</span></div>
-          )}
-          <div className="flex between"><b>Total</b>
-            <b className="card-value" style={{ fontSize: '1.4rem', color: discount > 0 ? 'var(--success)' : 'inherit' }}>
-              {q ? fmtInr(finalPrice) : '—'}
-            </b></div>
-        </div>
-
         {/* 7. Coupon — hidden until opened. Collapsing keeps the entered code. */}
         <div className="coupon-box">
           {!couponOpen ? (
@@ -508,29 +496,47 @@ export default function OrderPage() {
             </div>
           )}
         </div>
+        </div>
 
-        {err && <div className="field-error"><Icon name="alert" size={15} /> {err}</div>}
-        {q?.invalidCoupon && <div className="field-error"><Icon name="alert" size={15} /> Coupon not found or expired.</div>}
-        {q?.belowMin && <div className="field-error"><Icon name="alert" size={15} /> This coupon needs a minimum order value.</div>}
-
-        {/* 8. Submit. */}
-        <div className="flex order-submit-row" style={{ marginTop: 20, justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-          <div className="muted" style={{ fontSize: '0.9rem' }}>
-            Wallet balance: <b style={{ color: 'var(--text)' }}>{fmtInr(user.wallet_inr)}</b>
+        {/* 6. Charge. Figures come only from the server quote. The summary rail
+            keeps price, balance and the submit button in view while the form
+            fields scroll on desktop, and stacks below them on phones. */}
+        <aside className="order-summary" aria-label="Order summary">
+          <div className="order-summary-title">Order summary</div>
+          <div className="su-row">
+            <span>Price</span>
+            <b>{q ? fmtInr(preCoupon) : (svc && qty ? `≈ ${fmtInr(Math.round(Number(qty) * svc.price_per_1k * 100 / 1000))}` : '—')}</b>
+          </div>
+          {discount > 0 && (
+            <div className="su-row is-discount">
+              <span>Coupon discount</span>
+              <b>−{fmtInr(discount)}</b>
+            </div>
+          )}
+          <div className="su-total">
+            <span>Total</span>
+            <b style={{ color: discount > 0 ? 'var(--success)' : 'inherit' }}>{q ? fmtInr(finalPrice) : '—'}</b>
+          </div>
+          <div className="su-wallet">
+            <span>Wallet balance <b>{fmtInr(user.wallet_inr)}</b></span>
             {q && finalPrice > user.wallet_inr && (
-              <div style={{ marginTop: 4 }}>
-                <Link to="/deposit" className="insufficient-link">
-                  <Icon name="deposit" size={14} style={{ verticalAlign: '-2px' }} />
-                  Deposit {fmtInr(finalPrice - user.wallet_inr)} more to continue
-                </Link>
-              </div>
+              <Link to="/deposit" className="insufficient-link">
+                <Icon name="deposit" size={14} style={{ verticalAlign: '-2px' }} />
+                Deposit {fmtInr(finalPrice - user.wallet_inr)} more to continue
+              </Link>
             )}
           </div>
+
+          {err && <div className="field-error"><Icon name="alert" size={15} /> {err}</div>}
+          {q?.invalidCoupon && <div className="field-error"><Icon name="alert" size={15} /> Coupon not found or expired.</div>}
+          {q?.belowMin && <div className="field-error"><Icon name="alert" size={15} /> This coupon needs a minimum order value.</div>}
+
           {/* A temporarily blocked service has no quote by design; the button stays
               enabled so a click shows the admin's message instead of doing nothing. */}
           <button className="btn btn-primary" disabled={placing || (!blockMessageFor(svc, notice) && (quoteBusy || !svc || !link.trim() || !qty || !qtyInRange || !quoteMatches || (svc?.type === 'Comments' && !!commentProblem(extras.comments, qty))))}>
-            {placing ? 'Placing order…' : <><Icon name="zap" size={15} /> Pay & Place Order</>}
+            {placing ? 'Placing order…' : <><Icon name="zap" size={15} /> Pay &amp; Place Order</>}
           </button>
+        </aside>
         </div>
       </form>
     </div>

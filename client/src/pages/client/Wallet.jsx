@@ -25,30 +25,31 @@ export default function Wallet() {
       <h1 className="page-title">Wallet</h1>
       <p className="page-sub">Your INR balance. Top up in crypto (USD, credited at the panel rate) or in INR via Deposit → Deposit INR (manual verification).</p>
 
-      <div className="grid grid-3" style={{ marginBottom: 24 }}>
+      <div className="grid grid-3 wallet-stats" style={{ marginBottom: 24 }}>
         <div className="card card-gradient">
           <div className="card-label">Balance</div>
           <div className="card-value">{w ? fmtInr(w.balance_inr) : '…'}</div>
           {w != null && (
             <div className="muted" style={{ fontSize: '0.82rem', marginTop: 6 }}>Today&apos;s spend: {fmtInr(w.today_spent_inr)}</div>
           )}
-          <div className="stack" style={{ gap: 8, marginTop: 14 }}>
+          <div className="wallet-actions">
             <Link to="/deposit" className="btn btn-primary btn-sm"><Icon name="deposit" size={15} stroke={2.2} /> Deposit</Link>
             <Link to="/deposit/inr" className="btn btn-outline btn-sm"><Icon name="bank" size={15} stroke={2.2} /> Deposit in INR</Link>
           </div>
         </div>
-        <div className="card">
+        <div className="card stat-card">
           <div className="card-label">Total spent (USD)</div>
-          <div className="card-value" style={{ fontSize: '1.3rem' }}>{w ? fmtUsd(w.total_spent_usd) : '…'}</div>
+          <div className="stat-num">{w ? fmtUsd(w.total_spent_usd) : '…'}</div>
+          <div className="stat-foot">Lifetime spend</div>
         </div>
-        <div className="card">
+        <div className="card stat-card">
           <div className="card-label">Total spent (INR)</div>
-          <div className="card-value" style={{ fontSize: '1.3rem' }}>{w ? fmtInr(w.total_spent_inr) : '…'}</div>
-          {w && <div className="faint" style={{ fontSize: '0.85rem', marginTop: 4 }}>rate: 1 USD = {w.exchange_rate} INR</div>}
+          <div className="stat-num">{w ? fmtInr(w.total_spent_inr) : '…'}</div>
+          <div className="stat-foot">{w ? `rate: 1 USD = ${w.exchange_rate} INR` : ''}</div>
         </div>
       </div>
 
-      <h2 className="page-sub" style={{ fontWeight: 800, color: 'var(--text)' }}>Transaction history</h2>
+      <h2 className="block-title">Transaction history</h2>
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         {tx.length === 0 ? (
           <Empty icon="wallet" text="No transactions yet." />

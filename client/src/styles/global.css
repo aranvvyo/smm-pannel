@@ -57,6 +57,11 @@ select, option { font-family: var(--font); }
 @media (min-width: 640px) { .container { padding: 0 24px; } }
 .page { padding: 20px 0 60px; }
 @media (min-width: 640px) { .page { padding: 28px 0 60px; } }
+/* `.page` sets a padding shorthand after `.container`, which zeroed the side
+   gutters: every signed-in page ran flush to the phone screen edge and to the
+   1200px cap. Restore the working gutters. */
+.container.page { padding-left: 16px; padding-right: 16px; }
+@media (min-width: 640px) { .container.page { padding-left: 24px; padding-right: 24px; } }
 .page-title {
   font-size: 1.35rem; font-weight: 800; margin-bottom: 4px; letter-spacing: -0.02em;
 }
@@ -1868,4 +1873,128 @@ html.rocket-cursor [contenteditable="true"] { cursor: text; }
 }
 @media (prefers-reduced-motion: reduce) {
   .rocket-cursor-el .rc-flame { animation: none; }
+}
+
+/* =============================================================================
+   v5 workspace layer — the signed-in (and admin) screens.
+   ADDITIVE ONLY: new selectors plus light refinements of shared controls.
+   Nothing here is scoped to the landing page, so the homepage is unchanged.
+   ========================================================================== */
+
+/* ---------- Page rhythm ---------- */
+.page-title { display: flex; align-items: center; gap: 10px; font-size: 1.45rem; font-weight: 800; line-height: 1.25; margin-bottom: 6px; }
+@media (min-width: 640px) { .page-title { font-size: 1.8rem; } }
+.page-sub { font-size: 0.95rem; line-height: 1.6; max-width: 72ch; margin-bottom: 20px; }
+@media (min-width: 640px) { .page-sub { margin-bottom: 24px; } }
+/* Small heading above a block inside a page (table sections, lists). */
+.block-title {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  font-size: 1.02rem; font-weight: 800; letter-spacing: -0.01em;
+  color: var(--text); margin: 26px 0 12px;
+}
+.block-title:first-child { margin-top: 0; }
+
+/* ---------- Buttons: one height, one label size ---------- */
+.btn { min-height: 42px; padding: 10px 16px; font-size: 0.92rem; }
+.btn-sm { min-height: 34px; padding: 7px 12px; font-size: 0.84rem; border-radius: 9px; }
+.btn-lg { min-height: 50px; padding: 13px 24px; font-size: 1rem; }
+.btn svg { flex: none; }
+/* Icon-only buttons in toolbars keep a square target. */
+.btn.icon-only { padding: 0; width: 38px; min-width: 38px; }
+@media (pointer: coarse) {
+  .btn { min-height: 46px; }
+  .btn-sm { min-height: 40px; }
+}
+
+/* ---------- Inputs: same height everywhere ---------- */
+.input, .select, .textarea { min-height: 46px; padding: 11px 14px; font-size: 0.95rem; }
+textarea.input, textarea.textarea { min-height: 96px; line-height: 1.55; }
+.input-shell, .select-shell { min-height: 48px; }
+.select-shell { gap: 8px; }
+.select-shell .select-shell-input { line-height: 1.35; }
+@media (pointer: coarse) { .input, .select { min-height: 50px; } }
+
+/* ---------- Cards and tables ---------- */
+.card { box-shadow: var(--shadow); }
+th { background: color-mix(in srgb, var(--surface-2) 55%, transparent); }
+td { vertical-align: middle; }
+td.mono, .card-value, .su-total b { font-variant-numeric: tabular-nums; }
+.table-wrap table { min-width: 100%; }
+/* The horizontal scrollbar of a wide table is a control: no text drags. */
+.table-wrap th, .table-wrap thead { -webkit-user-select: none; user-select: none; }
+
+/* ---------- Dashboard stat cards ---------- */
+.stat-card { display: flex; flex-direction: column; min-height: 136px; }
+.stat-card .card-label { display: flex; align-items: center; gap: 7px; }
+.stat-card .stat-num {
+  font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em;
+  line-height: 1.2; margin-top: 8px; font-variant-numeric: tabular-nums;
+}
+.stat-card .stat-foot { margin-top: auto; padding-top: 8px; font-size: 0.83rem; color: var(--faint); }
+.stat-card .stat-foot a { font-weight: 650; }
+
+/* ---------- New order: fields + sticky summary ---------- */
+.order-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.order-fields { min-width: 0; }
+.order-summary {
+  display: flex; flex-direction: column; gap: 12px;
+  background: var(--bg-elev); border: 1px solid var(--border);
+  border-radius: 14px; padding: 16px; min-width: 0;
+}
+.order-summary-title {
+  font-size: 0.74rem; font-weight: 800; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--faint);
+}
+.su-row { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; font-size: 0.92rem; color: var(--muted); }
+.su-row b { color: var(--text); font-weight: 650; }
+.su-row.is-discount, .su-row.is-discount b { color: var(--success); }
+.su-total { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding-top: 12px; border-top: 1px solid var(--border-soft); }
+.su-total > span { font-weight: 700; }
+.su-total > b { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; }
+.su-wallet {
+  display: flex; flex-direction: column; gap: 6px;
+  padding-top: 12px; border-top: 1px dashed var(--border);
+  font-size: 0.83rem; color: var(--faint);
+}
+.su-wallet b { color: var(--text); }
+.su-wallet .insufficient-link { font-size: 0.83rem; }
+.order-summary .btn-primary { width: 100%; min-height: 48px; margin-top: 2px; }
+.order-summary .field-error { margin: 0; font-size: 0.83rem; line-height: 1.45; align-items: flex-start; }
+.order-summary .field-error svg { margin-top: 2px; }
+
+@media (min-width: 1000px) {
+  .order-form.order-wide { max-width: none; }
+  .order-layout { grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.85fr); gap: 26px; }
+  .order-summary { position: sticky; top: 84px; }
+}
+
+/* ---------- Category / service pickers: drag is scroll, never selection ---------- */
+.btn, .chip, .badge, .nav-link, .side-link, .mobile-link, .bottom-tab,
+.profile-item, .select-shell, .svc-selected, .svc-change, .coupon-toggle,
+.filter-bar, .cat-chips, .filter-chips {
+  -webkit-user-select: none; user-select: none;
+}
+.svc-combo, .svc-list, .svc-list * {
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+}
+.svc-list { cursor: default; }
+.svc-list.is-dragging { cursor: grabbing; }
+.svc-list.is-dragging .svc-row { background: transparent; }
+.svc-list.is-dragging .svc-row.is-active { background: rgba(16,185,129,0.09); }
+
+/* Service / category pickers: a vertical swipe that runs past the list keeps
+   scrolling the page instead of dead-ending inside the panel, and the info
+   panel never turns a drag into a text selection. */
+.svc-list { overscroll-behavior: auto; }
+.svc-detail, .svc-detail * { -webkit-user-select: none; user-select: none; }
+
+/* Wallet: the two top-up actions share one width, and the three stat cards
+   never leave a lone orphan card on a phone. */
+.wallet-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.wallet-actions .btn { flex: 1 1 140px; }
+@media (max-width: 560px) {
+  .grid.wallet-stats { grid-template-columns: minmax(0, 1fr); }
+  .wallet-stats .card { min-height: 0; }
+  .wallet-actions .btn { flex: 1 1 100%; }
 }
