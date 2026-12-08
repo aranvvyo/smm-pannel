@@ -3,7 +3,7 @@
 //
 // Shows a procedural 3D Instagram badge. Visitors can drag
 // horizontally to turn it; vertical drags still scroll the page (touch-action: pan-y).
-import { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Sparkles } from '@react-three/drei';
 import { Color, ExtrudeGeometry, Float32BufferAttribute, Path, PMREMGenerator, Shape } from 'three';
@@ -140,6 +140,12 @@ function Product({ platform, still, scroll, stepCount }) {
   </group>;
 }
 
+// Optional custom hero asset: VITE_HERO_MODEL_URL points at a glTF/GLB file that
+// replaces the procedural badge. Loaded as its own chunk so the glTF loader is
+// never downloaded when no model is configured; a failed load is caught by the
+// Suspense/SceneBoundary pair below and falls back to HeroScene's static emblem.
+const HeroModel = lazy(() => import('./HeroModel.jsx'));
+
 // Gentle camera drift + desktop pointer parallax (fine-pointer devices only).
 function CameraRig({ still, scroll, stepCount }) {
   const target = useRef({ x: 0, y: 0 });
@@ -179,7 +185,7 @@ function Wake({ running }) {
   return null;
 }
 
-export default function HeroCanvas({ platform, onError, scroll = null, stepCount = 5 }) {
+export default function HeroCanvas({ platform, onError, modelUrl = '', scroll = null, stepCount = 5 }) {
   const still = reducedMotion();
   // A canvas that scrolled out of view stops rendering — the homepage and the
   // pinned stage can both be alive, and two idle rAF loops are wasted frames.
@@ -204,7 +210,9 @@ export default function HeroCanvas({ platform, onError, scroll = null, stepCount
         <StudioEnvironment />
         <SceneBoundary onError={onError}>
           <Suspense fallback={null}>
-            <Product key={platform} platform={platform} still={still} scroll={scroll} stepCount={stepCount} />
+            {modelUrl
+              ? <HeroModel url={modelUrl} still={still} />
+              : <Product key={platform} platform={platform} still={still} scroll={scroll} stepCount={stepCount} />}
           </Suspense>
         </SceneBoundary>
         {/* Cool key light and emerald/violet rims: light only, the model's materials are untouched. */}

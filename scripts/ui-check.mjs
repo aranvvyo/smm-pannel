@@ -57,12 +57,18 @@ check('category dropdown keeps the "All categories" option',
 
 // --- Anime 3D hero: code-split, fallback-safe, configurable model path
 const heroScene = read('client/src/components/HeroScene.jsx');
+const heroCanvas = read('client/src/components/HeroCanvas.jsx');
+const heroModel = read('client/src/components/HeroModel.jsx');
 check('landing lazy-loads the 3D hero (code-split)',
   /lazy\(\(\) => import\('\.\.\/\.\.\/components\/HeroScene\.jsx'\)\)/.test(landing));
 check('hero scene degrades without WebGL', heroScene.includes('webglAvailable'));
 check('hero 3D effects are user-disableable', heroScene.includes('Disable 3D'));
-check('hero model path is configurable (VITE_HERO_MODEL_URL)',
-  heroScene.includes('VITE_HERO_MODEL_URL'));
+check('hero model path is configurable and reaches the canvas (VITE_HERO_MODEL_URL)',
+  heroScene.includes('VITE_HERO_MODEL_URL') &&
+  /<HeroCanvas[^>]*modelUrl=\{HERO_MODEL_URL\}/.test(heroScene) &&
+  /modelUrl = ''/.test(heroCanvas) &&
+  /lazy\(\(\) => import\('\.\/HeroModel\.jsx'\)\)/.test(heroCanvas) &&
+  /useGLTF/.test(heroModel));
 
 // --- New Order form: category/service state correctness
 check('new order distinguishes loading from provider-unconfigured',

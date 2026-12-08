@@ -105,7 +105,7 @@ export default function HeroScene() {
       >
         {enabled && canGL && !failed ? (
           <Suspense fallback={<SceneLoading />}>
-            <HeroCanvas platform={LOGOS[slide].key} onError={() => setFailed(true)} />
+            <HeroCanvas platform={LOGOS[slide].key} modelUrl={HERO_MODEL_URL} onError={() => setFailed(true)} />
           </Suspense>
         ) : (
           <ScenePlaceholder platform={LOGOS[slide].key} label={
