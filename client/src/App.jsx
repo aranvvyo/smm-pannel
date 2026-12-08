@@ -131,7 +131,7 @@ function ClientShell() {
   return (
     <Layout>
       <Navbar links={links} wallet={user?.wallet_inr} />
-      <main className="container page"><Outlet /></main>
+      <main className="container page client-main"><Outlet /></main>
     </Layout>
   );
 }
