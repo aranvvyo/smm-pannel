@@ -468,6 +468,8 @@ tbody tr:hover { background: rgba(16,185,129,0.06); }
 /* ---------- Charts ---------- */
 .chart { width: 100%; }
 .chart text { fill: var(--faint); font-size: 11px; }
+/* Empty chart: a readable placeholder instead of a blank plot area. */
+.chart-empty { display: grid; place-items: center; min-height: 120px; font-size: 0.86rem; text-align: center; }
 
 /* ---------- Admin shell ---------- */
 .admin-wrap { display: flex; min-height: 100vh; }
@@ -2078,3 +2080,41 @@ td.mono, .card-value, .su-total b { font-variant-numeric: tabular-nums; }
 }
 .svc-row-main { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .mobile-menu.open { margin-top: 0; border-top: none; }
+
+/* ---------- Admin dashboard polish ---------- */
+/* Logo mark: white on the dark gradient, ink on the lighter light-theme gradient. */
+.logo .logo-mark { color: #fff; }
+[data-theme="light"] .logo .logo-mark { color: #04130e; }
+.logo .badge { flex-shrink: 0; }
+
+/* Chart cards: one clear title row, numeric value tooltips, room below the plot. */
+.chart-card { padding-bottom: 14px; }
+.chart-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 10px; flex-wrap: wrap; margin-bottom: 10px;
+}
+.chart-title { color: var(--text); font-weight: 700; font-size: 0.98rem; letter-spacing: -0.01em; }
+.chart-legend { color: var(--faint); font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+.chart-card .chart { display: block; min-height: 120px; }
+
+/* Dashboard numbers stay aligned in both themes. */
+.stat-tile .stat-n, .stat-tile .stat-d { font-variant-numeric: tabular-nums; }
+.stat-tile .stat-n { line-height: 1.15; }
+
+/* Long admin emails never shove the topbar controls out of place. */
+.admin-user .badge {
+  max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .admin-user .badge { max-width: 150px; }
+}
+
+/* Pairing QR: centred card, square image, readable expiry text in both themes. */
+.observation-pair { display: grid; justify-items: center; gap: 8px; }
+.observation-pair img {
+  display: block; width: 240px; max-width: 100%; height: auto;
+  background: #fff; padding: 12px; border-radius: 12px;
+  border: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.observation-pair > p { margin: 0; color: var(--muted); font-size: 0.88rem; }
+.observation-pair details { width: 100%; text-align: left; }

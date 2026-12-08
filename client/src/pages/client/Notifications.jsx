@@ -47,7 +47,9 @@ export default function Notifications() {
       <h1 className="page-title">Notifications</h1>
       <p className="page-sub">Order updates, deposits, offers and account alerts.</p>
 
-      {loaded && items.length === 0 ? (
+      {!loaded ? (
+        <div className="card"><div className="faint">Loading notifications…</div></div>
+      ) : items.length === 0 ? (
         <div className="card"><Empty icon="bell" text="No notifications yet." /></div>
       ) : (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>

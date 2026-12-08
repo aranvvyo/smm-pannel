@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast, fmtInr, Icon } from '../../ui.jsx';
 import { api } from '../../api.js';
@@ -11,14 +11,16 @@ export default function ProfilePage() {
   const [busy, setBusy] = useState(false);
 
   // Real ledger aggregate (server-side), shown once — never a fabricated number.
-  useState(() => {
+  useEffect(() => {
+    let alive = true;
     (async () => {
       try {
         const d = await api('/api/wallet');
-        setTodaySpent(d.today_spent_inr ?? 0);
+        if (alive) setTodaySpent(d.today_spent_inr ?? 0);
       } catch { /* keep null; profile is non-critical */ }
     })();
-  });
+    return () => { alive = false; };
+  }, []);
 
   if (!user) return null;
 
@@ -44,7 +46,7 @@ export default function ProfilePage() {
       <h1 className="page-title">My Account</h1>
       <p className="page-sub">Your profile and account settings.</p>
 
-      <div className="card" style={{ maxWidth: 520 }}>
+      <div className="card" style={{ maxWidth: 520, marginBottom: 20 }}>
         <div className="flex between" style={{ marginBottom: 14 }}>
           <span className="row-label">Email</span>
           <span className="row-value">{user.email}</span>

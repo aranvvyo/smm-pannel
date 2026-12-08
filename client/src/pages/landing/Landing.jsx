@@ -134,7 +134,7 @@ export default function Landing() {
       <nav className="nav landing-nav">
         <div className="container">
           <div className="nav-inner">
-            <span className="logo"><span className="logo-mark"><Icon name="logo" size={18} stroke={2} style={{ color: '#fff' }} /></span>InstaSMM</span>
+            <span className="logo"><span className="logo-mark"><Icon name="logo" size={18} stroke={2} /></span>InstaSMM</span>
             <div className="nav-links-landing">
               <a href="#services">Services</a>
               <a href="#how-it-works">How It Works</a>
@@ -345,7 +345,7 @@ export default function Landing() {
       <footer className="site-footer">
         <div className="container">
           <span className="logo" style={{ justifyContent: 'center', marginBottom: 10 }}>
-            <span className="logo-mark"><Icon name="logo" size={15} stroke={2} style={{ color: '#fff' }} /></span>
+            <span className="logo-mark"><Icon name="logo" size={15} stroke={2} /></span>
             InstaSMM
           </span>
           <div className="faint">

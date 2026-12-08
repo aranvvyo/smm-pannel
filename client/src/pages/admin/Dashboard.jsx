@@ -47,13 +47,19 @@ export default function AdminDashboard() {
       <MarginCalculator />
 
       <div className="grid grid-2" style={{ marginTop: 20 }}>
-        <div className="card">
-          <div className="card-label"><b style={{ color: 'var(--text)' }}>Daily profit</b> (last 14d)</div>
-          <LineChart data={series} valueKey="profitInr" height={200} />
+        <div className="card chart-card">
+          <div className="chart-head">
+            <span className="chart-title">Daily profit</span>
+            <span className="chart-legend">Last 14 days</span>
+          </div>
+          <LineChart data={series} valueKey="profitInr" height={200} formatValue={fmtInr} ariaLabel="Daily profit for the last 14 days" />
         </div>
-        <div className="card">
-          <div className="card-label"><b style={{ color: 'var(--text)' }}>Daily deposits</b> (last 14d)</div>
-          <BarChart data={series} valueKey="depositsInr" height={200} />
+        <div className="card chart-card">
+          <div className="chart-head">
+            <span className="chart-title">Daily deposits</span>
+            <span className="chart-legend">Last 14 days</span>
+          </div>
+          <BarChart data={series} valueKey="depositsInr" height={200} formatValue={fmtInr} ariaLabel="Daily deposits for the last 14 days" />
         </div>
       </div>
 

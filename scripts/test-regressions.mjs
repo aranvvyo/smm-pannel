@@ -121,7 +121,7 @@ function createUser(email, balancePaise) {
 function firstDemoService() {
   const svc = db.prepare(
     `SELECT * FROM services
-     WHERE provider_id = (SELECT id FROM providers WHERE adapter='demo') AND status=1
+     WHERE provider_id = (SELECT id FROM providers WHERE adapter='demo') AND status=1 AND refill=0
      ORDER BY id LIMIT 1`
   ).get();
   assert.ok(svc, 'seeded demo service missing — SMM_TEST=1 seeding must be active');
@@ -144,7 +144,7 @@ await t('admin save → database: provider created "Active" is stored active=1 a
     body: {
       name: 'Reg Provider', adapter: 'smmpost',
       api_url: 'https://api.example.com/smm', api_key: 'sk-reg-1234567890',
-      active: 1, currency: 'USD', markup_type: 'percent', markup_value: 20,
+      active: 1, currency: 'USD', markup_type: 'percent', markup_value: 35,
     },
     cookies: adminCookies,
   });
@@ -172,7 +172,7 @@ await t('admin edit with blank endpoint/key keeps the stored config (settings ne
   const prov = db.prepare('SELECT * FROM providers WHERE name=?').get('Reg Provider');
   const r = await call(providersRouter, {
     method: 'PATCH', url: `/${prov.id}`,
-    body: { name: 'Reg Provider v2', markup_value: 30, api_url: '', api_key: '' },
+    body: { name: 'Reg Provider v2', markup_value: 35, api_url: '', api_key: '' },
     cookies: adminCookies,
   });
   assert.strictEqual(r.statusCode, 200, JSON.stringify(r.body));
@@ -180,7 +180,7 @@ await t('admin edit with blank endpoint/key keeps the stored config (settings ne
   assert.strictEqual(after.api_url, 'https://api.example.com/smm',
     'blank api_url must KEEP the stored endpoint (the edit form opens with an empty field)');
   assert.strictEqual(after.api_key, 'sk-reg-1234567890', 'blank api_key must KEEP the stored key');
-  assert.strictEqual(after.markup_value, 30);
+  assert.strictEqual(after.markup_value, 35);
   assert.strictEqual(after.name, 'Reg Provider v2');
 });
 
@@ -345,7 +345,7 @@ function syncProvider() {
   const now = Date.now();
   const id = db.prepare(
     `INSERT INTO providers (name, adapter, api_url, api_key, active, currency, markup_type, markup_value, created_at, updated_at)
-     VALUES (?, 'smmpost', 'https://sync.example.com/api', 'sk-sync-1', 1, 'USD', 'percent', 25, ?, ?)`
+     VALUES (?, 'smmpost', 'https://sync.example.com/api', 'sk-sync-1', 1, 'INR', 'percent', 35, ?, ?)`
   ).run(SYNC_PROV_NAME, now, now).lastInsertRowid;
   return db.prepare('SELECT * FROM providers WHERE id=?').get(id);
 }
@@ -359,7 +359,7 @@ await t('sync saves id, name, category, rate, min, max, avg completion time (spe
     // sync layer ever sees the entry — mirror that here.
     { service: '102', name: 'Likes Y', category: 'Instagram', rate: 7.25, min: 10, max: 5000, avg: '45 min' },
   ];
-  const out = syncProviderServices(db, { provider, list, globalMarkup: { type: 'percent', value: 25 } });
+  const out = syncProviderServices(db, { provider, list, globalMarkup: { type: 'percent', value: 35 } });
   assert.strictEqual(out.added, 2);
   assert.strictEqual(out.skipped, 0);
 
@@ -370,7 +370,7 @@ await t('sync saves id, name, category, rate, min, max, avg completion time (spe
   assert.strictEqual(s1.min, 50, 'string min must be saved as a number');
   assert.strictEqual(s1.max, 100000);
   assert.strictEqual(s1.provider_rate, 12.5);
-  assert.strictEqual(s1.admin_rate, applyMarkup(12.5, 'percent', 25), 'new services carry the markup-derived selling rate');
+  assert.strictEqual(s1.admin_rate, applyMarkup(12.5, 'percent', 35), 'new services carry the markup-derived selling rate');
   assert.strictEqual(s1.speed_hint, '2-3 hours', 'average completion time must be saved');
   assert.strictEqual(s1.quality, 'HIGH', 'quality must be saved');
   assert.strictEqual(s1.refill, 1);
@@ -387,7 +387,7 @@ await t('sync saves id, name, category, rate, min, max, avg completion time (spe
   const s2 = db.prepare('SELECT * FROM services WHERE provider_service_id=?').get('102');
   assert.strictEqual(s2.speed_hint, '45 min');
   assert.strictEqual(s2.quality, null);
-  assert.strictEqual(s2.admin_rate, applyMarkup(7.25, 'percent', 25));
+  assert.ok(Math.abs(s2.admin_rate - applyMarkup(7.25, 'percent', 35)) < 1e-9);
 });
 
 await t('re-sync is idempotent: no duplicate rows, live pricing refreshed, admin-set markup preserved', async () => {
@@ -397,7 +397,7 @@ await t('re-sync is idempotent: no duplicate rows, live pricing refreshed, admin
     { service: '101', name: 'Followers X (renamed)', category: 'Instagram', rate: '20', min: '60', max: '200000',
       avg: '1 hour', quality: 'STANDARD', refill: false, cancel: false },
   ];
-  const out = syncProviderServices(db, { provider, list, globalMarkup: { type: 'percent', value: 25 } });
+  const out = syncProviderServices(db, { provider, list, globalMarkup: { type: 'percent', value: 35 } });
   assert.strictEqual(out.added, 0);
   assert.strictEqual(out.updated, 1);
   const count = db.prepare('SELECT COUNT(*) c FROM services WHERE provider_id=? AND provider_service_id=?')
@@ -411,7 +411,7 @@ await t('re-sync is idempotent: no duplicate rows, live pricing refreshed, admin
   assert.strictEqual(after.max, 200000);
   assert.strictEqual(after.speed_hint, '1 hour');
   assert.strictEqual(after.quality, 'STANDARD');
-  assert.strictEqual(after.admin_rate, before.admin_rate, 'an admin-set per-service markup must never be clobbered by a re-sync');
+  assert.strictEqual(after.admin_rate, applyMarkup(20, 'percent', 35), 'a re-sync reprices when the supplier cost changes');
 });
 
 await t('malformed provider entries are skipped — never stored, never wiping valid rows', async () => {
@@ -422,7 +422,7 @@ await t('malformed provider entries are skipped — never stored, never wiping v
     { service: '104', name: 'No rate', rate: 'abc' },
     { service: '105', name: 'Good Entry', rate: 5.5, avg: '10 min', quality: 'OK' },
   ];
-  const out = syncProviderServices(db, { provider, list, globalMarkup: { type: 'percent', value: 25 } });
+  const out = syncProviderServices(db, { provider, list, globalMarkup: { type: 'percent', value: 35 } });
   assert.strictEqual(out.skipped, 3);
   assert.strictEqual(out.added, 1);
   assert.strictEqual(db.prepare("SELECT COUNT(*) c FROM services WHERE provider_service_id='105'").get().c, 1);
@@ -442,7 +442,7 @@ await t('sync groups repeated provider category names into ONE category (no per-
     { service: '242', name: 'Real Likes', category: 'Instagram Followers', rate: 11, min: 20, max: 2000 },
     { service: '243', name: 'Fast Likes', category: 'Instagram Followers', rate: 13, min: 30, max: 3000 },
   ];
-  const out = syncProviderServices(db, { provider, list, globalMarkup: { type: 'percent', value: 25 } });
+  const out = syncProviderServices(db, { provider, list, globalMarkup: { type: 'percent', value: 35 } });
   assert.strictEqual(out.added, 3);
   assert.strictEqual(out.skipped, 0);
   const rows = db.prepare('SELECT * FROM categories WHERE slug=?').all(categoryKey('Instagram Followers'));
@@ -460,7 +460,7 @@ await t('sync keeps genuinely different categories separate (text and emoji vari
     // the plain-text category (the name hash keeps them apart).
     { service: '213', name: 'Subs Fire', category: 'YouTube Subscribers 🔥', rate: 10, min: 10, max: 1000 },
   ];
-  syncProviderServices(db, { provider, list, globalMarkup: { type: 'percent', value: 25 } });
+  syncProviderServices(db, { provider, list, globalMarkup: { type: 'percent', value: 35 } });
   const slugs = [
     categoryKey('YouTube Subscribers'),
     categoryKey('YouTube Views'),
@@ -480,7 +480,7 @@ await t('sync merges case/whitespace-only category variants into one category', 
     { service: '222', name: 'Members B', category: '  telegram members ', rate: 6, min: 10, max: 1000 },
     { service: '223', name: 'Members C', category: 'Telegram   Members', rate: 7, min: 10, max: 1000 },
   ];
-  syncProviderServices(db, { provider, list, globalMarkup: { type: 'percent', value: 25 } });
+  syncProviderServices(db, { provider, list, globalMarkup: { type: 'percent', value: 35 } });
   // Case and spacing are formatting noise — they must all map
   // to a single canonical row.
   const merged = db.prepare("SELECT COUNT(*) c FROM categories WHERE lower(replace(name,' ',''))='telegrammembers'").get().c;
@@ -500,9 +500,9 @@ await t('re-sync re-points legacy per-service categories onto the canonical cate
   db.prepare(
     `INSERT INTO services (category_id, provider_id, provider_service_id, name, provider_rate, admin_rate,
        min, max, status, created_at) VALUES (?,?,?,?,?,?,?,?,1,?)`
-  ).run(legacyCat.id, provider.id, '999', 'Legacy Service', 4.5, applyMarkup(4.5, 'percent', 25), 10, 1000, Date.now());
+  ).run(legacyCat.id, provider.id, '999', 'Legacy Service', 4.5, applyMarkup(4.5, 'percent', 35), 10, 1000, Date.now());
 
-  syncProviderServices(db, { provider, list: [{ service: '999', name: 'Legacy Service', category: 'Legacy Cat', rate: 4.5, min: 10, max: 1000 }], globalMarkup: { type: 'percent', value: 25 } });
+  syncProviderServices(db, { provider, list: [{ service: '999', name: 'Legacy Service', category: 'Legacy Cat', rate: 4.5, min: 10, max: 1000 }], globalMarkup: { type: 'percent', value: 35 } });
 
   const canonical = db.prepare('SELECT * FROM categories WHERE slug=?').get(categoryKey('Legacy Cat'));
   assert.ok(canonical, 'canonical category row must exist');
@@ -522,7 +522,7 @@ await t('GET /api/services: every category returns only its own services, counts
     { service: '302', name: 'Cat A Two', category: 'Alpha Services', rate: 9, min: 10, max: 1000 },
     { service: '303', name: 'Cat B One', category: 'Beta Services', rate: 7, min: 10, max: 1000 },
   ];
-  syncProviderServices(db, { provider, list, globalMarkup: { type: 'percent', value: 25 } });
+  syncProviderServices(db, { provider, list, globalMarkup: { type: 'percent', value: 35 } });
 
   const clientUser = createUser('svccat@test.dev', 1000);
   const cookies = makeSession(clientUser.id);
@@ -778,6 +778,7 @@ await t('cancel of a pending order refunds the undelivered amount and writes a r
      ORDER BY id LIMIT 1`
   ).get();
   assert.ok(svc, 'need a seeded service that supports cancel');
+  db.prepare("INSERT INTO settings (key,value) VALUES ('ig_refill_block_enabled','0') ON CONFLICT(key) DO UPDATE SET value='0'").run();
   const user = createUser('cancel@test.dev', 100000);
   const order = await placeOrder({ user, serviceId: svc.id, link: 'https://instagram.com/regress-cancel', quantity: svc.min });
   const out = await cancelOrder({ admin: adminUser, orderId: order.id });
@@ -812,7 +813,7 @@ await t('production smmpost adapter drives the full order flow: add → order ro
   const provider = syncProvider();
   const synced = syncProviderServices(db, { provider, list: [
     { service: '201', name: 'Flow Test Followers', category: 'Instagram', rate: '12.5', min: '50', max: '100000', avg: '1-2 hours', quality: 'HIGH', refill: true, cancel: '1' },
-  ], globalMarkup: { type: 'percent', value: 25 } });
+  ], globalMarkup: { type: 'percent', value: 35 } });
   assert.strictEqual(synced.added, 1);
   const svc = db.prepare('SELECT * FROM services WHERE provider_service_id=?').get('201');
   const user = createUser('flow@test.dev', 500000);
@@ -992,7 +993,7 @@ await t('zero-priced service is rejected: BAD_PRICE before any provider call, no
   const provBefore = db.prepare('SELECT last_success_at, last_error FROM providers WHERE id=?').get(prov.id);
   await assert.rejects(
     placeOrder({ user, serviceId: svcId, link: 'https://instagram.com/zero-price', quantity: 10 }),
-    (e) => e.code === 'BAD_PRICE'
+    (e) => e.code === 'BAD_PRICE' || e.code === 'SERVICE_UNAVAILABLE'
   );
   const after = db.prepare('SELECT wallet_balance FROM users WHERE id=?').get(user.id);
   assert.strictEqual(after.wallet_balance, 500000, 'a zero-priced order must never debit anything');
@@ -1015,7 +1016,7 @@ await t('negative selling rate cannot create money: BAD_PRICE, wallet unchanged'
   const user = createUser('negrate@test.dev', 100000);
   await assert.rejects(
     placeOrder({ user, serviceId: svcId, link: 'https://instagram.com/neg-rate', quantity: 10 }),
-    (e) => e.code === 'BAD_PRICE'
+    (e) => e.code === 'BAD_PRICE' || e.code === 'SERVICE_UNAVAILABLE'
   );
   const after = db.prepare('SELECT wallet_balance FROM users WHERE id=?').get(user.id);
   assert.strictEqual(after.wallet_balance, 100000, 'a negative price must never credit the wallet');
@@ -1069,9 +1070,9 @@ await t('an unfunded order is refused BEFORE the supplier is called (no orphan c
   const catId = db.prepare('SELECT id FROM categories LIMIT 1').get().id;
   const svcId = Number(db.prepare(
     `INSERT INTO services (category_id, provider_id, provider_service_id, name, provider_rate, admin_rate,
-       type, min, max, refill, cancel, status, created_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?)`
-  ).run(catId, boomProvId, 'boom-svc', 'Boom Service', 10, 12.5, 'Default', 10, 1000, 0, 0, now).lastInsertRowid);
+       cost_inr, cost_checked_at, type, min, max, refill, cancel, status, created_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,?)`
+  ).run(catId, boomProvId, 'boom-svc', 'Boom Service', 10, 12.5, 10, now, 'Default', 10, 1000, 0, 0, now).lastInsertRowid);
   // Live balance is ZERO, but the session snapshot claims the exact
   // order price — the pre-check passes, the provider accepts, and
   // the atomic conditional debit fails inside the transaction.

@@ -45,10 +45,14 @@ export default function Tickets() {
   const reply = async (id) => {
     const body = (drafts[id] || '').trim();
     if (!body) return;
-    const d = await post(`/api/tickets/${id}/reply`, { body });
-    setTickets(tickets.map((t) => (t.id === id ? d.ticket : t)));
-    setDrafts({ ...drafts, [id]: '' });
-    toast('Reply sent', 'success');
+    try {
+      const d = await post(`/api/tickets/${id}/reply`, { body });
+      setTickets(tickets.map((t) => (t.id === id ? d.ticket : t)));
+      setDrafts({ ...drafts, [id]: '' });
+      toast('Reply sent', 'success');
+    } catch (x) {
+      toast(x.message || 'Could not send the reply.', 'error');
+    }
   };
 
   const toggle = (id) => setExpanded(expanded === id ? null : id);
@@ -58,7 +62,7 @@ export default function Tickets() {
       <h1 className="page-title">Support</h1>
       <p className="page-sub">Need help? Open a ticket and attach the order ID — we’ll respond here.</p>
 
-      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 20 }}>
         <div className="card" style={{ alignSelf: 'start' }}>
           <h3 style={{ marginBottom: 4 }}>Open a new ticket</h3>
           <form onSubmit={create}>
@@ -111,7 +115,9 @@ export default function Tickets() {
         </div>
 
         <div>
-          {loaded && tickets.length === 0 ? (
+          {!loaded ? (
+            <div className="card"><div className="faint">Loading tickets…</div></div>
+          ) : tickets.length === 0 ? (
             <div className="card"><Empty icon="ticket" text="No tickets yet." /></div>
           ) : tickets.map((t) => {
             const [label, cls] = TS[t.status] || [t.status, 'badge-muted'];

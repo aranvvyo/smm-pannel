@@ -13,6 +13,9 @@ import { Icon } from '../ui.jsx';
 
 const HeroCanvas = lazy(() => import('./HeroCanvas.jsx'));
 
+// Optional custom hero model (glTF/GLB) URL, set at build time via VITE_HERO_MODEL_URL.
+const HERO_MODEL_URL = import.meta.env.VITE_HERO_MODEL_URL || '';
+
 function webglAvailable() {
   try {
     const c = document.createElement('canvas');

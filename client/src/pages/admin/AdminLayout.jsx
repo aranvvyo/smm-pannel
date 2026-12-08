@@ -47,7 +47,7 @@ export default function AdminLayout() {
     <div className="admin-wrap">
       <aside className={'admin-side' + (open ? ' open' : '')}>
         <Link to="/" className="logo" style={{ margin: '6px 10px 14px' }}>
-          <span className="logo-mark"><Icon name="logo" size={18} stroke={2} style={{ color: '#fff' }} /></span>
+          <span className="logo-mark"><Icon name="logo" size={18} stroke={2} /></span>
           InstaSMM
           <span className="badge badge-danger" style={{ marginLeft: 4 }}>Admin</span>
         </Link>

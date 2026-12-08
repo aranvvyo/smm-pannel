@@ -114,7 +114,7 @@ function createProvider(name) {
   const now = Date.now();
   const id = db.prepare(
     `INSERT INTO providers (name, adapter, api_url, api_key, active, currency, markup_type, markup_value, created_at, updated_at)
-     VALUES (?, 'smmpost', 'https://api.example.com/smm', 'sk-cats-1', 1, 'USD', 'percent', 25, ?, ?)`
+     VALUES (?, 'smmpost', 'https://api.example.com/smm', 'sk-cats-1', 1, 'INR', 'percent', 35, ?, ?)`
   ).run(name, now, now).lastInsertRowid;
   return db.prepare('SELECT * FROM providers WHERE id=?').get(id);
 }
@@ -130,8 +130,8 @@ function createService({ categoryId, providerId, serviceId, name, rate = 5 }) {
   const now = Date.now();
   db.prepare(
     `INSERT INTO services (category_id, provider_id, provider_service_id, name, provider_rate, admin_rate,
-       min, max, status, created_at) VALUES (?,?,?,?,?,?,?,?,1,?)`
-  ).run(categoryId, providerId, serviceId, name, rate, applyMarkup(rate, 'percent', 25), 10, 1000, now);
+       markup_type, markup_value, cost_inr, cost_checked_at, min, max, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,?)`
+  ).run(categoryId, providerId, serviceId, name, rate, applyMarkup(rate, 'percent', 35), 'percent', 35, rate, now, 10, 1000, now);
   return db.prepare('SELECT * FROM services WHERE provider_service_id=?').get(serviceId);
 }
 
@@ -154,8 +154,8 @@ function createLegacyOrphanService({ categoryId, providerId, serviceId, name, ra
     legacy.exec('PRAGMA foreign_keys = OFF');
     legacy.prepare(
       `INSERT INTO services (category_id, provider_id, provider_service_id, name, provider_rate, admin_rate,
-         min, max, status, created_at) VALUES (?,?,?,?,?,?,?,?,1,?)`
-    ).run(categoryId, providerId, serviceId, name, rate, applyMarkup(rate, 'percent', 25), 10, 1000, Date.now());
+         markup_type, markup_value, cost_inr, cost_checked_at, min, max, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,?)`
+    ).run(categoryId, providerId, serviceId, name, rate, applyMarkup(rate, 'percent', 35), 'percent', 35, rate, Date.now(), 10, 1000, Date.now());
   } finally {
     legacy.close();
   }
@@ -346,9 +346,9 @@ await t('repeated provider syncs create no duplicate category rows', async () =>
     { service: 'd1', name: 'Dup One', category: 'Dedup Category', rate: 5, min: 10, max: 1000 },
     { service: 'd2', name: 'Dup Two', category: 'Dedup Category', rate: 6, min: 10, max: 1000 },
   ];
-  syncProviderServices(db, { provider, list, globalMarkup: { type: 'percent', value: 25 } });
-  syncProviderServices(db, { provider, list, globalMarkup: { type: 'percent', value: 25 } });
-  syncProviderServices(db, { provider, list, globalMarkup: { type: 'percent', value: 25 } });
+  syncProviderServices(db, { provider, list, globalMarkup: { type: 'percent', value: 35 } });
+  syncProviderServices(db, { provider, list, globalMarkup: { type: 'percent', value: 35 } });
+  syncProviderServices(db, { provider, list, globalMarkup: { type: 'percent', value: 35 } });
   const rows = db.prepare('SELECT * FROM categories WHERE slug=?').all(categoryKey('Dedup Category'));
   assert.strictEqual(rows.length, 1, 'three syncs of the same category must yield ONE category row');
   const svcCount = db.prepare('SELECT COUNT(*) c FROM services WHERE category_id=?').get(rows[0].id).c;

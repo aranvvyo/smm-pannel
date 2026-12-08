@@ -191,7 +191,7 @@ console.log('E3 — catalog / category availability (the New Order data path)');
 
 await t('E3: services synced under the env-managed provider appear in the client catalog', async () => {
   const provider = managedProviderRow();
-  const out = syncProviderServices(db, { provider, list: SERVICE_LIST, globalMarkup: { type: 'percent', value: 25 } });
+  const out = syncProviderServices(db, { provider, list: SERVICE_LIST, globalMarkup: { type: 'percent', value: 25 }, fxRate: 100 });
   assert.strictEqual(out.added, 1, 'the synthetic service must be synced');
   const r = await call(clientServicesRouter, { method: 'GET', url: '/', cookies: clientCookies });
   assert.strictEqual(r.statusCode, 200, JSON.stringify(r.body));

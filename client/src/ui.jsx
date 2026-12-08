@@ -1,12 +1,18 @@
 // UI helpers & shared micro-components.
-import { useState, useEffect, useCallback, createContext, useContext } from 'react';
+import { useState, useEffect, useCallback, createContext, useContext, useId } from 'react';
 
-export const fmtInr = (paise, digits = 2) =>
-  '₹' + (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+// Negative amounts put the minus before the symbol ("-₹500.00"), matching the
+// server formatter; a null/undefined value renders as zero instead of "₹NaN".
+export const fmtInr = (paise, digits = 2) => {
+  const n = Number(paise);
+  const value = Number.isFinite(n) ? n / 100 : 0;
+  return (value < 0 ? '-' : '') + '₹' + Math.abs(value).toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+};
 
 export const fmtUsd = (floatStrOrNum) => {
   const n = Number(floatStrOrNum);
-  return Number.isFinite(n) ? '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '$0.00';
+  if (!Number.isFinite(n)) return '$0.00';
+  return (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
 // Format a subunit-less rate (e.g. exchange rate 100 → "₹100.00").
@@ -310,8 +316,10 @@ export function useCountUp(target, duration = 900) {
 }
 
 /* ---- Tiny SVG line/bar charts ---- */
-export function LineChart({ data, labelKey = 'day', valueKey = 'profitInr', height = 180, color = '#10b981' }) {
+export function LineChart({ data, labelKey = 'day', valueKey = 'profitInr', height = 180, color = '#10b981', formatValue = (v) => String(v), ariaLabel = 'Line chart' }) {
   const W = 600, H = height, P = 28;
+  const gradientId = `line-fill-${useId().replace(/:/g, '')}`;
+  if (!data.length) return <div className="chart-empty faint" role="img" aria-label={`${ariaLabel} — no data yet`}>No data yet.</div>;
   const vals = data.map((d) => Number(d[valueKey]) || 0);
   const max = Math.max(...vals, 1);
   const min = Math.min(...vals, 0);
@@ -321,9 +329,9 @@ export function LineChart({ data, labelKey = 'day', valueKey = 'profitInr', heig
   const pts = data.map((d, i) => `${x(i)},${y(Number(d[valueKey]) || 0)}`).join(' ');
   const area = data.length > 1 ? `${pts} ${x(data.length - 1)},${H - P} ${x(0)},${H - P}` : '';
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="chart" role="img">
+    <svg viewBox={`0 0 ${W} ${H}`} className="chart" role="img" aria-label={ariaLabel}>
       <defs>
-        <linearGradient id="areafill" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor={color} stopOpacity="0.35" />
           <stop offset="100%" stopColor={color} stopOpacity="0.02" />
         </linearGradient>
@@ -331,9 +339,13 @@ export function LineChart({ data, labelKey = 'day', valueKey = 'profitInr', heig
       {[0.25, 0.5, 0.75].map((f) => (
         <line key={f} x1={P} x2={W - P} y1={H - P * 2 * f - P} y2={H - P * 2 * f - P} stroke="var(--chart-grid)" strokeDasharray="3 4" />
       ))}
-      {data.length > 1 && <polygon points={area} fill="url(#areafill)" />}
+      <line x1={P} x2={W - P} y1={H - P} y2={H - P} stroke="var(--chart-grid)" />
+      {data.length > 1 && <polygon points={area} fill={`url(#${gradientId})`} />}
       {data.length > 1 && <polyline points={pts} fill="none" stroke={color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />}
-      {data.map((d, i) => <circle key={i} cx={x(i)} cy={y(Number(d[valueKey]) || 0)} r="3" fill={color}><title>{d[labelKey]}</title></circle>)}
+      {data.map((d, i) => {
+        const value = Number(d[valueKey]) || 0;
+        return <circle key={i} cx={x(i)} cy={y(value)} r="3" fill={color}><title>{`${d[labelKey]}: ${formatValue(value)}`}</title></circle>;
+      })}
       {data.map((d, i) => (i % Math.ceil(data.length / 6) === 0) && (
         <text key={i} x={x(i)} y={H - 10} textAnchor="middle">{String(d[labelKey]).slice(5)}</text>
       ))}
@@ -341,23 +353,27 @@ export function LineChart({ data, labelKey = 'day', valueKey = 'profitInr', heig
   );
 }
 
-export function BarChart({ data, valueKey = 'depositsInr', height = 180, color = '#34d399' }) {
+export function BarChart({ data, labelKey = 'day', valueKey = 'depositsInr', height = 180, color = '#34d399', formatValue = (v) => String(v), ariaLabel = 'Bar chart' }) {
+  if (!data.length) return <div className="chart-empty faint" role="img" aria-label={`${ariaLabel} — no data yet`}>No data yet.</div>;
   const W = 600, H = height, P = 28;
   const vals = data.map((d) => Number(d[valueKey]) || 0);
   const max = Math.max(...vals, 1);
-  const bw = (W - P * 2) / Math.max(1, data.length) * 0.62;
+  const slot = (W - P * 2) / Math.max(1, data.length);
+  const bw = slot * 0.62;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="chart" role="img">
+    <svg viewBox={`0 0 ${W} ${H}`} className="chart" role="img" aria-label={ariaLabel}>
       {[0.25, 0.5, 0.75].map((f) => (
         <line key={f} x1={P} x2={W - P} y1={H - P * 2 * f - P} y2={H - P * 2 * f - P} stroke="var(--chart-grid)" strokeDasharray="3 4" />
       ))}
+      <line x1={P} x2={W - P} y1={H - P} y2={H - P} stroke="var(--chart-grid)" />
       {data.map((d, i) => {
-        const bh = ((Number(d[valueKey]) || 0) / max) * (H - P * 2);
-        const cx = P + (i * (W - P * 2)) / data.length + ((W - P * 2) / data.length - bw) / 2;
-        return <rect key={i} x={cx} y={H - P - bh} width={bw} height={Math.max(bh, 1)} rx="4" fill={color} opacity="0.85"><title>{`${d.day}: ${d[valueKey]}`}</title></rect>;
+        const value = Number(d[valueKey]) || 0;
+        const bh = (value / max) * (H - P * 2);
+        const cx = P + i * slot + (slot - bw) / 2;
+        return <rect key={i} x={cx} y={H - P - bh} width={bw} height={Math.max(bh, 1)} rx="4" fill={color} opacity="0.85"><title>{`${d[labelKey]}: ${formatValue(value)}`}</title></rect>;
       })}
       {data.map((d, i) => (i % Math.ceil(data.length / 6) === 0) && (
-        <text key={i} x={P + (i * (W - P * 2)) / data.length} y={H - 10} textAnchor="middle">{String(d.day).slice(5)}</text>
+        <text key={i} x={P + i * slot + slot / 2} y={H - 10} textAnchor="middle">{String(d[labelKey]).slice(5)}</text>
       ))}
     </svg>
   );

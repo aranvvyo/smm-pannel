@@ -99,7 +99,7 @@ export default function AdminSettings() {
       {/* Apirone section — credentials entered here are stored server-side
           (write-only, never returned by any API) and are required for real
           crypto payments. Without them, deposits run in simulated mode. */}
-      <div className="card" style={{ maxWidth: 560 }}>
+      <div className="card" style={{ maxWidth: 560, marginTop: 16 }}>
         <div className="flex between" style={{ marginBottom: 12 }}>
           <b style={{ color: 'var(--text)' }}>Apirone crypto payments</b>
           {sim
@@ -135,7 +135,7 @@ export default function AdminSettings() {
 
         <div className="flex" style={{ gap: 8, marginTop: 14 }}>
           <button className="btn btn-primary" onClick={saveApirone} disabled={busy}>{busy ? 'Saving…' : 'Save Apirone credentials'}</button>
-          <button className="btn" onClick={testApirone} disabled={testBusy || !apirone?.configured}>
+          <button className="btn btn-outline" onClick={testApirone} disabled={testBusy || !apirone?.configured}>
             {testBusy ? 'Testing…' : 'Test connection'}
           </button>
         </div>
@@ -145,7 +145,7 @@ export default function AdminSettings() {
         </p>
       </div>
 
-      <form onSubmit={save} className="card" style={{ maxWidth: 560 }}>
+      <form onSubmit={save} className="card" style={{ maxWidth: 560, marginTop: 16 }}>
         <label className="label">USD to INR exchange rate</label>
         <input className="input" type="number" min="1" value={s.exchange_rate} onChange={setNum('exchange_rate')} />
         <p className="faint" style={{ fontSize: '0.85rem', marginTop: 6 }}>

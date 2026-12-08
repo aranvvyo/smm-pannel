@@ -17,7 +17,7 @@ const {default:router}=await import('../server/routes/client.orders.js');
 const {default:webhooks}=await import('../server/routes/webhooks.js');
 const {default:express}=await import('express'),{default:cookieParser}=await import('cookie-parser');
 const db=getDb(),user=db.prepare("SELECT * FROM users WHERE role='client' LIMIT 1").get();
-const service=db.prepare('SELECT * FROM services LIMIT 1').get(),provider=db.prepare('SELECT * FROM providers WHERE id=?').get(service.provider_id);
+const service=db.prepare("SELECT * FROM services WHERE name NOT LIKE '%Instagram%' ORDER BY id LIMIT 1").get(),provider=db.prepare('SELECT * FROM providers WHERE id=?').get(service.provider_id);
 db.prepare("UPDATE providers SET adapter='refillfixture',active=1 WHERE id=?").run(provider.id);
 db.prepare('UPDATE services SET refill=1 WHERE id=?').run(service.id);
 let calls=0,behavior=async()=>({refill:987}),upstreamStatus='COMPLETED';

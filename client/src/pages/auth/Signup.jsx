@@ -34,7 +34,7 @@ export default function Signup() {
     <div className="auth-wrap anime-page">
       <form className="card card-gradient auth-card" onSubmit={submit}>
         <div style={{ textAlign: 'center', marginBottom: 18 }}>
-          <span className="logo" style={{ justifyContent: 'center' }}><span className="logo-mark"><Icon name="logo" size={18} stroke={2} style={{ color: '#fff' }} /></span>InstaSMM</span>
+          <span className="logo" style={{ justifyContent: 'center' }}><span className="logo-mark"><Icon name="logo" size={18} stroke={2} /></span>InstaSMM</span>
           <h1 className="page-title" style={{ fontSize: '1.5rem', marginTop: 14 }}>Create your account</h1>
           <p className="muted" style={{ fontSize: '0.95rem' }}>Free to join — pay only for what you order.</p>
         </div>

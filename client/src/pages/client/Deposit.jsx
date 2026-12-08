@@ -101,7 +101,9 @@ export default function Deposit() {
       const payload = invoice.currency === 'LTC'
         ? `litecoin:${invoice.address}?amount=${coin}`
         : invoice.address;
-      QRCode.toDataURL(payload, { width: 180, margin: 1, color: { dark: '#e2e8f0', light: '#0f172a' } })
+      // Standard dark-on-white code: scanners read it in both themes (an inverted
+      // dark-background code is refused by some wallet apps).
+      QRCode.toDataURL(payload, { width: 180, margin: 1, color: { dark: '#0f172a', light: '#ffffff' } })
         .then(setQrDataUrl)
         .catch(() => setQrDataUrl(''));
     }

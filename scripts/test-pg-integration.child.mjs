@@ -110,7 +110,7 @@ function createUser(email, balancePaise) {
 function firstDemoService() {
   const svc = db.prepare(
     `SELECT * FROM services
-     WHERE provider_id = (SELECT id FROM providers WHERE adapter='demo') AND status=1
+     WHERE provider_id = (SELECT id FROM providers WHERE adapter='demo') AND status=1 AND refill=0
      ORDER BY id LIMIT 1`
   ).get();
   assert.ok(svc, 'seeded demo service missing — SMM_TEST=1 seeding must be active');
@@ -173,7 +173,7 @@ await t('provider create + list: credentials stored server-side, response masked
     body: {
       name: 'PG Provider', adapter: 'smmpost',
       api_url: 'https://api.example.com/smm', api_key: 'sk-pg-integration',
-      active: 1, currency: 'USD', markup_type: 'percent', markup_value: 20,
+      active: 1, currency: 'USD', markup_type: 'percent', markup_value: 35,
     },
     cookies: adminCookies,
   });

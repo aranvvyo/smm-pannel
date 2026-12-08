@@ -149,7 +149,7 @@ try {
       body: {
         name: PROVIDER_NAME, adapter: 'smmpost',
         api_url: PROVIDER_URL, api_key: PROVIDER_KEY,
-        active: 1, currency: 'USD', markup_type: 'percent', markup_value: 20,
+        active: 1, currency: 'USD', markup_type: 'percent', markup_value: 35,
       },
     });
     assert.strictEqual(r.status, 201, 'create failed: ' + JSON.stringify(r.data));

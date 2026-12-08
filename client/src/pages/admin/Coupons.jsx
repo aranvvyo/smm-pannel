@@ -9,17 +9,24 @@ export default function AdminCoupons() {
   const [coupons, setCoupons] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [edit, setEdit] = useState(null);
+  const [busy, setBusy] = useState(false);
 
   const load = async () => { setCoupons((await get('/api/admin/coupons')).coupons); setLoaded(true); };
   useEffect(() => { load(); }, []);
 
   const save = async (e) => {
     e.preventDefault();
+    if (busy) return;
     const b = { ...edit };
-    if (b.starts_at === '') b.starts_at = undefined;
-    if (b.expires_at === '') b.expires_at = undefined;
+    // datetime-local carries the admin's local wall clock; send an exact instant
+    // so a server in another timezone stores the window that was actually picked.
+    b.starts_at = b.starts_at ? new Date(b.starts_at).toISOString() : undefined;
+    b.expires_at = b.expires_at ? new Date(b.expires_at).toISOString() : undefined;
     if (b.usage_limit === '') b.usage_limit = undefined;
+    // Percent is a plain number; fixed_inr is stored in paise.
+    b.value = b.type === 'fixed_inr' ? Math.round(Number(b.value) * 100) : Number(b.value);
     b.active = Number(b.active);
+    setBusy(true);
     try {
       if (edit.id) {
         await patch(`/api/admin/coupons/${edit.id}`, b);
@@ -29,7 +36,7 @@ export default function AdminCoupons() {
         toast('Coupon created.', 'success');
       }
       setEdit(null); load();
-    } catch (x) { toast(x.message, 'error'); }
+    } catch (x) { toast(x.message, 'error'); } finally { setBusy(false); }
   };
 
   const remove = async (c) => {
@@ -38,11 +45,20 @@ export default function AdminCoupons() {
     catch (x) { toast(x.message, 'error'); }
   };
 
+  // Epoch → the local "YYYY-MM-DDTHH:mm" that a datetime-local input expects.
+  const toLocalInput = (ms) => {
+    const d = new Date(ms);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
   const openEdit = (c) => setEdit({
-    id: c.id, code: c.code, type: c.type, value: c.value,
+    id: c.id, code: c.code, type: c.type,
+    // Fixed discounts are stored in paise; the field is labelled in rupees.
+    value: c.type === 'fixed_inr' ? c.value / 100 : c.value,
     min_order: c.min_order_inr / 100,
-    starts_at: c.starts_at ? new Date(c.starts_at).toISOString().slice(0, 16) : '',
-    expires_at: c.expires_at ? new Date(c.expires_at).toISOString().slice(0, 16) : '',
+    starts_at: c.starts_at ? toLocalInput(c.starts_at) : '',
+    expires_at: c.expires_at ? toLocalInput(c.expires_at) : '',
     usage_limit: c.usage_limit ?? '', active: c.active,
   });
 
@@ -159,7 +175,7 @@ export default function AdminCoupons() {
             </p>
             <div className="flex" style={{ justifyContent: 'flex-end', gap: 10 }}>
               <button type="button" className="btn btn-ghost" onClick={() => setEdit(null)}>Cancel</button>
-              <button className="btn btn-primary">{edit.id ? 'Save changes' : 'Create coupon'}</button>
+              <button className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : edit.id ? 'Save changes' : 'Create coupon'}</button>
             </div>
           </form>
         </Modal>

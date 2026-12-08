@@ -64,7 +64,7 @@ export default function AdminOrders() {
           <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
             <table>
               <thead>
-                <tr><th>Order</th><th>Client</th><th>Service</th><th>Qty</th><th>Amount</th><th>Base</th><th>Status</th><th>Progress</th><th>Created (IST)</th><th></th></tr>
+                <tr><th>Order</th><th>Client</th><th>Service</th><th>Qty</th><th>Amount</th><th>Base</th><th>Status</th><th>Delivered</th><th>Created (IST)</th><th></th></tr>
               </thead>
               <tbody>
                 {orders.map((o) => (
@@ -76,7 +76,11 @@ export default function AdminOrders() {
                     <td>{fmtInr(o.price_inr)}</td>
                     <td className="faint">{fmtInr(o.base_cost_inr)}</td>
                     <td><StatusBadge status={o.status} /></td>
-                    <td className="faint">{Number(o.start_count || 0).toLocaleString()}/{Number(o.remains || 0).toLocaleString()}</td>
+                    <td className="faint">
+                      {Number(o.quantity) > 0
+                        ? `${Math.max(0, Number(o.quantity) - Number(o.remains || 0)).toLocaleString()}/${Number(o.quantity).toLocaleString()}`
+                        : '—'}
+                    </td>
                     <td className="faint">{o.created_at_ist}</td>
                     <td>
                       <div className="flex">
