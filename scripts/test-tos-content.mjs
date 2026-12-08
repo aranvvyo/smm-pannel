@@ -36,7 +36,7 @@ check('previously published terms kept in full (14 sections)', PREVIOUS_TERMS_SE
 check('previous terms keep the crypto payment section', PREVIOUS_TERMS_SECTIONS.some((s) => s.title.startsWith('10. Cryptocurrency')));
 check('footer links to /terms', layout.includes('to="/terms"'));
 check('signup requires acceptance and links to /terms', signup.includes('<Link to="/terms">') && signup.includes('Terms & Conditions to continue'));
-check('server returns the SPA for direct /terms URL (catch-all → index.html)', /app\.get\('\*'[\s\S]{0,200}?sendFile\(dist \+ '\/index\.html'\)/.test(server));
+check('server returns the SPA for direct /terms URL (catch-all → index.html with per-route SEO tags)', /app\.get\('\*'[\s\S]{0,400}?readIndexHtml\(dist \+ '\/index\.html'\)[\s\S]{0,400}?applySeo\(html, req\.path\)/.test(server));
 
 console.log(`\nterms of service content: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

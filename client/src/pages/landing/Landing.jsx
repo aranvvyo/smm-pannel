@@ -5,6 +5,7 @@ import { get } from '../../api.js';
 import { useCountUp, Icon, ThemeToggle } from '../../ui.jsx';
 // The pinned scroll stage is tiny; it lazy-loads the (large) 3D chunk itself.
 import ScrollShowcase from '../../components/ScrollShowcase.jsx';
+import { LogoMark } from '../../components/Logo.jsx';
 
 // The 3D badge carousel (three.js + React Three Fiber + drei) is code-split, so
 // the homepage paints before any 3D code downloads. The WebGL-unavailable,
@@ -134,7 +135,7 @@ export default function Landing() {
       <nav className="nav landing-nav">
         <div className="container">
           <div className="nav-inner">
-            <span className="logo"><span className="logo-mark"><Icon name="logo" size={18} stroke={2} /></span>InstaSMM</span>
+            <Link to="/" className="logo" aria-label="InstaSMM home"><LogoMark size={30} />InstaSMM</Link>
             <div className="nav-links-landing">
               <a href="#services">Services</a>
               <a href="#how-it-works">How It Works</a>
@@ -300,6 +301,39 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* Crypto-deposit keyword section. Short, human-readable copy that covers
+          the "crypto deposit SMM panel" search intent and links to the policy
+          pages, so the homepage is not only marketing cards. */}
+      <section className="section container" id="crypto-deposits">
+        <div className="section-head">
+          <span className="eyebrow">Crypto deposits</span>
+          <h2 className="section-title">Crypto deposit SMM panel</h2>
+          <p className="section-sub">
+            Top up with USDT or Litecoin and start your first order in minutes — no card, no bank delay.
+          </p>
+        </div>
+        <div className="card seo-panel">
+          <p>
+            InstaSMM is a <b>crypto deposit SMM panel</b>: you fund your wallet with Litecoin (LTC),
+            USDT on BEP20 or USDT on ERC20, and that balance buys Instagram followers, likes and views,
+            plus YouTube, TikTok, Telegram, Twitter and Facebook services at per-1,000 rates. Every
+            invoice gets its own deposit address, and a confirmed payment is credited to your INR wallet
+            and recorded in a transparent ledger.
+          </p>
+          <p>
+            Orders run automatically through multiple provider APIs, 24 hours a day. Choose a service,
+            paste your link, set the quantity and apply a coupon at checkout — then watch the start count
+            and remaining quantity update live on your orders page. Each service shows its rate, minimum
+            and estimated speed before you order, so the price you see is the price you pay.
+          </p>
+          <div className="flex" style={{ flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
+            <Link to={cta} className="btn btn-primary btn-sm">Create an account</Link>
+            <Link to="/terms" className="btn btn-outline btn-sm">Terms of service</Link>
+            <Link to="/refund-policy" className="btn btn-outline btn-sm">Refund policy</Link>
+          </div>
+        </div>
+      </section>
+
       {/* Security */}
       <section className="section container" id="security">
         <div className="section-head">
@@ -345,7 +379,7 @@ export default function Landing() {
       <footer className="site-footer">
         <div className="container">
           <span className="logo" style={{ justifyContent: 'center', marginBottom: 10 }}>
-            <span className="logo-mark"><Icon name="logo" size={15} stroke={2} /></span>
+            <LogoMark size={30} />
             InstaSMM
           </span>
           <div className="faint">

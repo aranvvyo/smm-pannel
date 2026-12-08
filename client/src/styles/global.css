@@ -224,13 +224,21 @@ tbody tr:hover { background: rgba(16,185,129,0.06); }
 .nav-inner { display: flex; align-items: center; gap: 12px; height: 56px; }
 @media (min-width: 640px) { .nav-inner { height: 62px; gap: 18px; } }
 .logo { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 1.1rem; color: var(--text); letter-spacing: -0.02em; text-decoration: none !important; }
-.logo .logo-mark {
-  width: 30px; height: 30px; border-radius: 9px; background: var(--grad);
-  display: grid; place-items: center; box-shadow: var(--glow); flex-shrink: 0;
+/* Brand mark: the inline SVG (components/Logo.jsx) carries its own gradient,
+   gloss and radius; the wrapper only handles layout, and the glow is drawn on
+   the SVG so it follows the rounded shape instead of a boxy shadow. */
+.logo .logo-mark { display: inline-grid; place-items: center; flex-shrink: 0; }
+.logo-svg {
+  display: block; width: 30px; height: 30px; border-radius: 9px;
+  filter: drop-shadow(0 3px 8px rgba(99, 102, 241, 0.34));
 }
+[data-theme="light"] .logo-svg { filter: drop-shadow(0 2px 6px rgba(79, 70, 229, 0.24)); }
+.site-footer .logo-svg { width: 26px; height: 26px; }
+.auth-logo .logo-svg { width: 34px; height: 34px; }
 @media (min-width: 640px) {
   .logo { font-size: 1.15rem; }
-  .logo .logo-mark { width: 32px; height: 32px; border-radius: 10px; }
+  .logo-svg { width: 32px; height: 32px; }
+  .auth-logo .logo-svg { width: 36px; height: 36px; }
 }
 
 /* Desktop nav links — hidden on small/tablet screens. Only shown once there is
@@ -2118,3 +2126,23 @@ td.mono, .card-value, .su-total b { font-variant-numeric: tabular-nums; }
 }
 .observation-pair > p { margin: 0; color: var(--muted); font-size: 0.88rem; }
 .observation-pair details { width: 100%; text-align: left; }
+
+/* ---------- Brand gradient tokens for the logo mark ---------- */
+/* Declared after :root so they simply add to the existing token set; the mark
+   reads them through inline SVG stops, which is why they must be colours. */
+:root { --logo-a: #6366f1; --logo-b: #22d3ee; }
+[data-theme="light"] { --logo-a: #4f46e5; --logo-b: #0891b2; }
+
+/* ---------- Homepage SEO band (crypto deposit SMM panel) ---------- */
+/* One readable column of copy: 60–75 characters per line, roomy line-height,
+   and the same card surface as the rest of the page. */
+.seo-panel {
+  max-width: 880px; margin: 24px auto 0; line-height: 1.75;
+  font-size: 0.96rem; color: var(--text-2, var(--muted));
+}
+.seo-panel p { margin: 0; }
+.seo-panel p + p { margin-top: 12px; }
+.seo-panel b { color: var(--text); font-weight: 700; }
+@media (max-width: 640px) {
+  .seo-panel { font-size: 0.92rem; line-height: 1.7; padding: 16px; }
+}

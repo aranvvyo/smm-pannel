@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation, NavLink } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import { usePoll, useToast, fmtInr, Icon, ThemeToggle, ThemeMenuItem } from '../ui.jsx';
 import { get } from '../api.js';
+import { LogoMark } from './Logo.jsx';
 
 export function Layout({ children }) {
   return (
@@ -11,7 +12,7 @@ export function Layout({ children }) {
       <footer className="site-footer">
         <div className="container site-footer-grid">
           <div className="site-footer-brand">
-            <div className="logo"><span className="logo-mark"><Icon name="logo" size={18} stroke={2} /></span>InstaSMM</div>
+            <div className="logo"><LogoMark size={30} />InstaSMM</div>
             <p className="faint">SMM panel with auto-delivery and instant wallet top-ups.</p>
           </div>
           <nav className="site-footer-col" aria-label="Account">
@@ -130,7 +131,7 @@ export function Navbar({ links = [], wallet = null, admin = false }) {
         <div className="nav-inner">
           {/* Logo always first (left) — mobile + desktop. */}
           <Link to={admin ? '/admin' : '/'} className="logo" onClick={closeMobile}>
-            <span className="logo-mark"><Icon name="logo" size={18} stroke={2} /></span>
+            <LogoMark size={30} />
             InstaSMM
           </Link>
 

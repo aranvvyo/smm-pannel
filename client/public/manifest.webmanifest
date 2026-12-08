@@ -1,0 +1,13 @@
+{
+  "name": "InstaSMM — Crypto Deposit SMM Panel",
+  "short_name": "InstaSMM",
+  "description": "Fully automated SMM panel. Buy Instagram, YouTube and TikTok services and pay with crypto.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#eae8e2",
+  "theme_color": "#6366f1",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

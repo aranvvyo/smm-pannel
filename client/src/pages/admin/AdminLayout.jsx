@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast, Icon, ThemeToggle } from '../../ui.jsx';
+import { LogoMark } from '../../components/Logo.jsx';
 
 const NAV = [
   ['/admin', 'chart', 'Dashboard'],
@@ -47,7 +48,7 @@ export default function AdminLayout() {
     <div className="admin-wrap">
       <aside className={'admin-side' + (open ? ' open' : '')}>
         <Link to="/" className="logo" style={{ margin: '6px 10px 14px' }}>
-          <span className="logo-mark"><Icon name="logo" size={18} stroke={2} /></span>
+          <LogoMark size={28} />
           InstaSMM
           <span className="badge badge-danger" style={{ marginLeft: 4 }}>Admin</span>
         </Link>

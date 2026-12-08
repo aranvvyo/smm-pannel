@@ -1,0 +1,19 @@
+User-agent: *
+Allow: /
+
+# Signed-in areas and the API are not content; keep crawlers out.
+Disallow: /admin
+Disallow: /admin/
+Disallow: /dashboard
+Disallow: /order
+Disallow: /orders
+Disallow: /wallet
+Disallow: /deposit
+Disallow: /tickets
+Disallow: /notifications
+Disallow: /profile
+Disallow: /login
+Disallow: /signup
+Disallow: /api/
+
+Sitemap: https://instasmm.store/sitemap.xml

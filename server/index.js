@@ -41,6 +41,7 @@ import adminDiscordLogsRoutes from './routes/admin.discordLogs.js';
 import { setSecurityListener } from './middleware/auth.js';
 import { onSecurityEvent, startDiscordWorker } from './lib/discordLogs.js';
 import { getBackupService } from './lib/dbBackupRuntime.js';
+import { applySeo, readIndexHtml } from './lib/seoMeta.js';
 import adminWithdrawRoutes from './routes/admin.withdraw.js';
 import adminSupplierQueueRoutes from './routes/admin.supplierQueue.js';
 import adminInrDepositRoutes from './routes/admin.inrDeposits.js';
@@ -148,10 +149,17 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 const dist = config.clientDir;
 if (existsSync(dist)) {
   app.use(express.static(dist));
-  // React Router fallback for client & admin SPA routes.
+  // React Router fallback for client & admin SPA routes. The tags in the
+  // served HTML are rewritten per route (title, description, canonical,
+  // og/twitter, robots) so crawlers and link unfurlers see the right page
+  // even without executing the bundle.
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api') || req.path.startsWith('/webhooks')) return next();
-    res.sendFile(dist + '/index.html');
+    const html = readIndexHtml(dist + '/index.html');
+    if (!html) return res.sendFile(dist + '/index.html');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    return res.send(applySeo(html, req.path));
   });
   console.log(`[instasmm] Serving SPA from ${dist}`);
 } else {
