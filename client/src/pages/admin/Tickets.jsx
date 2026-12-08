@@ -14,7 +14,8 @@ export default function AdminTickets() {
   const [loaded, setLoaded] = useState(false);
   const [status, setStatus] = useState('ALL');
   const [expanded, setExpanded] = useState(null);
-  const [reply, setReply] = useState('');
+  // Drafts are per ticket: typing a reply for one must never appear in another.
+  const [drafts, setDrafts] = useState({});
   const [busy, setBusy] = useState(false);
 
   const [err, setErr] = useState('');
@@ -37,12 +38,13 @@ export default function AdminTickets() {
   const setSt = (s) => { setStatus(s); load(s); };
 
   const sendReply = async (t) => {
-    if (!reply.trim()) return;
+    const body = (drafts[t.id] || '').trim();
+    if (!body) return;
     setBusy(true);
     try {
-      const d = await post(`/api/admin/tickets/${t.id}/reply`, { body: reply });
+      const d = await post(`/api/admin/tickets/${t.id}/reply`, { body });
       setTickets((cur) => cur.map((x) => (x.id === t.id ? d.ticket : x)));
-      setReply('');
+      setDrafts((cur) => ({ ...cur, [t.id]: '' }));
       toast('Reply sent.', 'success');
     } catch (x) { toast(x.message, 'error'); } finally { setBusy(false); }
   };
@@ -63,13 +65,15 @@ export default function AdminTickets() {
       <div className="filter-chips">
         {['ALL', 'open', 'pending', 'closed'].map((s) => (
           <button key={s} className={`chip ${status === s ? 'active' : ''}`} onClick={() => setSt(s)}>
-            {s === 'ALL' ? 'All' : s}
+            {s === 'ALL' ? 'All' : (TS[s] || [s])[0]}
           </button>
         ))}
       </div>
 
       {err && <div className="field-error" style={{ margin: '12px 0' }}>{err}</div>}
-      {loaded && tickets.length === 0 ? (
+      {!loaded ? (
+        <div className="card"><div className="faint">Loading tickets…</div></div>
+      ) : tickets.length === 0 ? (
         <div className="card"><Empty icon="ticket" text="No tickets." /></div>
       ) : tickets.map((t) => (
         <div key={t.id} className="card mb" style={{ padding: 0, overflow: 'hidden' }}>
@@ -82,7 +86,7 @@ export default function AdminTickets() {
               </div>
             </div>
             <div className="flex">
-              <span className={`badge ${(TS[t.status] || ['', 'badge-muted'])[1]}`}>{t.status}</span>
+              <span className={`badge ${(TS[t.status] || [t.status, 'badge-muted'])[1]}`}>{(TS[t.status] || [t.status])[0]}</span>
             </div>
           </button>
 
@@ -101,10 +105,11 @@ export default function AdminTickets() {
               ))}
 
               {t.status !== 'closed' && (
-                <div className="flex mt" style={{ marginTop: 16 }}>
-                  <textarea className="textarea" rows={2} value={reply}
-                    onChange={(e) => setReply(e.target.value)} placeholder="Write a reply…" />
-                  <button className="btn btn-primary" disabled={busy} onClick={() => sendReply(t)}>Send</button>
+                <div className="flex wrap mt" style={{ marginTop: 16 }}>
+                  <textarea className="textarea" rows={3} style={{ flex: '1 1 220px', minWidth: 0 }}
+                    value={drafts[t.id] || ''} onChange={(e) => setDrafts({ ...drafts, [t.id]: e.target.value })}
+                    placeholder="Write a reply…" />
+                  <button className="btn btn-primary" disabled={busy || !(drafts[t.id] || '').trim()} onClick={() => sendReply(t)}>Send</button>
                 </div>
               )}
 

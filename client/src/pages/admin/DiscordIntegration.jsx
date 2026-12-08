@@ -53,7 +53,12 @@ export default function DiscordIntegration() {
       const d = await get('/api/admin/discord-logs');
       setCfg(d);
       setLoadError('');
-      setChInputs(Object.fromEntries(Object.values(d.channels).map((c) => [c.kind, { channel_id: c.channel_id, enabled: c.enabled }])));
+      // Keep what the admin has typed: saving or testing one card must not wipe an
+      // unsaved channel ID in another card. Fresh kinds still take server values.
+      setChInputs((prev) => Object.fromEntries(Object.values(d.channels).map((c) => [
+        c.kind,
+        prev?.[c.kind] || { channel_id: c.channel_id, enabled: c.enabled },
+      ])));
     } catch (e) { setLoadError(e.message || 'Could not load Discord settings.'); }
   };
   useEffect(() => { load(); }, []);

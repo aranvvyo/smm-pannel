@@ -53,7 +53,9 @@ export default function AdminLogs() {
       <p className="page-sub">Security events with IST timestamps and client IPs.</p>
       {err && <div className="field-error" style={{ marginBottom: 12 }}>{err}</div>}
 
-      {loaded && logs.length === 0 ? (
+      {!loaded ? (
+        <div className="card"><div className="faint">Loading audit log…</div></div>
+      ) : logs.length === 0 ? (
         <div className="card"><Empty icon="shield" text="No logged events yet." /></div>
       ) : (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>

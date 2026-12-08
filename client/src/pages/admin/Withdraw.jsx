@@ -58,6 +58,7 @@ export default function AdminWithdraw() {
   const [addrBusy, setAddrBusy] = useState(false);
 
   const [loadErr, setLoadErr] = useState('');
+  const [balErr, setBalErr] = useState('');   // balance refresh problem, never a silent freeze
   const [rowErr, setRowErr] = useState({}); // currency → last save error shown on that row
 
   // Saved addresses come from their own request, so a problem with the history
@@ -106,7 +107,11 @@ export default function AdminWithdraw() {
       });
       setBalFail(b.failures || []);
       setUpdatedAt(new Date());
-    } catch { /* keep the last known balances */ } finally {
+      setBalErr('');
+    } catch {
+      // Keep the last known balances, but never let the page imply they are current.
+      setBalErr('Could not refresh balances — showing the last known values.');
+    } finally {
       balInFlight.current = false;
     }
   };
@@ -202,6 +207,9 @@ export default function AdminWithdraw() {
           <span className="faint" style={{ fontSize: '0.8rem', alignSelf: 'center' }}>
             Live · every 30s{updatedAt ? ` · updated ${updatedAt.toLocaleTimeString('en-IN')}` : ''}
           </span>
+        )}
+        {balErr && (
+          <span className="badge badge-warn" style={{ alignSelf: 'center', fontSize: '0.72rem' }}>{balErr}</span>
         )}
         {loadErr && (
           <div className="field-error" style={{ width: '100%' }}>{loadErr}</div>
@@ -324,7 +332,7 @@ export default function AdminWithdraw() {
         )}
         {history.some((w) => w.status === 'failed' && w.error) && (
           <div style={{ padding: '12px 18px' }}>
-            {history.filter((w) => w.status === 'failed').slice(0, 5).map((w) => (
+            {history.filter((w) => w.status === 'failed' && w.error).slice(0, 5).map((w) => (
               <div key={w.id} className="faint" style={{ fontSize: '0.8rem', marginBottom: 4 }}>
                 <b>#{w.id}</b> {w.error}
               </div>
@@ -356,7 +364,11 @@ export default function AdminWithdraw() {
               <span className="muted" style={{ fontSize: '0.8rem', alignSelf: 'center' }}>Nothing has been sent.</span>
             </div>
 
-            {est && (
+            {/* A failed estimate has no fee figures — showing "0" everywhere would read as a free transfer. */}
+            {est && est.ok === false && (
+              <p className="field-error"><Icon name="alert" size={15} /> Gateway estimate failed (HTTP {est.status || '?'}) — nothing was sent and no fee figures are available.</p>
+            )}
+            {est && est.ok !== false && (
               <div className="card" style={{ background: 'var(--bg-elev)', boxShadow: 'none', padding: 14 }}>
                 <div className="flex between"><span className="muted">Send (from wallet)</span><b className="mono">{coinOf(balances[review], c(review).decimals)} {c(review).short}</b></div>
                 <div className="flex between"><span className="muted">Network fee</span><span className="mono">{coinOf(est.fees?.network, c(review).decimals)} {c(review).short} <span className="faint">(est.)</span></span></div>
@@ -364,7 +376,6 @@ export default function AdminWithdraw() {
                   <div className="flex between"><span className="muted">Processing fee</span><span className="mono">{coinOf(est.fees.processing, c(review).decimals)} {c(review).short}</span></div>
                 )}
                 <div className="flex between"><span className="muted">Arrives at address ≈</span><b className="mono">{coinOf(est.net_estimate, c(review).decimals)} {c(review).short}</b></div>
-                {est.ok === false && <p className="field-error"><Icon name="alert" size={15} /> Gateway estimate failed (HTTP {est.status || '?'}) — nothing was sent.</p>}
               </div>
             )}
 
