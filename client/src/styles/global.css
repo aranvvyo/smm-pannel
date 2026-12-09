@@ -2250,10 +2250,15 @@ td.mono, .card-value, .su-total b { font-variant-numeric: tabular-nums; }
   background: none;
   -webkit-background-clip: border-box; background-clip: border-box;
   color: var(--accent-2);
+  -webkit-text-fill-color: currentColor; /* the base rule makes fill transparent for the light gradient */
   filter: none;
   font-family: 'Instrument Serif', Georgia, 'Times New Roman', serif;
   font-style: italic;
   font-weight: 400;
+  /* The serif has one weight and a small x-height, so it read as thin and smaller
+     than the bold headline above it. A little more size fixes most of that. */
+  font-size: 1.14em;
+  line-height: 1;
   letter-spacing: 0;
   padding-right: 0.02em;
 }
