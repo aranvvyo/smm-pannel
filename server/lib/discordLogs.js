@@ -499,7 +499,9 @@ export function buildInrClaimEmbed(p) {
     color: COLORS.warn,
     fields: [
       field('Deposit #', String(p.deposit_id), true),
-      field('Paynote / Order ID', p.order_id || 'Not available', true),
+      field('UPI ID (receiving)', p.upi_id || 'Not set', true),
+      field('Paynote', p.order_id || 'Not available', true),
+      field('Invoice', p.invoice_ref || 'Not given by customer', true),
       field('Customer ID', String(p.user_id), true),
       field('Account', maskEmail(p.email), true),
       field('Customer pays', fmtInr(p.total_paise), true),
@@ -513,9 +515,9 @@ export function buildInrClaimEmbed(p) {
   };
 }
 
-export function enqueueInrClaim(db, { depositId, now = Date.now() }) {
+export function enqueueInrClaim(db, { depositId, upiId = '', now = Date.now() }) {
   const d = db.prepare(
-    `SELECT d.id, d.user_id, d.credit_paise, d.total_paise, d.surcharge_paise, d.order_id, d.status, u.email
+    `SELECT d.id, d.user_id, d.credit_paise, d.total_paise, d.surcharge_paise, d.order_id, d.invoice_ref, d.status, u.email
      FROM inr_deposits d LEFT JOIN users u ON u.id = d.user_id WHERE d.id = ?`
   ).get(depositId);
   if (!d) return { queued: false, reason: 'no_deposit' };
@@ -523,6 +525,8 @@ export function enqueueInrClaim(db, { depositId, now = Date.now() }) {
   const embed = buildInrClaimEmbed({
     deposit_id: d.id,
     order_id: d.order_id,
+    invoice_ref: d.invoice_ref,
+    upi_id: upiId,
     user_id: d.user_id,
     email: d.email,
     total_paise: Number(d.total_paise),

@@ -47,13 +47,15 @@ t('the INR channel is seeded to the owner channel and enabled', () => {
   assert.equal(row.value, '1578146416071548989');
 });
 t('a claim queues one alert with the Paynote and a masked email', () => {
-  const out = D.enqueueInrClaim(db, { depositId, now: 1000 });
+  const out = D.enqueueInrClaim(db, { depositId, upiId: config.vcGetaway.upiId, now: 1000 });
   assert.equal(out.queued, true);
   const row = db.prepare("SELECT kind, payload_json FROM discord_outbox WHERE idem_key=?").get(`inr_claim:${depositId}`);
   assert.equal(row.kind, 'inr');
   assert.ok(row.payload_json.includes(orderId), 'Paynote missing');
   assert.ok(!row.payload_json.includes('payer.name@example.test'), 'full email leaked');
   assert.ok(row.payload_json.includes('Wallet credit'));
+  assert.ok(row.payload_json.includes('mahaloot.store.singh@fam'), 'UPI ID missing');
+  assert.ok(row.payload_json.includes('Invoice'), 'Invoice field missing');
 });
 t('a repeated claim for the same deposit does not add a second alert', () => {
   const again = D.enqueueInrClaim(db, { depositId, now: 2000 });
