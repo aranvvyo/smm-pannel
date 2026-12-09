@@ -928,7 +928,9 @@ input, select, textarea, button { max-width: 100%; }
 .landing-page .hero h1 { text-wrap: balance; }
 .landing-page .hero .grad-text {
   background-image: linear-gradient(115deg, #6ee7b7 0%, #10b981 42%, #22d3ee 100%);
-  filter: drop-shadow(0 0 28px rgba(16, 185, 129, 0.28));
+  -webkit-text-fill-color: transparent;
+  /* No CSS filter here: filter + background-clip:text renders the words dark or
+     blank in WebKit and Firefox. The glow was not worth that. */
 }
 .landing-page .hero-copy > p { max-width: 580px; }
 
@@ -979,6 +981,11 @@ input, select, textarea, button { max-width: 100%; }
 .section-head { text-align: center; margin-bottom: 8px; }
 .section-head .section-sub { margin-left: auto; margin-right: auto; }
 .landing-page .section-title { background: linear-gradient(180deg, #ffffff 30%, #a7f3d0 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* Browsers that cannot clip a background to text show a solid color instead. */
+@supports not ((background-clip: text) or (-webkit-background-clip: text)) {
+  .hero .grad-text, .hero-stat .n { color: #34d399; }
+  .landing-page .section-title { color: #ffffff; }
+}
 
 /* Cards: subtle top sheen and hover lift on the homepage only. */
 .landing-page .card {
