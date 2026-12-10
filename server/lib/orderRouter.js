@@ -10,6 +10,7 @@ import { floorEnforced } from './pricingMode.js';
 import { createAdapter } from './provider.js';
 import { queueOrderForSupplier, processSupplierQueue } from './supplierQueue.js';
 import { notify } from './notifier.js';
+import { refundableAfterPaid } from './orderRefund.js';
 import { enqueueOrderCreated, recordOrderClosed, CLOSED_STATUSES, fxForCharge } from './discordLogs.js';
 import { expireStaleDeposits } from './apirone.js';
 import { logSecurity } from '../middleware/auth.js';
@@ -456,7 +457,7 @@ export async function cancelOrder({ admin, orderId }) {
 
   const now = Date.now();
   const remains = Math.min(Math.max(0, Number(o.quantity)||0), Math.max(0, Number(o.remains) || 0));
-  const refundInr = supportsCancel && remains > 0
+  let refundInr = supportsCancel && remains > 0
     ? Math.round((o.price_inr * remains) / Math.max(1, o.quantity))
     : 0;
 
@@ -472,6 +473,8 @@ export async function cancelOrder({ admin, orderId }) {
       const e = new Error('Only pending/in-progress orders can be canceled.'); e.code = 'BAD_STATUS';
       throw e;   // the catch below rolls back
     }
+    // Never refund past what the customer paid, including earlier manual refunds.
+    refundInr = Math.min(refundInr, refundableAfterPaid(db, o));
     if (refundInr > 0) {
       // Atomic arithmetic: never a read-modify-write of the balance.
       db.prepare('UPDATE users SET wallet_balance = wallet_balance + ?, total_spent_inr = CASE WHEN total_spent_inr >= ? THEN total_spent_inr - ? ELSE 0 END WHERE id=?').run(refundInr, refundInr, refundInr, o.user_id);

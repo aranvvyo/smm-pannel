@@ -1239,6 +1239,22 @@ input, select, textarea, button { max-width: 100%; }
 .vc-track-dot { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 50%; font-size: 0.78rem; background: rgba(255,255,255,0.08); }
 .vc-track-step.done .vc-track-dot { background: var(--success); color: #052e1c; }
 .vc-track-step.current .vc-track-dot { background: var(--warn); color: #3a2500; }
+
+/* Admin Orders: table on wide screens, one card per order below 960px. */
+.orders-cards { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
+@media (min-width: 960px) { .orders-cards { display: none; } }
+@media (max-width: 959px) { .orders-table { display: none; } }
+.order-card { padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); min-width: 0; }
+.order-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.order-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.refund-summary { display: grid; grid-template-columns: 1fr; gap: 6px; margin: 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); }
+.refund-summary div { display: flex; justify-content: space-between; gap: 12px; font-size: 0.9rem; }
+.refund-summary dt { color: var(--muted); }
+.refund-summary dd { margin: 0; }
+.refund-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+.refund-choice .btn { width: 100%; }
+.refund-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.refund-actions .btn { min-height: 44px; }
 .vc-status .dot.pulse { animation: vcDotPulse 1.6s ease-in-out infinite; }
 @keyframes vcDotPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 
