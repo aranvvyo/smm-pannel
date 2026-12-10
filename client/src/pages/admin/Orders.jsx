@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { get, post } from '../../api.js';
 import { useToast, fmtInr, StatusBadge, Empty, Modal } from '../../ui.jsx';
 import { rupeesToPaise } from '../../lib/refundCalculator.js';
+import { OrderLink } from '../../lib/safeLink.jsx';
 
 const STATUSES = ['ALL', 'AMBIGUOUS', 'SUBMITTING', 'REJECTED', 'PENDING', 'IN_PROGRESS', 'COMPLETED', 'PARTIAL', 'CANCELED', 'CANCELLED', 'FAILED', 'REFUNDED'];
 // Orders that must be resolved (reconciled) before any money moves by hand.
@@ -95,17 +96,26 @@ export default function AdminOrders() {
             <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
               <table>
                 <thead>
-                  <tr><th>Order</th><th>Client</th><th>Service</th><th>Qty</th><th>Amount</th><th>Base</th><th>Status</th><th>Delivered</th><th>Created (IST)</th><th></th></tr>
+                  <tr><th>Order</th><th>Client</th><th>Service</th><th>Qty</th><th>Amount</th><th>Status</th><th>Delivered</th><th>Created (IST)</th><th></th></tr>
                 </thead>
                 <tbody>
                   {orders.map((o) => (
                     <tr key={o.id}>
-                      <td className="mono" style={{ color: 'var(--info)', whiteSpace: 'nowrap' }}>{o.order_ref}</td>
+                      <td>
+                        <div className="mono" style={{ color: 'var(--info)', whiteSpace: 'nowrap' }}>{o.order_ref}</div>
+                        <SupplierIds o={o} />
+                      </td>
                       <td>{o.email}</td>
-                      <td>{o.service_name}</td>
+                      <td>
+                        <div>{o.service_name}</div>
+                        <CustomerLink o={o} />
+                      </td>
                       <td>{Number(o.quantity || 0).toLocaleString()}</td>
-                      <td>{fmtInr(o.price_inr)}{refundedLine(o)}</td>
-                      <td className="faint">{fmtInr(o.base_cost_inr)}</td>
+                      <td>
+                        {fmtInr(o.price_inr)}
+                        <div className="faint" style={{ fontSize: '0.78rem' }}>base {fmtInr(o.base_cost_inr)}</div>
+                        {refundedLine(o)}
+                      </td>
                       <td><StatusBadge status={o.status} /></td>
                       <td className="faint">{deliveredOf(o)}</td>
                       <td className="faint">{o.created_at_ist}</td>
@@ -124,10 +134,12 @@ export default function AdminOrders() {
                   <div style={{ minWidth: 0 }}>
                     <div className="mono" style={{ color: 'var(--info)', wordBreak: 'break-all' }}>{o.order_ref}</div>
                     <div className="faint" style={{ fontSize: '0.82rem', wordBreak: 'break-all' }}>{o.email}</div>
+                    <SupplierIds o={o} />
                   </div>
                   <StatusBadge status={o.status} />
                 </div>
                 <div style={{ marginTop: 10, fontWeight: 600 }}>{o.service_name}</div>
+                <CustomerLink o={o} />
                 <div className="faint" style={{ fontSize: '0.85rem', marginTop: 4 }}>
                   Qty {Number(o.quantity || 0).toLocaleString()} · Delivered {deliveredOf(o)} · {o.created_at_ist}
                 </div>
@@ -153,6 +165,28 @@ export default function AdminOrders() {
         />
       )}
     </>
+  );
+}
+
+// Admin only: the supplier's own order and service IDs. Never shown on the customer side.
+function SupplierIds({ o }) {
+  if (!o.provider_order_id && !o.supplier_service_id) return null;
+  return (
+    <div className="faint" style={{ fontSize: '0.78rem', marginTop: 2, maxWidth: 240, overflowWrap: 'anywhere' }}>
+      Supplier order: <span className="mono">{o.provider_order_id || '—'}</span>
+      {' · '}Supplier service: <span className="mono">{o.supplier_service_id || '—'}</span>
+    </div>
+  );
+}
+
+// The link the customer put in the order, exactly as entered. Clickable when it is a web address.
+function CustomerLink({ o }) {
+  if (!o.link) return null;
+  return (
+    <div style={{ fontSize: '0.8rem', marginTop: 3, maxWidth: 210 }}>
+      <span className="faint">Link: </span>
+      <OrderLink value={o.link} />
+    </div>
   );
 }
 

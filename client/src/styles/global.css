@@ -1247,6 +1247,17 @@ input, select, textarea, button { max-width: 100%; }
 .order-card { padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); min-width: 0; }
 .order-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .order-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+/* Tables that become labelled rows on phones and small tablets (client orders). */
+@media (max-width: 899px) {
+  .resp-table thead { display: none; }
+  .resp-table, .resp-table tbody, .resp-table tr, .resp-table td { display: block; width: 100%; }
+  .resp-table tr { padding: 12px 14px; border-bottom: 1px solid var(--border-soft); }
+  .resp-table tr:last-child { border-bottom: none; }
+  .resp-table td { border: none; padding: 6px 0; display: block; text-align: left; min-width: 0; }
+  .resp-table td::before { content: attr(data-label); display: block; color: var(--muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 3px; }
+  .resp-table td:empty { display: none; }
+}
 .refund-summary { display: grid; grid-template-columns: 1fr; gap: 6px; margin: 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); }
 .refund-summary div { display: flex; justify-content: space-between; gap: 12px; font-size: 0.9rem; }
 .refund-summary dt { color: var(--muted); }

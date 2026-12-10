@@ -27,7 +27,7 @@ r.get('/', (req, res) => {
   let sql = `SELECT o.id, o.order_ref, o.user_id, o.link, o.quantity, o.price_inr, o.base_cost_inr,
                     o.status, o.start_count, o.remains, o.provider_charge, o.provider_currency, o.created_at,
                     o.updated_at, o.provider_id, o.provider_order_id, p.name AS provider_name,
-                    u.email, s.name AS service_name, s.refill, s.cancel,
+                    u.email, s.name AS service_name, s.refill, s.cancel, s.provider_service_id AS supplier_service_id,
                     (SELECT -t.amount_inr FROM transactions t WHERE t.type='order' AND t.ref_id=o.id AND t.user_id=o.user_id LIMIT 1) AS paid_paise,
                     (SELECT COALESCE(SUM(t.amount_inr),0) FROM transactions t WHERE t.type='refund' AND t.ref_id=o.id AND t.user_id=o.user_id) AS refunded_paise
              FROM orders o JOIN users u ON u.id=o.user_id LEFT JOIN services s ON s.id=o.service_id
