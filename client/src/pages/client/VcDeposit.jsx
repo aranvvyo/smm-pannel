@@ -33,10 +33,29 @@ const PRESETS = [500, 1000, 2500, 5000, 10000];
 
 const INR_STATUS = {
   pending: ['badge-warn', 'var(--warn)', 'Awaiting payment'],
-  awaiting_verification: ['badge-info', 'var(--info)', 'Awaiting verification'],
+  awaiting_verification: ['badge-info', 'var(--info)', 'Admin checking'],
   verified: ['badge-success', 'var(--success)', 'Verified — credited'],
   denied: ['badge-danger', 'var(--danger)', 'Not verified'],
 };
+
+// Three-step progress for a claimed deposit: claimed → admin checking → credited.
+function ReviewTrack({ status }) {
+  const steps = [
+    { label: 'Payment claimed', done: true, current: false },
+    { label: 'Admin checking', done: status === 'verified', current: status === 'awaiting_verification' },
+    { label: 'Wallet credited', done: status === 'verified', current: false },
+  ];
+  return (
+    <ol className="vc-track" aria-label="Deposit progress">
+      {steps.map((st, i) => (
+        <li key={st.label} className={`vc-track-step${st.done ? ' done' : ''}${st.current ? ' current' : ''}`}>
+          <span className="vc-track-dot" aria-hidden="true">{st.done ? '✓' : i + 1}</span>
+          <span>{st.label}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 function useReducedMotion() {
   const [reduced, setReduced] = useState(
@@ -165,7 +184,7 @@ export default function VcDeposit() {
       const d = await post(`/api/deposits/inr/${active.id}/claim`);
       setActive(d.deposit);
       setHist((h) => h.map((x) => (x.id === d.deposit.id ? d.deposit : x)));
-      toast('Claim recorded — awaiting admin verification. Your wallet is credited only after verification.', 'success');
+      toast('Payment claimed. Our admin is checking it now. Please be patient.', 'success');
     } catch (x) {
       if (isDepositMaintenanceError(x)) maint.markMaintenance('inr', x.message);
       setErr(isDepositMaintenanceError(x) ? x.message : depositErrorMessage(x));
@@ -375,16 +394,22 @@ export default function VcDeposit() {
               )}
 
               {active.status === 'awaiting_verification' && (
-                <div className="vc-status pending" role="status" aria-live="polite">
-                  <span className="dot pulse" style={{ background: 'var(--warn)' }} />
-                  <span>
-                    Claim recorded — awaiting verification. Your wallet is credited only after an
-                    authorized admin verifies the payment. This can take a few minutes.
-                  </span>
-                </div>
+                <>
+                  <ReviewTrack status={active.status} />
+                  <div className="vc-status pending" role="status" aria-live="polite">
+                    <span className="dot pulse" style={{ background: 'var(--warn)' }} />
+                    <span>
+                      <b>Admin is checking your payment.</b> Each payment is checked by hand, so please be
+                      patient. You do not need to pay or press "I Have Paid" again. Your wallet is credited
+                      only after the payment is confirmed.
+                    </span>
+                  </div>
+                </>
               )}
 
               {active.status === 'verified' && (
+                <>
+                <ReviewTrack status={active.status} />
                 <div className="vc-status success" role="status">
                   <span className="dot" style={{ background: 'var(--success)' }} />
                   <span>
@@ -392,6 +417,7 @@ export default function VcDeposit() {
                     your wallet (you paid {fmtInr(Number(active.total_paise))} including the customer surcharge).
                   </span>
                 </div>
+                </>
               )}
 
               {active.status === 'denied' && (

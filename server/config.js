@@ -135,6 +135,14 @@ export const config = {
   //   VCGETAWAY_UPI_ID         — optional override of the documented UPI ID
   // Automatic verification is NOT implemented: the provider's verification
   // contract is undocumented, so automatic crediting stays disabled.
+  // Discord buttons on INR payment alerts (server/routes/discordInteractions.js).
+  //   DISCORD_PUBLIC_KEY      — application public key (Developer Portal → General Information)
+  //   DISCORD_INR_ADMIN_IDS   — comma-separated Discord user IDs allowed to press the buttons
+  discordInteractions: {
+    publicKey: String(process.env.DISCORD_PUBLIC_KEY || '').trim().toLowerCase(),
+    adminUserIds: String(process.env.DISCORD_INR_ADMIN_IDS || '')
+      .split(',').map((x) => x.trim()).filter((x) => /^\d{17,20}$/.test(x)),
+  },
   vcGetaway: {
     apiKey: String(process.env.VCGETAWAY_API_KEY || '').trim(),
     apiUrl: String(process.env.VCGETAWAY_API_URL || 'https://vcgatewaypro.com/payment_api.php').trim(),

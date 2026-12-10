@@ -36,7 +36,7 @@ const BACKOFF_CAP_MS = 60 * 60 * 1000;
 const RETRY_AFTER_CAP_MS = 30 * 1000;
 const TEST_INTERVAL_MS = 30 * 1000;
 const BRAND_TZ = 'Asia/Kolkata';
-const COLORS = { ok: 0x10b981, info: 0x3b82f6, warn: 0xf59e0b, bad: 0xef4444, muted: 0x64748b };
+export const COLORS = { ok: 0x10b981, info: 0x3b82f6, warn: 0xf59e0b, bad: 0xef4444, muted: 0x64748b };
 
 const K = {
   token: 'discord_logs_token_enc',
@@ -438,6 +438,12 @@ function channelReady(db, kind) {
   return getS(db, chKey(kind, 'enabled')) === '1' && validChannelId(getS(db, chKey(kind, 'channel_id')) || '');
 }
 
+// A stored payload is either one embed (older rows) or a full message body
+// ({ embeds, components }). Embeds never carry an "embeds" key, so this is unambiguous.
+export function messageBody(payload) {
+  return Array.isArray(payload?.embeds) ? payload : { embeds: [payload] };
+}
+
 function enqueue(db, { idemKey, kind, event, embed, now }) {
   const r = db.prepare(
     `INSERT INTO discord_outbox (idem_key, kind, event, payload_json, status, attempts, next_attempt_at, created_at, updated_at)
@@ -515,6 +521,44 @@ export function buildInrClaimEmbed(p) {
   };
 }
 
+// The three decision buttons under an INR alert. custom_id carries only the
+// deposit number and the action; the server re-checks everything on click.
+export function inrDecisionRow(depositId) {
+  const id = Number(depositId);
+  return [{
+    type: 1,
+    components: [
+      { type: 2, style: 3, label: 'Approved', custom_id: `inr:${id}:approve` },
+      { type: 2, style: 1, label: 'Different amount', custom_id: `inr:${id}:amount` },
+      { type: 2, style: 4, label: 'Denied', custom_id: `inr:${id}:deny` },
+    ],
+  }];
+}
+
+// The alert after a decision (or a different-amount report). Same fields as the claim alert.
+export function buildInrDecisionEmbed(p) {
+  const fields = [
+    field('Deposit #', String(p.deposit_id), true),
+    field('UPI ID (receiving)', p.upi_id || 'Not set', true),
+    field('Paynote', p.order_id || 'Not available', true),
+    field('Invoice', p.invoice_ref || 'Not given by customer', true),
+    field('Customer ID', String(p.user_id), true),
+    field('Account', maskEmail(p.email), true),
+    field('Customer pays', fmtInr(p.total_paise), true),
+    field('Wallet credit', fmtInr(p.credit_paise), true),
+    field('Decision', p.result, false),
+  ];
+  if (p.note) fields.push(field('Note', p.note, false));
+  fields.push(field('Updated', fmtTime(p.at), false));
+  return {
+    title: p.title,
+    color: p.color,
+    fields,
+    footer: { text: 'InstaSMM · INR payment confirmations' },
+    timestamp: new Date(Number(p.at)).toISOString(),
+  };
+}
+
 export function enqueueInrClaim(db, { depositId, upiId = '', now = Date.now() }) {
   const d = db.prepare(
     `SELECT d.id, d.user_id, d.credit_paise, d.total_paise, d.surcharge_paise, d.order_id, d.invoice_ref, d.status, u.email
@@ -535,7 +579,8 @@ export function enqueueInrClaim(db, { depositId, upiId = '', now = Date.now() })
     claimed_at: now,
   });
   // One alert per deposit: a repeated claim click never posts twice.
-  return { queued: enqueue(db, { idemKey: `inr_claim:${d.id}`, kind: 'inr', event: 'inr_claim', embed, now }) };
+  const message = { embeds: [embed], components: inrDecisionRow(d.id) };
+  return { queued: enqueue(db, { idemKey: `inr_claim:${d.id}`, kind: 'inr', event: 'inr_claim', embed: message, now }) };
 }
 
 // ---- financial calculation (realized, from the ledger) ----------------------
@@ -705,10 +750,10 @@ export async function deliverDueEvents(db, opts = {}) {
     const channelId = getS(db, chKey(row.kind, 'channel_id'));
     const attempts = row.attempts + 1;
     try {
-      const embed = JSON.parse(row.payload_json);
+      const payload = JSON.parse(row.payload_json);
       const msg = await discordJson({
         method: 'POST', route: `/channels/${channelId}/messages`, token,
-        body: { embeds: [embed] }, apiBase: opts.apiBase, fetchImpl: opts.fetchImpl,
+        body: messageBody(payload), apiBase: opts.apiBase, fetchImpl: opts.fetchImpl,
       });
       db.prepare(
         `UPDATE discord_outbox SET status='delivered', discord_message_id=?, delivered_at=?, last_error=NULL,

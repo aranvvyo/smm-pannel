@@ -48,6 +48,7 @@ import adminInrDepositRoutes from './routes/admin.inrDeposits.js';
 import adminDepositMaintenanceRoutes from './routes/admin.depositMaintenance.js';
 import depositStatusRoutes from './routes/depositStatus.js';
 import webhooks from './routes/webhooks.js';
+import discordInteractionRoutes from './routes/discordInteractions.js';
 import youpiWebhook from './routes/youpi.js';
 import { initializeYoupi } from './lib/youpi.js';
 
@@ -67,6 +68,8 @@ app.use((req, res, next) => {
 
 // --- webhooks first (they need the RAW body, not the JSON parser) ---
 app.use('/webhooks', webhooks);
+// Discord button clicks (signature-checked over the raw body).
+app.use('/api/discord/interactions', discordInteractionRoutes);
 initializeYoupi(getDb());
 app.use('/api/youpi-webhook', youpiWebhook);
 

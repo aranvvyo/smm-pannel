@@ -1231,6 +1231,14 @@ input, select, textarea, button { max-width: 100%; }
 .vc-status.pending { background: rgba(251,191,36,0.10); border: 1px solid rgba(251,191,36,0.35); color: var(--warn); }
 .vc-status.success { background: rgba(52,211,153,0.10); border: 1px solid rgba(52,211,153,0.35); color: var(--success); }
 .vc-status.failed { background: rgba(248,113,113,0.10); border: 1px solid rgba(248,113,113,0.35); color: var(--danger); }
+.vc-track { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+@media (min-width: 640px) { .vc-track { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } }
+.vc-track-step { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 9px 12px; border-radius: 11px; border: 1px solid var(--border); color: var(--muted); font-size: 0.86rem; font-weight: 600; }
+.vc-track-step.done { color: var(--success); border-color: rgba(52,211,153,0.35); background: rgba(52,211,153,0.08); }
+.vc-track-step.current { color: var(--warn); border-color: rgba(251,191,36,0.45); background: rgba(251,191,36,0.10); }
+.vc-track-dot { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 50%; font-size: 0.78rem; background: rgba(255,255,255,0.08); }
+.vc-track-step.done .vc-track-dot { background: var(--success); color: #052e1c; }
+.vc-track-step.current .vc-track-dot { background: var(--warn); color: #3a2500; }
 .vc-status .dot.pulse { animation: vcDotPulse 1.6s ease-in-out infinite; }
 @keyframes vcDotPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 
