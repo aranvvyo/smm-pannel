@@ -139,3 +139,58 @@ export function dailySeries(days = 14) {
   }
   return out;
 }
+
+// ---- Admin dashboard periods and urgent panel ------------------------------
+// Period windows are IST-based. "lifetime" covers every order from the start.
+export const DASHBOARD_PERIODS = ['daily', 'weekly', 'monthly', 'lifetime'];
+// Orders still needing action from the owner (not finished, failed or refunded).
+const OPEN_STATUSES = ['PENDING', 'SUBMITTING', 'IN_PROGRESS', 'PARTIAL'];
+
+export function periodRange(period, now = Date.now()) {
+  const todayStart = startOfISTDay(now);
+  if (period === 'daily') return { from: todayStart, to: todayStart + DAY_MS, label: 'Today' };
+  if (period === 'weekly') return { from: todayStart - 6 * DAY_MS, to: todayStart + DAY_MS, label: 'Last 7 days' };
+  if (period === 'monthly') return { from: startOfISTMonth(now), to: now + 1, label: 'This month' };
+  return { from: 0, to: now + 1, label: 'Lifetime' };
+}
+
+// Profit, revenue and deposits for one period.
+export function periodSummary(period, now = Date.now()) {
+  const r = periodRange(period, now);
+  const dep = getDb().prepare(
+    `SELECT COALESCE(SUM(amount_inr),0) AS total, COUNT(*) AS count
+       FROM deposits WHERE status='confirmed' AND created_at >= ? AND created_at < ?`
+  ).get(r.from, r.to);
+  return {
+    period,
+    label: r.label,
+    profit: ratios(profitBetween(r.from, r.to)),
+    depositsInr: Number(dep.total) || 0,
+    depositCount: Number(dep.count) || 0,
+  };
+}
+
+// Urgent panel: order counts by state and the top client by spend (MVP) for the period.
+// Failed orders are left out of the MVP figure, as they are from profit.
+export function urgentPanel(period, now = Date.now()) {
+  const db = getDb();
+  const r = periodRange(period, now);
+  const rows = db.prepare(
+    `SELECT status, COUNT(*) AS c FROM orders WHERE created_at >= ? AND created_at < ? GROUP BY status`
+  ).all(r.from, r.to);
+  const byStatus = {};
+  let total = 0;
+  for (const row of rows) { byStatus[row.status] = Number(row.c) || 0; total += Number(row.c) || 0; }
+  const open = OPEN_STATUSES.reduce((sum, st) => sum + (byStatus[st] || 0), 0);
+  const top = db.prepare(
+    `SELECT u.email AS email, COUNT(o.id) AS orders, COALESCE(SUM(o.price_inr),0) AS spent_inr
+       FROM orders o JOIN users u ON u.id = o.user_id
+      WHERE o.created_at >= ? AND o.created_at < ? AND o.status <> 'FAILED'
+      GROUP BY u.id, u.email
+      ORDER BY spent_inr DESC LIMIT 1`
+  ).get(r.from, r.to);
+  return {
+    orders: { total, open, partial: byStatus.PARTIAL || 0, failed: byStatus.FAILED || 0 },
+    mvp: top ? { email: top.email, orders: Number(top.orders) || 0, spentInr: Number(top.spent_inr) || 0 } : null,
+  };
+}

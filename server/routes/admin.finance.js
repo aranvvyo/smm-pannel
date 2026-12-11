@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { getDb } from '../db.js';
 import { requireAdmin, logSecurity } from '../middleware/auth.js';
-import { profitMetrics, depositStats, dailySeries, platformStats } from '../lib/analytics.js';
+import { profitMetrics, depositStats, dailySeries, platformStats, periodSummary, urgentPanel, DASHBOARD_PERIODS } from '../lib/analytics.js';
 import { creditDeposit } from '../lib/apirone.js';
 import { fmtIST } from '../lib/ist.js';
 import { sendErr } from './_helpers.js';
@@ -13,11 +13,15 @@ dashboardRouter.use(requireAdmin);
 // GET /api/admin/dashboard — everything for the admin home screen.
 dashboardRouter.get('/', (req, res) => {
   const db = getDb();
+  // ?period=daily|weekly|monthly|lifetime drives the summary and urgent panel.
+  const period = DASHBOARD_PERIODS.includes(req.query.period) ? req.query.period : 'daily';
   return res.json({
     metrics: {
       ...profitMetrics(),
       ...depositStats(),
     },
+    summary: periodSummary(period),
+    urgent: urgentPanel(period),
     platform: platformStats(),
     series: dailySeries(14),
     recentOrders: db.prepare(

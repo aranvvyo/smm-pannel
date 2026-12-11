@@ -6,11 +6,12 @@ import { usePoll, fmtInr, fmtUsd, timeAgo, StatusBadge, LineChart, BarChart } fr
 export default function AdminDashboard() {
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
+  const [period, setPeriod] = useState('daily');
 
   usePoll(async () => {
-    try { setD(await get('/api/admin/dashboard')); setErr(''); }
+    try { setD(await get(`/api/admin/dashboard?period=${period}`)); setErr(''); }
     catch (x) { setErr(x.message || 'Could not load the dashboard.'); }
-  }, 20000);
+  }, 20000, [period]);
 
   if (!d) return err
     ? <div className="field-error">{err} <span className="faint">It retries automatically every 20 seconds.</span></div>
@@ -39,6 +40,8 @@ export default function AdminDashboard() {
           {m.overall.missingCostOrders} order(s) have no recorded supplier cost, so they are not in the profit figures.
         </div>
       )}
+
+      <PeriodPanel period={period} setPeriod={setPeriod} summary={d.summary} urgent={d.urgent} />
 
       <LiveBalances />
 
@@ -261,6 +264,66 @@ function SupplierQueue() {
         </div>
       )}
     </div>
+  );
+}
+
+const PERIODS = [['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['lifetime', 'Lifetime']];
+
+// Period switcher, period summary, and the urgent panel (order counts and the top client).
+function PeriodPanel({ period, setPeriod, summary, urgent }) {
+  const p = summary?.profit;
+  return (
+    <>
+      <div className="flex wrap" role="group" aria-label="Summary period" style={{ marginTop: 20, gap: 8, alignItems: 'center' }}>
+        {PERIODS.map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={period === id}
+            className={`btn ${period === id ? 'btn-primary' : 'btn-outline'}`}
+            onClick={() => setPeriod(id)}>{label}</button>
+        ))}
+        {summary && <span className="faint" style={{ fontSize: '0.85rem' }}>{summary.label}</span>}
+      </div>
+      <div className="grid grid-4" style={{ marginTop: 12 }}>
+        <div className="card stat-tile">
+          <div className="card-label">Profit</div>
+          <div className="stat-n">{fmtInr(p?.profitInr || 0)}</div>
+          <div className="stat-d">{p?.orders || 0} orders counted</div>
+        </div>
+        <div className="card stat-tile">
+          <div className="card-label">Revenue</div>
+          <div className="stat-n">{fmtInr(p?.revenueInr || 0)}</div>
+          <div className="stat-d">after refunds</div>
+        </div>
+        <div className="card stat-tile">
+          <div className="card-label">Deposits</div>
+          <div className="stat-n">{fmtInr(summary?.depositsInr || 0)}</div>
+          <div className="stat-d">{summary?.depositCount || 0} confirmed</div>
+        </div>
+        <div className="card stat-tile">
+          <div className="card-label">Orders</div>
+          <div className="stat-n">{urgent?.orders?.total ?? 0}</div>
+          <div className="stat-d">{urgent?.orders?.open ?? 0} open now</div>
+        </div>
+      </div>
+      <div className="card" style={{ marginTop: 12 }}>
+        <div className="card-label">Urgent</div>
+        <div className="grid grid-3" style={{ marginTop: 10, gap: 12 }}>
+          <div><div className="faint" style={{ fontSize: '0.8rem' }}>Open orders (need action)</div><b className="mono">{urgent?.orders?.open ?? 0}</b></div>
+          <div><div className="faint" style={{ fontSize: '0.8rem' }}>Partial</div><b className="mono">{urgent?.orders?.partial ?? 0}</b></div>
+          <div><div className="faint" style={{ fontSize: '0.8rem' }}>Failed</div><b className="mono">{urgent?.orders?.failed ?? 0}</b></div>
+        </div>
+        <div style={{ marginTop: 14 }}>
+          <div className="faint" style={{ fontSize: '0.8rem' }}>MVP client ({summary?.label || '—'})</div>
+          {urgent?.mvp ? (
+            <div style={{ marginTop: 4, wordBreak: 'break-all' }}>
+              <b>{urgent.mvp.email}</b>
+              <span className="faint"> · {urgent.mvp.orders} orders · {fmtInr(urgent.mvp.spentInr)} spent</span>
+            </div>
+          ) : (
+            <div className="faint" style={{ marginTop: 4 }}>No orders in this period yet.</div>
+          )}
+        </div>
+      </div>
+    </>
   );
 }
 
