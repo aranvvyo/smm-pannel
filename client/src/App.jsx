@@ -1,4 +1,3 @@
-import PaymentObservation from './pages/admin/PaymentObservation.jsx';
 import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext.jsx';
 import { ToastProvider, Spinner } from './ui.jsx';
@@ -97,7 +96,6 @@ export default function App() {
           <Route path="/admin/withdrawals" element={<AdminWithdraw />} />
           <Route path="/admin/tickets" element={<AdminTickets />} />
           <Route path="/admin/logs" element={<AdminLogs />} />
-          <Route path="/admin/payment-observation" element={<PaymentObservation />} />
           <Route path="/admin/settings" element={<AdminSettings />} />
           <Route path="/admin/discord" element={<DiscordIntegration />} />
         </Route>
