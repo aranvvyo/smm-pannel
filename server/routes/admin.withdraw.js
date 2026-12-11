@@ -8,6 +8,7 @@ import {
   cryptoMinorToUsdCents, redactApironeKey, CURRENCY_MAP,
 } from '../lib/apirone.js';
 import { ah, sendErr } from './_helpers.js';
+import { config } from '../config.js';
 import { executeWithdrawal } from '../lib/withdrawalExecution.js';
 import { DEFAULT_WITHDRAW_ADDRESSES, normalizeWithdrawalAddress } from '../lib/withdrawDefaults.js';
 
@@ -69,7 +70,7 @@ r.get('/balances', ah(async (req, res) => {
   // rate limit and one failure used to blank every balance on the page.
   const balances = {};
   const failures = [];
-  for (const c of Object.keys(CURRENCY_MAP)) {
+  for (const c of config.topCryptos) {
     let value = null;
     for (let attempt = 0; attempt < 2 && value == null; attempt++) {
       try { value = await apironeWalletBalance(c); } catch { value = null; }

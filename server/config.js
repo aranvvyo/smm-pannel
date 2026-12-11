@@ -160,6 +160,9 @@ export const config = {
   },
 
   // `common` coins are shown directly on the deposit page; the rest sit behind "Other".
+  // The four coins shown on the withdrawal page, the dashboard and in admin balance
+  // checks. Kept in one place so the UI and the server agree.
+  topCryptos: ['LTC', 'BTC', 'TRC20_USDT', 'BEP20_USDT'],
   depositCryptos: [
     { id: 'LTC', label: 'Litecoin', short: 'LTC', net: 'LTC', hot: true, common: true },
     { id: 'BTC', label: 'Bitcoin', short: 'BTC', net: 'BTC', hot: false, common: true },

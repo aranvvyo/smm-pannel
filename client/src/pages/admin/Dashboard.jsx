@@ -121,11 +121,12 @@ export default function AdminDashboard() {
 // Live balances, refreshed every 60 seconds: the supplier accounts (read-only
 // balance calls) and the crypto wallets (Apirone). A failed read shows its
 // error or "unavailable" — never a fabricated number.
+// Top four coins only (matches config.topCryptos on the server).
 const WALLETS = [
   { id: 'LTC', label: 'Litecoin (LTC)', decimals: 8 },
+  { id: 'BTC', label: 'Bitcoin (BTC)', decimals: 8 },
   { id: 'TRC20_USDT', label: 'USDT (TRC20)', decimals: 6 },
   { id: 'BEP20_USDT', label: 'USDT (BEP20)', decimals: 6 },
-  { id: 'ERC20_USDT', label: 'USDT (ERC20)', decimals: 6 },
 ];
 
 function LiveBalances() {

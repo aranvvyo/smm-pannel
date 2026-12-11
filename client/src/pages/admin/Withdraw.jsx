@@ -6,11 +6,12 @@ import { useToast, timeAgo, fmtUsd, Icon, Modal } from '../../ui.jsx';
 // the withdrawal flow never asks for one again. Real Apirone transfers only —
 // no simulation, no fabricated hashes. The gateway transfer key never leaves
 // the server; the typed CONFIRM is a confirmation of intent, not a password.
+// Top four coins only (matches config.topCryptos on the server).
 const CUR = {
   LTC:        { label: 'Litecoin',     short: 'LTC',  net: 'Litecoin',  decimals: 8 },
+  BTC:        { label: 'Bitcoin',      short: 'BTC',  net: 'Bitcoin',   decimals: 8 },
   TRC20_USDT: { label: 'USDT (TRC20)', short: 'USDT', net: 'TRC20',     decimals: 6 },
   BEP20_USDT: { label: 'USDT (BEP20)', short: 'USDT', net: 'BEP20',     decimals: 6 },
-  ERC20_USDT: { label: 'USDT (ERC20)', short: 'USDT', net: 'ERC20',     decimals: 6 },
 };
 // Requested network that the official Apirone API does not document — surfaced
 // honestly instead of inventing a network code (never disabled silently).
