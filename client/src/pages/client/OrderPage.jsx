@@ -7,6 +7,7 @@ import { useToast, fmtInr, StatusBadge, Icon, Empty } from '../../ui.jsx';
 import { createQuoteFlow } from '../../lib/quoteFlow.js';
 import { fmtRatePer1k, flagLabel, platformIcon, serviceIdLabel, usableCategories } from '../../lib/serviceFormat.js';
 import ServiceCombobox from '../../components/ServiceCombobox.jsx';
+import CategoryPicker from '../../components/CategoryPicker.jsx';
 import { filterServices } from '../../lib/serviceSearch.js';
 import { commentLines, commentProblem } from '../../lib/commentLines.js';
 import { blockMessageFor, orderNoticeFor } from '../../lib/orderNotice.js';
@@ -381,20 +382,15 @@ export default function OrderPage() {
         {providerConfigured === null ? (
           <p className="faint" style={{ fontSize: '0.9rem' }}>Loading services…</p>
         ) : categories.length > 0 ? (
-          <div className="select-shell">
-            <span className="select-shell-icon" aria-hidden="true">
-              <Icon name={showCategory && platformIcon(showCategory.name) ? platformIcon(showCategory.name) : (showCategory && VALID_ICONS.has(showCategory.icon) ? showCategory.icon : 'layers')} size={16} />
-            </span>
-            <select id="cat-select" className="select-shell-input" value={catId} onChange={(e) => changeCategory(e.target.value)}>
-              <option value="">All categories · {countServices(allServices.length)}</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>{c.name} · {countServices(c.services.length)}</option>
-              ))}
-            </select>
-            <span className="select-shell-caret" aria-hidden="true">
-              <Icon name="chevronDown" size={16} />
-            </span>
-          </div>
+          <CategoryPicker
+            id="cat-select"
+            items={categories}
+            value={catId}
+            onChange={(id) => changeCategory(id)}
+            totalLabel={countServices(allServices.length)}
+            iconFor={(c) => (platformIcon(c.name) ? platformIcon(c.name) : (VALID_ICONS.has(c.icon) ? c.icon : 'layers'))}
+            countFor={(c) => countServices(c.services.length)}
+          />
         ) : providerConfigured ? (
           <p className="faint" style={{ fontSize: '0.9rem' }}>No services yet — the provider has not been synced.</p>
         ) : (

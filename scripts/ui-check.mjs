@@ -50,10 +50,11 @@ check('landing CTA for clients goes to dashboard', /cta = user \? \(user\.role =
 
 // --- New Order: compact category dropdown (not a long chip list)
 const orderPage = read('client/src/pages/client/OrderPage.jsx');
-check('new order uses a compact category dropdown (select), not a chip list',
-  orderPage.includes('id="cat-select"') && !orderPage.includes('cat-chips'));
-check('category dropdown keeps the "All categories" option',
-  /<option value="">All categories/.test(orderPage));
+const catPicker = read('client/src/components/CategoryPicker.jsx');
+check('order form uses the boxed CategoryPicker, not a chip list or native select',
+  orderPage.includes('<CategoryPicker') && orderPage.includes('id="cat-select"') && !orderPage.includes('cat-chips') && !orderPage.includes('<select id="cat-select"'));
+check('category picker keeps the "All categories" option',
+  /All categories/.test(catPicker) && /onChange\(\s*''\s*\)|pick\(''\)/.test(catPicker));
 
 // --- Anime 3D hero: code-split, fallback-safe, configurable model path
 const heroScene = read('client/src/components/HeroScene.jsx');
