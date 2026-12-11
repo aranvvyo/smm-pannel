@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { get, post } from '../../api.js';
 import { useToast, fmtInr, fmtUsd, fmtRateINR, timeAgo, Icon } from '../../ui.jsx';
@@ -10,6 +10,15 @@ const CUR = {
   LTC: { label: 'Litecoin', short: 'LTC', chain: 'Litecoin network', fmt: 'LTC', decimals: 8, code: 'ltc' },
   BEP20_USDT: { label: 'USDT (BEP20)', short: 'USDT', chain: 'BNB Smart Chain (BEP20)', fmt: 'USDT', decimals: 6, code: 'usdt@bnb' },
   ERC20_USDT: { label: 'USDT (ERC20)', short: 'USDT', chain: 'Ethereum (ERC20)', fmt: 'USDT', decimals: 6, code: 'usdt@eth' },
+  TRC20_USDT: { label: 'USDT (TRC20)', short: 'USDT', chain: 'TRON (TRC20)', fmt: 'USDT', decimals: 6, code: 'usdt@trx' },
+  BTC: { label: 'Bitcoin', short: 'BTC', chain: 'Bitcoin network', fmt: 'BTC', decimals: 8, code: 'btc' },
+  BCH: { label: 'Bitcoin Cash', short: 'BCH', chain: 'Bitcoin Cash network', fmt: 'BCH', decimals: 8, code: 'bch' },
+  DOGE: { label: 'Dogecoin', short: 'DOGE', chain: 'Dogecoin network', fmt: 'DOGE', decimals: 8, code: 'doge' },
+  TRX: { label: 'TRON', short: 'TRX', chain: 'TRON network', fmt: 'TRX', decimals: 6, code: 'trx' },
+  GRAM: { label: 'GRAM', short: 'GRAM', chain: 'GRAM network', fmt: 'GRAM', decimals: 9, code: 'gram' },
+  TRC20_USDC: { label: 'USDC (TRC20)', short: 'USDC', chain: 'TRON (TRC20)', fmt: 'USDC', decimals: 6, code: 'usdc@trx' },
+  ERC20_USDC: { label: 'USDC (ERC20)', short: 'USDC', chain: 'Ethereum (ERC20)', fmt: 'USDC', decimals: 6, code: 'usdc@eth' },
+  TON_USDT: { label: 'USDT (TON)', short: 'USDT', chain: 'TON network', fmt: 'USDT', decimals: 6, code: 'usdt@ton' },
 };
 
 // Real crypto display: amount_minor is an integer of the currency's own
@@ -36,6 +45,8 @@ export default function Deposit() {
   const [sim, setSim] = useState(false);
   const [rate, setRate] = useState(100);
   const [currency, setCurrency] = useState('LTC');
+  const [showOther, setShowOther] = useState(false); // reveals the full coin list
+  const invoiceRef = useRef(null);                   // scrolled to once an invoice is created
   const [amountUsd, setAmountUsd] = useState('');
   const [invoice, setInvoice] = useState(null);   // reopens the SAME invoice
   const [busy, setBusy] = useState(false);
@@ -109,6 +120,9 @@ export default function Deposit() {
     }
   }, [invoice?.address, invoice?.status, invoice?.amount_minor, invoice?.currency]);
 
+  // A coin outside the common list stays visible when it is the selected one.
+  const selectedIsOther = cryptos.some((c) => c.id === currency && !c.common);
+
   const create = async (e) => {
     e.preventDefault();
     if (cryptoOff) return;
@@ -120,6 +134,8 @@ export default function Deposit() {
       setInvoice(d.deposit);
       setHist((h) => [d.deposit, ...h.filter((x) => x.id !== d.deposit.id)]);
       setAmountUsd('');
+      // Bring the new invoice (address and QR) into view on desktop and mobile.
+      setTimeout(() => invoiceRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
       toast(`Deposit invoice ready — ${fmtCrypto(d.deposit.currency, d.deposit.amount_minor)} ${CUR[d.deposit.currency]?.fmt} to the address.`, 'success');
     } catch (x) {
       if (isDepositMaintenanceError(x)) maint.markMaintenance('crypto', x.message);
@@ -178,7 +194,7 @@ export default function Deposit() {
           <div className="card">
             <div className="card-label">Select currency</div>
             <div className="stack" style={{ marginTop: 12 }}>
-              {cryptos.map((c) => (
+              {(showOther || selectedIsOther ? cryptos : cryptos.filter((c) => c.common)).map((c) => (
                 <button key={c.id} type="button"
                   className={`btn ${currency === c.id ? 'btn-primary' : 'btn-outline'}`}
                   style={{ width: '100%', justifyContent: 'flex-start' }}
@@ -192,6 +208,12 @@ export default function Deposit() {
                   </span>
                 </button>
               ))}
+              {!showOther && cryptos.some((c) => !c.common) && (
+                <button type="button" className="btn btn-outline" style={{ width: '100%', justifyContent: 'center' }}
+                  onClick={() => setShowOther(true)}>
+                  Other ({cryptos.filter((c) => !c.common).length} more coins)
+                </button>
+              )}
             </div>
             <p className="muted mt" style={{ fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 6 }}>
               <Icon name="globe" size={14} /> {CUR[currency]?.chain}. Credited at {fmtRateINR(rate)} per 1 USD.
@@ -223,7 +245,7 @@ export default function Deposit() {
         </div>
 
         {/* Right column — reopened invoice */}
-        <div className="card" style={{ display: 'flex', flexDirection: 'column', minHeight: 320 }}>
+        <div className="card" ref={invoiceRef} style={{ display: 'flex', flexDirection: 'column', minHeight: 320 }}>
           {!invoice ? (
             <div className="empty" style={{ margin: 'auto', padding: 48 }}>
               <div className="empty-icon" style={{ color: 'var(--accent-2)', background: 'rgba(52,211,153,0.08)', border: '1px solid rgba(52,211,153,0.25)' }}>

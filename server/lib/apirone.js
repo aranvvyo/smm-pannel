@@ -46,11 +46,24 @@ import { notify } from './notifier.js';
 // panel (deposits, withdrawals, saved addresses). `code` is the Apirone v2
 // currency code (verified against apirone.com/docs as of 2026-09). Polygon
 // USDT is NOT in the official code list (no `usdt@matic`) — deliberately absent.
+// Decimals follow the Apirone units-factor for each code (btc/bch/ltc/doge 1e-8,
+// trx/usdt/usdc 1e-6, gram 1e-9). NOT included on purpose: ETH and BNB (wei, 1e-18),
+// USDC BEP20 (1e-18) and the existing BEP20 USDT entry, whose 6 decimals differ from
+// the 1e-18 units-factor Apirone documents. Those need a BigInt-safe amount path and
+// an owner decision before they are enabled; see the notes in the release summary.
 export const CURRENCY_MAP = {
-  LTC:        { code: 'ltc',      decimals: 8, net: 'Litecoin' },
-  TRC20_USDT: { code: 'usdt@trx', decimals: 6, net: 'TRC20' },
-  BEP20_USDT: { code: 'usdt@bnb', decimals: 6, net: 'BEP20' },
-  ERC20_USDT: { code: 'usdt@eth', decimals: 6, net: 'ERC20' },
+  LTC:         { code: 'ltc',      decimals: 8, net: 'Litecoin' },
+  BTC:         { code: 'btc',      decimals: 8, net: 'Bitcoin' },
+  BCH:         { code: 'bch',      decimals: 8, net: 'Bitcoin Cash' },
+  DOGE:        { code: 'doge',     decimals: 8, net: 'Dogecoin' },
+  TRX:         { code: 'trx',      decimals: 6, net: 'TRON' },
+  GRAM:        { code: 'gram',     decimals: 9, net: 'GRAM' },
+  TRC20_USDT:  { code: 'usdt@trx', decimals: 6, net: 'TRC20' },
+  BEP20_USDT:  { code: 'usdt@bnb', decimals: 6, net: 'BEP20' },
+  ERC20_USDT:  { code: 'usdt@eth', decimals: 6, net: 'ERC20' },
+  TRC20_USDC:  { code: 'usdc@trx', decimals: 6, net: 'TRC20' },
+  ERC20_USDC:  { code: 'usdc@eth', decimals: 6, net: 'ERC20' },
+  TON_USDT:    { code: 'usdt@ton', decimals: 6, net: 'TON' },
 };
 export function resolveCurrency(currency) {
   return CURRENCY_MAP[currency] || null;
@@ -63,8 +76,15 @@ export const UNSUPPORTED_CURRENCIES = {
 
 // Display helpers for real crypto amounts — an integer number can NEVER render
 // as "$0.00" (there is no USD here) or "LTC0" (ticker/currency concatenation).
-const CRYPTO_DECIMALS = { LTC: 8, TRC20_USDT: 6, BEP20_USDT: 6, ERC20_USDT: 6 };
-const CRYPTO_TICKER = { LTC: 'LTC', TRC20_USDT: 'USDT', BEP20_USDT: 'USDT', ERC20_USDT: 'USDT' };
+const CRYPTO_DECIMALS = {
+  LTC: 8, BTC: 8, BCH: 8, DOGE: 8, TRX: 6, GRAM: 9,
+  TRC20_USDT: 6, BEP20_USDT: 6, ERC20_USDT: 6, TRC20_USDC: 6, ERC20_USDC: 6, TON_USDT: 6,
+};
+const CRYPTO_TICKER = {
+  LTC: 'LTC', BTC: 'BTC', BCH: 'BCH', DOGE: 'DOGE', TRX: 'TRX', GRAM: 'GRAM',
+  TRC20_USDT: 'USDT', BEP20_USDT: 'USDT', ERC20_USDT: 'USDT', TON_USDT: 'USDT',
+  TRC20_USDC: 'USDC', ERC20_USDC: 'USDC',
+};
 export function cryptoMinorLabel(currency, minor) {
   const m = Number(minor) || 0;
   const dec = CRYPTO_DECIMALS[currency] ?? 8;

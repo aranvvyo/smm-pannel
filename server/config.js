@@ -159,9 +159,19 @@ export const config = {
     autoCreditEnabled: false,
   },
 
+  // `common` coins are shown directly on the deposit page; the rest sit behind "Other".
   depositCryptos: [
-    { id: 'LTC', label: 'Litecoin', short: 'LTC', net: 'LTC', hot: true },
-    { id: 'BEP20_USDT', label: 'Tether USD (BSC/BEP20)', short: 'USDT BEP20', net: 'BSC', hot: false },
-    { id: 'ERC20_USDT', label: 'Tether USD (ERC20)', short: 'USDT ERC20', net: 'ETH', hot: false },
+    { id: 'LTC', label: 'Litecoin', short: 'LTC', net: 'LTC', hot: true, common: true },
+    { id: 'BTC', label: 'Bitcoin', short: 'BTC', net: 'BTC', hot: false, common: true },
+    { id: 'TRC20_USDT', label: 'Tether USD (TRC20)', short: 'USDT TRC20', net: 'TRON', hot: false, common: true },
+    { id: 'BEP20_USDT', label: 'Tether USD (BEP20)', short: 'USDT BEP20', net: 'BSC', hot: false, common: true },
+    { id: 'ERC20_USDT', label: 'Tether USD (ERC20)', short: 'USDT ERC20', net: 'ETH', hot: false, common: false },
+    { id: 'BCH', label: 'Bitcoin Cash', short: 'BCH', net: 'BCH', hot: false, common: false },
+    { id: 'DOGE', label: 'Dogecoin', short: 'DOGE', net: 'DOGE', hot: false, common: false },
+    { id: 'TRX', label: 'TRON', short: 'TRX', net: 'TRON', hot: false, common: false },
+    { id: 'GRAM', label: 'GRAM', short: 'GRAM', net: 'GRAM', hot: false, common: false },
+    { id: 'TRC20_USDC', label: 'USD Coin (TRC20)', short: 'USDC TRC20', net: 'TRON', hot: false, common: false },
+    { id: 'ERC20_USDC', label: 'USD Coin (ERC20)', short: 'USDC ERC20', net: 'ETH', hot: false, common: false },
+    { id: 'TON_USDT', label: 'USDT (TON)', short: 'USDT TON', net: 'TON', hot: false, common: false },
   ],
 };

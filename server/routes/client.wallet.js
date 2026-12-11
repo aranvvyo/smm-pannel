@@ -74,7 +74,7 @@ r.get('/wallet/transactions', requireAuth, (req, res) => {
 r.get('/cryptos', requireAuth, (req, res) => {
   const testMode = process.env.SMM_TEST === '1';
   return res.json({
-    cryptos: config.depositCryptos.map((c) => ({ id: c.id, label: c.label, short: c.short, hot: c.hot })),
+    cryptos: config.depositCryptos.map((c) => ({ id: c.id, label: c.label, short: c.short, hot: c.hot, common: c.common === true })),
     simulated: testMode ? !isApironeConfigured() : false,
   });
 });
