@@ -8,6 +8,7 @@ import { isUniqueViolation } from './pgDialect.js';
 import { youpiSettings } from './youpi.js';
 // Single source of truth for the INR money math (shared with the client).
 import { inrCreditPaise, inrSurchargePaise, inrTotalPaise, INR_MIN_CREDIT_PAISE } from '../../client/src/lib/inrPayments.js';
+import { INR_INVOICE_WINDOW_MS, invoiceExpiresAt, isInvoiceExpired } from './inrInvoiceWindow.js';
 
 // ---------------------------------------------------------------------------
 // INSTA SMM GATEWAY — INR deposit workflow.
@@ -46,6 +47,7 @@ import { inrCreditPaise, inrSurchargePaise, inrTotalPaise, INR_MIN_CREDIT_PAISE 
 
 export function toClientView(d) {
   const orderId = d.order_id || null;
+  const expired = isInvoiceExpired(d);
   const youpi = youpiSettings().enabled ? getDb().prepare('SELECT checkout_url FROM youpi_payments WHERE deposit_id=?').get(d.id) : null;
   return {
     id: Number(d.id),
@@ -59,7 +61,7 @@ export function toClientView(d) {
     // Documented UPI URI for the QR. Only for orders that carry an order id.
     // A misconfigured UPI id must never break listing pages: fail to null.
     upi_uri: (() => {
-      if (!orderId || youpi) return null;
+      if (!orderId || youpi || expired) return null;
       try {
         return buildUpiUri({ upiId: config.vcGetaway.upiId, orderId, totalPaise: Number(d.total_paise) });
       } catch { return null; }
@@ -67,6 +69,8 @@ export function toClientView(d) {
     invoice_ref: d.invoice_ref || null,
     payment_ref: d.payment_ref || null,
     created_at: d.created_at,
+    expires_at: invoiceExpiresAt(d),
+    expired,
     verified_at: d.verified_at || null,
   };
 }
@@ -89,9 +93,9 @@ export function createInrDeposit({ userId, rupees, invoiceRef } = {}) {
     const orderId = generateOrderId(new Date(now));
     try {
       info = db.prepare(
-        `INSERT INTO inr_deposits (user_id, credit_paise, surcharge_paise, total_paise, status, invoice_ref, created_at, order_id)
-         VALUES (?,?,?,?,'pending',?,?,?)`
-      ).run(userId, credit, surcharge, total, invoiceRef ? String(invoiceRef).trim().slice(0, 200) : null, now, orderId);
+        `INSERT INTO inr_deposits (user_id, credit_paise, surcharge_paise, total_paise, status, invoice_ref, created_at, order_id, expires_at)
+         VALUES (?,?,?,?,'pending',?,?,?,?)`
+      ).run(userId, credit, surcharge, total, invoiceRef ? String(invoiceRef).trim().slice(0, 200) : null, now, orderId, now + INR_INVOICE_WINDOW_MS);
     } catch (e) {
       if (!isUniqueViolation(e)) throw e;   // retry only on an order-id collision
     }
@@ -112,6 +116,9 @@ export function claimInrDeposit({ userId, depositId } = {}) {
   const row = db.prepare('SELECT * FROM inr_deposits WHERE id=? AND user_id=?').get(depositId, userId);
   if (!row) return { ok: false, reason: 'not-found' };
   if (row.status !== 'pending') return { ok: false, reason: 'not-pending' };
+  // An unpaid invoice past its 24-hour window can no longer be claimed. A payment
+  // that was already made is still handled by an admin, who verifies the bank record.
+  if (isInvoiceExpired(row)) return { ok: false, reason: 'expired' };
   const res = db.prepare(
     "UPDATE inr_deposits SET status='awaiting_verification' WHERE id=? AND status='pending'"
   ).run(row.id);

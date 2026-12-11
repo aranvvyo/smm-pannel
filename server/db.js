@@ -135,6 +135,8 @@ function ensureColumns() {
   // never be recorded twice. NULL for legacy manual deposits.
   add('inr_deposits', 'order_id', 'TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_inr_deposits_order ON inr_deposits(order_id) WHERE order_id IS NOT NULL');
+  add('inr_deposits', 'expires_at', 'INTEGER');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_inr_deposits_order ON inr_deposits(order_id) WHERE order_id IS NOT NULL');
 }
 
 // PostgreSQL twin of ensureColumns: information_schema.columns
@@ -186,6 +188,8 @@ function ensureColumnsPg() {
 
   // INSTA SMM GATEWAY order id — unique, NULL for legacy manual deposits.
   add('inr_deposits', 'order_id', 'TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_inr_deposits_order ON inr_deposits(order_id) WHERE order_id IS NOT NULL');
+  add('inr_deposits', 'expires_at', 'BIGINT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_inr_deposits_order ON inr_deposits(order_id) WHERE order_id IS NOT NULL');
 }
 

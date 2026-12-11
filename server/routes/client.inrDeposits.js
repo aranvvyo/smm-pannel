@@ -74,6 +74,9 @@ r.post('/:id/claim', ah(async (req, res) => {
   if (blocked) return blocked;
   const out = claimInrDeposit({ userId: req.user.id, depositId: req.params.id });
   if (!out.ok) {
+    if (out.reason === 'expired') {
+      return sendErr(res, 400, 'This UPI invoice expired after 24 hours. Please create a new deposit request.', 'invoice-expired');
+    }
     return sendErr(res, out.reason === 'not-found' ? 404 : 400,
       out.reason === 'not-found' ? 'Deposit not found.' : 'This deposit is no longer pending.');
   }

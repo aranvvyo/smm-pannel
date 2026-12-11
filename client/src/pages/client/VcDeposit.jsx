@@ -36,6 +36,7 @@ const INR_STATUS = {
   awaiting_verification: ['badge-info', 'var(--info)', 'Admin checking'],
   verified: ['badge-success', 'var(--success)', 'Verified — credited'],
   denied: ['badge-danger', 'var(--danger)', 'Not verified'],
+  expired: ['badge-danger', 'var(--danger)', 'Expired (24h)'],
 };
 
 // The whole journey at a glance. `step` is 1 (choose amount) to 4 (credited).
@@ -99,6 +100,7 @@ export default function VcDeposit() {
   const [rupees, setRupees] = useState('');
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const cardRef = useRef(null);
+  const qrRef = useRef(null);                       // scrolled into view once the QR exists
 
   // Workflow state. `active` is the deposit record currently shown;
   // `hist` is the client's own request history. Server truth only —
@@ -169,6 +171,14 @@ export default function VcDeposit() {
       .catch(() => { if (!cancelled) setQrUrl(''); });
     return () => { cancelled = true; };
   }, [active?.upi_uri]);
+
+  // Bring the QR into view as soon as it is rendered, so the customer can see
+  // the QR was created and scan it on desktop and mobile alike.
+  useEffect(() => {
+    if (!qrUrl || !qrRef.current) return undefined;
+    const t = setTimeout(() => qrRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
+    return () => clearTimeout(t);
+  }, [qrUrl]);
 
   // Step 1 — request a deposit. Creates a PENDING order on the server
   // (server-generated order ID, server-computed fee). Nothing is credited.
@@ -377,7 +387,7 @@ export default function VcDeposit() {
             <div className="card">
               <div className="flex between">
                 <div className="card-label">Deposit #{active.id}</div>
-                {st(active.status)}
+                {st(active.status === 'pending' && active.expired ? 'expired' : active.status)}
               </div>
 
               {active.order_id && (
@@ -388,9 +398,9 @@ export default function VcDeposit() {
               )}
 
               {active.checkout_url && ['pending', 'awaiting_verification'].includes(active.status) && <a className="btn btn-primary" href={active.checkout_url} style={{ marginTop: 14 }}>Continue to UPI checkout</a>}
-              {active.status === 'pending' && !active.checkout_url && (
+              {active.status === 'pending' && !active.checkout_url && !active.expired && (
                 <>
-                  <div className="qr-section" style={{ marginTop: 14 }}>
+                  <div className="qr-section" ref={qrRef} style={{ marginTop: 14 }}>
                     {qrUrl ? (
                       <img src={qrUrl} alt={`UPI QR code to pay ${fmtInr(Number(active.total_paise))}`} className="qr-img" />
                     ) : (
@@ -407,6 +417,9 @@ export default function VcDeposit() {
                       <b className="mono">{active.order_id}</b> in the payment remarks.
                     </span>
                   </div>
+                  <p className="faint" style={{ fontSize: '0.8rem', marginTop: 10, lineHeight: 1.5 }}>
+                    Valid for 24 hours, until {new Date(Number(active.expires_at)).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}.
+                  </p>
                   <button
                     type="button"
                     className="btn btn-primary btn-lg"
@@ -422,6 +435,15 @@ export default function VcDeposit() {
                     An authorized admin must verify the actual payment before your wallet is credited.
                   </p>
                 </>
+              )}
+
+              {active.status === 'pending' && active.expired && (
+                <div className="vc-status" role="alert" style={{ marginTop: 14 }}>
+                  <span>
+                    This UPI invoice expired after 24 hours, so it can no longer be paid or claimed.
+                    If you already paid it, contact support with your order ID. Otherwise, create a new deposit request.
+                  </span>
+                </div>
               )}
 
               {active.status === 'awaiting_verification' && (
