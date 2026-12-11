@@ -2502,15 +2502,52 @@ td.mono, .card-value, .su-total b { font-variant-numeric: tabular-nums; }
   background: #5865F2; color: #fff; text-decoration: none;
   box-shadow: 0 10px 24px rgba(88, 101, 242, 0.38), 0 2px 6px rgba(0, 0, 0, 0.25);
   transition: transform 0.15s ease, box-shadow 0.15s ease;
+  /* Press and hold to move: no browser scrolling, long-press menus, text or image drag. */
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-touch-callout: none; -webkit-user-drag: none; cursor: grab;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Rain-drop rings while holding: two ripples spread out from the button, like a drop on water. */
+.discord-fab::before, .discord-fab::after {
+  content: ''; position: absolute; inset: 0; border-radius: 50%;
+  border: 2px solid rgba(88, 101, 242, 0.75); opacity: 0; pointer-events: none;
+}
+.discord-fab.is-holding { transform: scale(0.92); }
+.discord-fab.is-holding::before { animation: fab-ripple 1.1s ease-out infinite; }
+.discord-fab.is-holding::after { animation: fab-ripple 1.1s ease-out 0.55s infinite; }
+.discord-fab.is-dragging {
+  cursor: grabbing; transition: box-shadow 0.15s ease; transform: scale(1.08);
+  box-shadow: 0 18px 34px rgba(88, 101, 242, 0.55), 0 4px 10px rgba(0, 0, 0, 0.3);
+}
+/* Drop: the button squashes like a drop landing, and one splash ring spreads out. */
+.discord-fab.is-dropped { animation: fab-plop 0.55s ease-out; }
+.discord-fab.is-dropped::before { animation: fab-splash 0.75s ease-out 1; }
+.discord-fab.is-dropped::after { animation: fab-splash 0.75s ease-out 0.12s 1; }
+@keyframes fab-ripple {
+  0% { transform: scale(1); opacity: 0.85; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+@keyframes fab-splash {
+  0% { transform: scale(1); opacity: 0.9; }
+  60% { transform: scale(1.9); opacity: 0.35; }
+  100% { transform: scale(2.7); opacity: 0; }
+}
+@keyframes fab-plop {
+  0% { transform: scale(0.9, 1.1); }
+  35% { transform: scale(1.12, 0.86); }
+  65% { transform: scale(0.97, 1.04); }
+  100% { transform: scale(1); }
 }
 .discord-fab svg { width: 28px; height: 28px; fill: currentColor; display: block; }
-.discord-fab:hover { transform: translateY(-2px) scale(1.04); box-shadow: 0 14px 30px rgba(88, 101, 242, 0.45); }
+.discord-fab:not(.is-holding):not(.is-dragging):hover { transform: translateY(-2px) scale(1.04); box-shadow: 0 14px 30px rgba(88, 101, 242, 0.45); }
 .discord-fab:focus-visible { outline: 3px solid rgba(88, 101, 242, 0.55); outline-offset: 3px; }
 @media (min-width: 900px) {
   .discord-fab { right: 28px; bottom: 28px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .discord-fab, .discord-fab:hover { transition: none; transform: none; }
+  .discord-fab, .discord-fab:not(.is-holding):not(.is-dragging):hover { transition: none; transform: none; }
+  .discord-fab::before, .discord-fab::after, .discord-fab.is-dropped { animation: none !important; }
+  .discord-fab.is-holding::before { animation: none; opacity: 0.6; }
 }
 
 /* ---------- Mobile drawer: full-height panel under the header ----------
