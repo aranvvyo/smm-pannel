@@ -22,6 +22,7 @@ r.get('/support', requireAuth, (req, res) => {
       whatsapp: g('support_whatsapp'),
       telegram: g('support_telegram'),
       phone: g('support_phone'),
+      discord: g('support_discord_user_id'),
     },
   });
 });

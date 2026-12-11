@@ -40,6 +40,7 @@ export default function AdminSettings() {
         support_whatsapp: String(s.support_whatsapp || ''),
         support_telegram: String(s.support_telegram || ''),
         support_phone: String(s.support_phone || ''),
+        support_discord_user_id: String(s.support_discord_user_id || ''),
         // Customer popup and the temporary Instagram follower refill block.
         order_notice_enabled: String(s.order_notice_enabled ?? '1'),
         order_notice_title: String(s.order_notice_title ?? ''),
@@ -214,6 +215,11 @@ export default function AdminSettings() {
           <div>
             <label className="label">Phone</label>
             <input className="input" type="tel" placeholder="+91 9XXXXXXXXX" value={s.support_phone || ''} onChange={set('support_phone')} />
+          </div>
+          <div>
+            <label className="label">Discord user ID</label>
+            <input className="input" inputMode="numeric" placeholder="17–20 digit ID or discord.com/users/… link" value={s.support_discord_user_id || ''} onChange={set('support_discord_user_id')} />
+            <p className="faint" style={{ fontSize: '0.8rem', marginTop: 4 }}>Shows a Discord button on My Orders, Deposit INR, Support and Notifications. Leave blank to hide it.</p>
           </div>
         </div>
 

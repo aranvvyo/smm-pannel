@@ -7,6 +7,7 @@ import { apironeCreds, apironeTestConnection } from '../lib/apirone.js';
 import { ah, sendErr } from './_helpers.js';
 import { isHiddenSettingKey } from '../lib/settingsVisibility.js';
 import { NOTICE_SETTING_KEYS, validateNoticeSetting } from '../lib/orderNotice.js';
+import { normalizeDiscordUserId } from '../../client/src/lib/supportLinks.js';
 
 const r = Router();
 r.use(requireAdmin);
@@ -50,7 +51,7 @@ r.post('/', (req, res) => {
     'exchange_rate', 'deposit_timeout_hours', 'demo_auto_confirm', 'demo_confirm_seconds',
     'global_markup_type', 'global_markup_value',
     // Our own support channels (Task 9) — never supplier contact data.
-    'support_email', 'support_whatsapp', 'support_telegram', 'support_phone',
+    'support_email', 'support_whatsapp', 'support_telegram', 'support_phone', 'support_discord_user_id',
     ...APIRONE_KEYS,
     ...NOTICE_SETTING_KEYS,
   ];
@@ -58,6 +59,13 @@ r.post('/', (req, res) => {
   let changed = 0;
   for (const key of allowed) {
     if (body[key] === undefined) continue;
+    if (key === 'support_discord_user_id') {
+      const check = normalizeDiscordUserId(body[key]);
+      if (!check.ok) return sendErr(res, 400, check.message);
+      setSetting(key, check.value);
+      changed++;
+      continue;
+    }
     if (NOTICE_SETTING_KEYS.includes(key)) {
       const check = validateNoticeSetting(key, body[key]);
       if (!check.ok) return sendErr(res, 400, check.message);

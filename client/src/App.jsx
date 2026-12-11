@@ -38,6 +38,7 @@ import AdminTickets from './pages/admin/Tickets.jsx';
 import AdminLogs from './pages/admin/Logs.jsx';
 import AdminSettings from './pages/admin/Settings.jsx';
 import DiscordIntegration from './pages/admin/DiscordIntegration.jsx';
+import DiscordSupportFab from './components/DiscordSupportFab.jsx';
 
 function RequireClient({ children }) {
   const { user, loading } = useAuth();
@@ -132,6 +133,7 @@ function ClientShell() {
     <Layout>
       <Navbar links={links} wallet={user?.wallet_inr} />
       <main className="container page client-main"><Outlet /></main>
+      <DiscordSupportFab />
     </Layout>
   );
 }
