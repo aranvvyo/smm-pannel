@@ -2512,3 +2512,23 @@ td.mono, .card-value, .su-total b { font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) {
   .discord-fab, .discord-fab:hover { transition: none; transform: none; }
 }
+
+/* ---------- Mobile drawer: full-height panel under the header ----------
+   The header is sticky and uses backdrop-filter, which traps fixed children, so
+   the blur is switched off while the drawer is open. The drawer then sits right
+   under the header and fills the rest of the screen, with its own scrolling.
+   The floating Discord button is hidden while the drawer is open. */
+@media (max-width: 1079px) {
+  .nav:has(.mobile-menu.open) { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .mobile-menu.open {
+    position: fixed; left: 0; right: 0; top: 56px; bottom: 0; z-index: 49;
+    max-height: none; margin: 0; overflow-y: auto;
+    background: var(--bg); border-top: 1px solid var(--border-soft);
+    padding: 8px 16px calc(28px + env(safe-area-inset-bottom));
+    overscroll-behavior: contain;
+  }
+  body:has(.mobile-menu.open) .discord-fab { display: none; }
+}
+@media (min-width: 640px) and (max-width: 1079px) {
+  .mobile-menu.open { top: 62px; }
+}
