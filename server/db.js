@@ -194,6 +194,15 @@ function ensureColumnsPg() {
 function ensureDefaults() {
   const ins = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
   for (const [k, v] of Object.entries(config.defaultSettings)) ins.run(k, String(v));
+  // One-time: environments that booted before the Discord button shipped hold an
+  // empty value for it. Fill it with the default once; afterwards the admin can
+  // clear it and it stays cleared.
+  if (!getSetting('support_discord_user_id_seeded')) {
+    if (!String(getSetting('support_discord_user_id') || '').trim()) {
+      setSetting('support_discord_user_id', config.defaultSettings.support_discord_user_id);
+    }
+    setSetting('support_discord_user_id_seeded', '1');
+  }
 }
 
 export function newId(prefix = '') {

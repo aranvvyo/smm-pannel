@@ -87,8 +87,9 @@ export const config = {
     support_whatsapp: '',
     support_telegram: '',
     support_phone: '',
-    // Discord user ID for the floating support button (17–20 digits). Empty hides it.
-    support_discord_user_id: '',
+    // Discord user ID for the floating support button (17–20 digits). Admin can
+    // change or clear it in Settings → Support channels.
+    support_discord_user_id: '1366824047534542910',
     // INR payment confirmations (customer pressed "I Have Paid") post to this
     // Discord channel through the existing Discord bot (Admin → Discord Integration).
     discord_logs_inr_enabled: '1',
