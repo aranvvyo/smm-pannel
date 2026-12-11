@@ -18,7 +18,7 @@ const POPULAR_CAT_ID = -1;
 const countServices = (n) => `${Number(n).toLocaleString()} service${Number(n) === 1 ? '' : 's'}`;
 
 export default function OrderPage() {
-  const { user } = useAuth();
+  const { user, refresh } = useAuth();
   const nav = useNavigate();
   const toast = useToast();
 
@@ -265,6 +265,8 @@ export default function OrderPage() {
       });
       setPlaced(d.order);
       toast('Order placed', 'success');
+      // Pull the new wallet balance so the navbar and the next form show it.
+      refresh?.().catch(() => {});
     } catch (x) {
       if (x.status === 402) {
         toast('Insufficient balance — deposit to continue.', 'warn');
@@ -302,6 +304,18 @@ export default function OrderPage() {
   const discount = q?.discount ?? 0;
   const finalPrice = q?.final ?? 0;
 
+  // "Place another": the success screen and the form share this page, so
+  // clear the placed order and the entered values here. Keep the chosen
+  // category and service so the next order is one tap away.
+  const startNewOrder = () => {
+    setPlaced(null);
+    setLink(''); setQty(''); setCoupon(''); setCouponOpen(false);
+    setExtras({ comments: '', runs: '', interval: '' });
+    setErr('');
+    quoteFlow.invalidate();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   if (placed) {
     return (
       <div className="anime-page">
@@ -322,10 +336,10 @@ export default function OrderPage() {
           </div>
           <div className="flex" style={{ justifyContent: 'center', marginTop: 22, flexWrap: 'wrap' }}>
             <Link to="/orders" className="btn btn-outline"><Icon name="package" size={15} /> Track orders</Link>
-            <Link to="/order" className="btn btn-primary"><Icon name="plus" size={15} /> Place another</Link>
+            <button type="button" className="btn btn-primary" onClick={startNewOrder}><Icon name="plus" size={15} /> Place another</button>
           </div>
           <div className="faint" style={{ marginTop: 16, fontSize: '0.85rem' }}>
-            Balance after order: <b style={{ color: 'var(--text)' }}>{fmtInr(user.wallet_inr - placed.price_inr)}</b>
+            Wallet balance: <b style={{ color: 'var(--text)' }}>{fmtInr(user.wallet_inr)}</b>
           </div>
         </div>
       </div>

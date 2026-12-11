@@ -500,6 +500,29 @@ tbody tr:hover { background: rgba(16,185,129,0.06); }
 .admin-side a.side-link.active { background: rgba(16,185,129,0.14); color: var(--text); box-shadow: inset 0 0 0 1px rgba(16,185,129,0.35); }
 .admin-main { flex: 1; min-width: 0; padding: 20px 16px 60px; }
 @media (min-width: 640px) { .admin-main { padding: 26px 26px 60px; } }
+/* Desktop admin: a quiet red texture behind the content (two soft glows and a
+   faint diagonal hatch). Decorative only; it never sits above the content. */
+.admin-main { position: relative; isolation: isolate; }
+@media (min-width: 900px) {
+  .admin-main::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(900px 440px at 100% 0%, rgba(248, 113, 113, 0.085), transparent 62%),
+      radial-gradient(760px 380px at 0% 100%, rgba(239, 68, 68, 0.06), transparent 60%),
+      repeating-linear-gradient(135deg, rgba(248, 113, 113, 0.022) 0 1px, transparent 1px 14px);
+  }
+}
+[data-theme="light"] .admin-main::before {
+  background: none;
+}
+@media (min-width: 900px) {
+  [data-theme="light"] .admin-main::before {
+    background:
+      radial-gradient(900px 440px at 100% 0%, rgba(220, 38, 38, 0.05), transparent 62%),
+      radial-gradient(760px 380px at 0% 100%, rgba(220, 38, 38, 0.035), transparent 60%),
+      repeating-linear-gradient(135deg, rgba(220, 38, 38, 0.014) 0 1px, transparent 1px 14px);
+  }
+}
 .admin-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
 .admin-user { display: flex; align-items: center; gap: 10px; font-size: 0.88rem; color: var(--muted); }
 /* Mobile hamburger for the admin drawer — hidden on desktop. */
