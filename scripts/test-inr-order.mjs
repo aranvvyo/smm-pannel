@@ -213,7 +213,7 @@ t('formatting: the client formatter uses the same en-IN grouping (ui.jsx)', () =
 
 t('documented limits: the deposit page shows the ₹1.00 minimum and no maximum', () => {
   const page = readFileSync(path.join(ROOT, 'client', 'src', 'pages', 'client', 'VcDeposit.jsx'), 'utf8');
-  assert.ok(page.includes('Minimum deposit ₹1.00. No maximum deposit limit. There is no customer surcharge: you pay exactly the amount you deposit.'),
+  assert.ok(page.includes('Minimum deposit ₹100.00. No maximum limit.'),
     'the exact limit text must be shown');
   assert.ok(page.includes('INR_MIN_CREDIT_PAISE'), 'the page must enforce the shared minimum');
   assert.ok(!page.includes('MAX_RUPEES'), 'the old cap constant must be gone');

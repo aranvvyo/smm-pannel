@@ -11,7 +11,7 @@ Only `verifyInrDeposit` (admin, manual) credits a wallet, and only once per depo
 | Rule | Where | Refused reason |
 |---|---|---|
 | Customer must own the deposit to claim or read it | `claimInrDeposit`, client routes filter by `user_id` | `not-found` |
-| Amount must be an exact rupee/paise value; minimum ₹1.00 | `createInrDeposit`, `inrCreditPaise` | `invalid-amount`, `below-minimum` |
+| Amount must be an exact rupee/paise value; minimum ₹100.00 | `createInrDeposit`, `inrCreditPaise` | `invalid-amount`, `below-minimum` |
 | Wallet credit is the CREDIT amount, never the 10% total | `verifyInrDeposit` | — |
 | Payment reference required, 6–35 letters/digits/`-_/`, stored in UPPER case | `normalizePaymentRef` | `payment-ref-required-or-invalid` (400) |
 | One bank payment reference verifies at most one deposit (case-insensitive, checked inside the transaction; a database unique index is the backstop once applied) | `verifyInrDeposit` | `payment-ref-already-used` (409) |

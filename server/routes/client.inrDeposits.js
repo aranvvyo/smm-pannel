@@ -8,6 +8,8 @@ import { assertDepositsOpen } from '../lib/depositMaintenance.js';
 import { createYoupiPayment, youpiSettings } from '../lib/youpi.js';
 import { enqueueInrClaim } from '../lib/discordLogs.js';
 import { config } from '../config.js';
+import { fmtInr } from '../lib/money.js';
+import { INR_MIN_CREDIT_PAISE } from '../../client/src/lib/inrPayments.js';
 
 // Maintenance gate for STARTING an INR request or payment claim. Reads, the
 // status check of an existing deposit, and admin review are never blocked.
@@ -31,7 +33,9 @@ r.post('/', ah(async (req, res) => {
   if (blocked) return blocked;
   const invoiceRef = String(req.body?.invoice_ref || '').trim().slice(0, 200) || null;
   const out = createInrDeposit({ userId: req.user.id, rupees: req.body?.rupees, invoiceRef });
-  if (!out.ok && out.reason === 'below-minimum') return sendErr(res, 400, 'The minimum deposit is ₹1.00.');
+  if (!out.ok && out.reason === 'below-minimum') {
+    return sendErr(res, 400, `The minimum INR deposit is ${fmtInr(INR_MIN_CREDIT_PAISE)}. For smaller amounts, use the crypto deposit.`);
+  }
   if (!out.ok) return sendErr(res, 400, 'Enter a valid deposit amount in ₹.');
   if (youpiSettings().enabled) {
     try {

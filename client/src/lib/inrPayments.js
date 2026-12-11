@@ -12,13 +12,14 @@
 // It is the single source of truth for the INR deposit math used by the
 // VCGetaway deposit page (client/src/pages/client/VcDeposit.jsx).
 //
-// Minimum deposit: ₹1.00 wallet credit, the documented VC Gateway minimum.
-// The check is on the CREDIT amount; the customer's total is always higher,
-// so it also satisfies the provider minimum on the amount actually paid.
+// Minimum deposit: ₹100 wallet credit. This is stricter than the VC Gateway
+// minimum (₹1), so it also satisfies the provider minimum on the amount paid.
+// Smaller amounts are served by the crypto deposit page.
+// The check is on the CREDIT amount; with 0% surcharge the total equals it.
 // ---------------------------------------------------------------------------
 
-// Documented minimum wallet credit in integer paise (₹1.00).
-export const INR_MIN_CREDIT_PAISE = 100;
+// Minimum wallet credit in integer paise (₹100.00).
+export const INR_MIN_CREDIT_PAISE = 10000;
 
 // Customer surcharge in basis points (1000 bp = 10%). Currently 0%: no surcharge.
 export const SURCHARGE_BPS = 0;

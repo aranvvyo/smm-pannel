@@ -169,10 +169,15 @@ await t('a sub-₹1 credit is rejected at creation: no row, no gateway call', ()
   assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM inr_deposits').get().n, count);
   assert.strictEqual(transportCalls, before);
 });
-await t('a ₹1.00 credit is accepted (documented minimum, inclusive)', () => {
-  const d = newDeposit(1);
-  assert.strictEqual(d.credit_paise, 100);
-  assert.strictEqual(d.total_paise, 100);
+await t('a ₹99.99 credit is refused: the INR minimum is ₹100', () => {
+  const before = db.prepare('SELECT COUNT(*) AS n FROM inr_deposits').get().n;
+  assert.deepStrictEqual(inr.createInrDeposit({ userId: uid, rupees: '99.99' }), { ok: false, reason: 'below-minimum' });
+  assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM inr_deposits').get().n, before);
+});
+await t('a ₹100.00 credit is accepted (minimum, inclusive)', () => {
+  const d = newDeposit(100);
+  assert.strictEqual(d.credit_paise, 10000);
+  assert.strictEqual(d.total_paise, 10000);
 });
 
 // ---- Verification outcomes (flag off, so nothing can credit) -------------

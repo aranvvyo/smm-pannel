@@ -121,7 +121,7 @@ export default function VcDeposit() {
   const creditPaise = useMemo(() => inrCreditPaise(rupees) || 0, [rupees]);
   const surchargePaise = inrSurchargePaise(creditPaise);
   const finalPaise = inrTotalPaise(creditPaise);
-  // Documented ₹1.00 minimum on the wallet credit (the server enforces it too).
+  // Minimum wallet credit, shared with the server (₹100.00).
   const valid = creditPaise >= INR_MIN_CREDIT_PAISE;
 
   const load = async () => {
@@ -176,7 +176,9 @@ export default function VcDeposit() {
     e.preventDefault();
     if (inrOff) return;
     if (!valid) {
-      setErr(creditPaise > 0 ? 'The minimum deposit is ₹1.00.' : 'Enter a valid amount in ₹ (up to 2 decimal places).');
+      setErr(creditPaise > 0
+        ? `The minimum INR deposit is ${fmtInr(INR_MIN_CREDIT_PAISE)}. For less, use the crypto deposit.`
+        : 'Enter a valid amount in ₹ (up to 2 decimal places).');
       return;
     }
     setErr(''); setBusy(true);
@@ -321,14 +323,17 @@ export default function VcDeposit() {
                 className="input"
                 type="number"
                 inputMode="decimal"
-                min="1"
+                min="100"
                 step="0.01"
                 placeholder="0"
                 value={rupees}
                 onChange={(e) => setRupees(e.target.value)}
               />
               <p className="faint" style={{ fontSize: '0.82rem', marginTop: 8 }}>
-                Minimum deposit ₹1.00. No maximum limit.
+                Minimum deposit ₹100.00. No maximum limit.
+              </p>
+              <p className="faint" style={{ fontSize: '0.82rem', marginTop: 6, lineHeight: 1.5 }}>
+                Want to add less than ₹100? <Link to="/deposit" style={{ color: 'var(--accent-2)', fontWeight: 600 }}>Use the crypto deposit</Link>.
               </p>
               {err && <div className="field-error"><Icon name="alert" size={15} /> {err}</div>}
               <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: 16 }} disabled={busy || !valid || inrOff}>
@@ -478,7 +483,7 @@ export default function VcDeposit() {
                     <span className="vc-tx-icon" style={{ color: 'var(--accent-2)' }}>
                       <Icon name="bank" size={18} stroke={1.7} />
                     </span>
-                    <span className="vc-tx-main">
+                    <span className="vc-tx-main" style={{ minWidth: 0, flex: 1 }}>
                       <span className="vc-tx-amount">{fmtInr(Number(d.total_paise))}</span>
                       <span className="vc-tx-meta" style={{ display: 'block' }}>
                         credit {fmtInr(Number(d.credit_paise))} · {timeAgo(d.created_at)}
