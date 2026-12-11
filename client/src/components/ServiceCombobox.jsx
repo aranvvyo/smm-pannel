@@ -116,7 +116,7 @@ export default function ServiceCombobox({
           onChange={(e) => { onQuery(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
-          placeholder="Search by ID or name, e.g. 6197 or likes"
+          placeholder="Search ID or name, e.g. 6197"
           autoComplete="off"
           spellCheck={false}
         />

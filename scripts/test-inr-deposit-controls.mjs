@@ -172,7 +172,7 @@ await t('V4 repeated verification of the same deposit credits nothing more', () 
   assert.strictEqual(ledgerCount(), ledger, 'ledger grew on a repeated verify');
 });
 
-const carolPending = Number(inr.createInrDeposit({ userId: BOB, rupees: '50' }).deposit.id);
+const carolPending = Number(inr.createInrDeposit({ userId: BOB, rupees: '100' }).deposit.id);
 inr.claimInrDeposit({ userId: BOB, depositId: carolPending });
 
 await t('V5 one payment reference cannot verify a second deposit', () => {
@@ -218,7 +218,7 @@ await t('V9 a refused credit leaves the wallet and ledger untouched', () => {
 });
 
 await t('V10 the same reference in a different case is the same payment', () => {
-  const lower = Number(inr.createInrDeposit({ userId: BOB, rupees: '30' }).deposit.id);
+  const lower = Number(inr.createInrDeposit({ userId: BOB, rupees: '100' }).deposit.id);
   inr.claimInrDeposit({ userId: BOB, depositId: lower });
   const before = wallet(BOB);
   const out = inr.verifyInrDeposit({ adminId: ADMIN, depositId: lower, paymentRef: 'utr100000000001', note: 'lower case' });
@@ -226,7 +226,7 @@ await t('V10 the same reference in a different case is the same payment', () => 
   assert.strictEqual(wallet(BOB), before);
 });
 await t('V11 references are stored in upper case', () => {
-  const d = Number(inr.createInrDeposit({ userId: BOB, rupees: '40' }).deposit.id);
+  const d = Number(inr.createInrDeposit({ userId: BOB, rupees: '100' }).deposit.id);
   inr.claimInrDeposit({ userId: BOB, depositId: d });
   const out = inr.verifyInrDeposit({ adminId: ADMIN, depositId: d, paymentRef: ' utr-fresh-000222 ', note: 'mixed' });
   assert.strictEqual(out.ok, true);
@@ -268,7 +268,7 @@ await t('M1 the partial unique index rejects a second verified deposit with the 
   // Same rule as docs/migrations/MIGRATION_inr_payment_ref_unique.sql.
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_inr_deposits_verified_ref
            ON inr_deposits (UPPER(payment_ref)) WHERE status = 'verified' AND payment_ref IS NOT NULL`);
-  const pending = Number(inr.createInrDeposit({ userId: BOB, rupees: '60' }).deposit.id);
+  const pending = Number(inr.createInrDeposit({ userId: BOB, rupees: '100' }).deposit.id);
   assert.throws(() => db.prepare(
     `UPDATE inr_deposits SET status='verified', payment_ref='utr-fresh-000222' WHERE id=?`).run(pending), /UNIQUE/i);
   assert.strictEqual(depRow(pending).status, 'pending');

@@ -269,7 +269,7 @@ await t('deposit: ₹100 credit creates a PENDING ₹100 order; verification lea
 });
 
 await t('concurrent verification of one deposit credits nothing and changes nothing', async () => {
-  const d = inr.createInrDeposit({ userId: uid, rupees: '5' }).deposit;
+  const d = inr.createInrDeposit({ userId: uid, rupees: '100' }).deposit;
   const before = wallet();
   const results = await Promise.all(Array.from({ length: 5 }, () =>
     ver.verifyDepositOnce({ depositId: d.id, adapter: ad.productionAdapter })));
@@ -279,7 +279,7 @@ await t('concurrent verification of one deposit credits nothing and changes noth
 });
 
 await t('a plain object claiming a confirmed SUCCESS cannot credit (untrusted verifier)', async () => {
-  const d = inr.createInrDeposit({ userId: uid, rupees: '10' }).deposit;
+  const d = inr.createInrDeposit({ userId: uid, rupees: '100' }).deposit;
   const before = wallet();
   const fake = {
     isContractConfirmed: true,

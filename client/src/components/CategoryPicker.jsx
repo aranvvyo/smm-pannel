@@ -70,7 +70,6 @@ export default function CategoryPicker({ id = 'cat-select', items, value, onChan
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filter categories"
               aria-label="Filter categories"
-              autoFocus
               autoComplete="off"
               spellCheck={false}
             />
