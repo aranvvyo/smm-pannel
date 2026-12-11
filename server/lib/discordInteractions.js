@@ -16,8 +16,8 @@
 // ---------------------------------------------------------------------------
 import { createPublicKey, verify as edVerify } from 'node:crypto';
 import { getDb } from '../db.js';
-import { verifyInrDeposit, denyInrDeposit, normalizePaymentRef } from './inrDeposits.js';
-import { buildInrDecisionEmbed, inrDecisionRow, COLORS, fmtInr } from './discordLogs.js';
+import { verifyInrDeposit, denyInrDeposit, normalizePaymentRef, recordDifferentAmount } from './inrDeposits.js';
+import { buildInrDecisionEmbed, inrDecisionRow, COLORS, fmtInr, editInrAlert } from './discordLogs.js';
 import { logSecurity } from '../middleware/auth.js';
 
 const TYPE = Object.freeze({ PING: 1, COMPONENT: 3, MODAL_SUBMIT: 5 });
@@ -205,14 +205,36 @@ function handleModalSubmit(payload, actor, { db, upiId, now }) {
   }
   const note = (v.note || '').slice(0, 300);
   if (note.length < 3) return ephemeral('Say what is different (at least 3 characters). Nothing changed.');
-  const received = Math.round(rupees * 100);
-  const expected = Number(db.prepare('SELECT total_paise FROM inr_deposits WHERE id = ?').get(id).total_paise);
-  const text = `Different amount reported in Discord by ${actor}: received ${fmtInr(received)}, expected ${fmtInr(expected)}. ${note}`.slice(0, 300);
-  db.prepare(`UPDATE inr_deposits SET verify_note = ? WHERE id = ? AND status IN ('pending','awaiting_verification')`).run(text, id);
+  const rec = recordDifferentAmount({ db, depositId: id, actor: `Discord user ${actor}`, receivedPaise: Math.round(rupees * 100), note, now });
+  if (!rec.ok) return ephemeral('Could not record the amount. Nothing changed.');
+  const received = rec.received;
+  const expected = rec.expected;
   try { logSecurity(null, `discord:${actor}`, 'discord_inr_amount_mismatch', null, `inr deposit #${id}; received ${fmtInr(received)}; expected ${fmtInr(expected)}`); } catch { /* never blocks */ }
   return updatedMessage(db, id, {
     title: '⚠️ Different amount — review in Admin', color: COLORS.warn, upiId, now,
     result: `Not credited yet. Received ${fmtInr(received)}, expected ${fmtInr(expected)}. Use Admin → INR deposits to resolve, or use the buttons once checked.`,
     note, keepButtons: true,
   });
+}
+
+// Website decisions: the same embed the Discord buttons produce, ready to PATCH onto the alert.
+const WEB_DECISIONS = {
+  approved: { title: '✅ Approved — wallet credited (website)', color: COLORS.ok, keepButtons: false },
+  denied: { title: '❌ Denied — nothing credited (website)', color: COLORS.bad, keepButtons: false },
+  amount: { title: '⚠️ Different amount — review in Admin', color: COLORS.warn, keepButtons: true },
+};
+
+export function webDecisionBody(db, depositId, kind, { upiId = '', result, note, now = Date.now() } = {}) {
+  const spec = WEB_DECISIONS[kind];
+  if (!spec) return null;
+  const msg = updatedMessage(db, Number(depositId), { title: spec.title, color: spec.color, result, note, upiId, keepButtons: spec.keepButtons, now });
+  return msg.data;
+}
+
+// Fire-and-forget after a website decision. Never throws, never delays the response.
+export function syncInrAlertAfterWeb(db, depositId, kind, opts = {}) {
+  let body;
+  try { body = webDecisionBody(db, depositId, kind, opts); } catch { return; }
+  if (!body) return;
+  editInrAlert(db, depositId, body, opts).catch(() => {});
 }

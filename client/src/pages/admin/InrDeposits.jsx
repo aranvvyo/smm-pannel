@@ -18,6 +18,9 @@ export default function InrDeposits() {
   const [rows, setRows] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [verify, setVerify] = useState(null);   // deposit being verified/denied
+  const [action, setAction] = useState('approve'); // approve | amount | deny
+  const [received, setReceived] = useState('');
+  const [amountNote, setAmountNote] = useState('');
   const [error, setError] = useState('');       // list load failure
   const [reason, setReason] = useState('');
   const [denyReason, setDenyReason] = useState('');
@@ -37,15 +40,33 @@ export default function InrDeposits() {
 
   // Fetch the full detail into the modal — never verify a deposit
   // you can't inspect.
-  const openVerify = async (d) => {
+  const openVerify = async (d, nextAction = 'approve') => {
     setReason('');
     setDenyReason('');
     setPaymentRef('');
     setInvoiceRef('');
+    setReceived('');
+    setAmountNote('');
+    setAction(nextAction);
     try {
       const detail = (await get(`/api/admin/deposits/inr/${d.id}`)).deposit;
       setVerify(detail);
     } catch (x) { toast(x.message, 'error'); }
+  };
+
+  // The customer paid something other than the invoice. Records it; nothing is credited.
+  const recordAmount = async () => {
+    if (!verify) return;
+    const rupees = Number(String(received).replace(/[₹,\s]/g, ''));
+    if (!Number.isFinite(rupees) || rupees <= 0) { toast('Enter the amount actually received, for example 480.', 'error'); return; }
+    if (amountNote.trim().length < 3) { toast('Say what is different (at least 3 characters).', 'error'); return; }
+    setBusyId(verify.id);
+    try {
+      await post(`/api/admin/deposits/inr/${verify.id}/amount`, { received: rupees, note: amountNote.trim() });
+      toast('Different amount recorded. Nothing was credited.', 'success');
+      setVerify(null);
+      load();
+    } catch (x) { toast(x.message, 'error'); } finally { setBusyId(null); }
   };
 
   // Manual verification of the ACTUAL payment. The reason is mandatory
@@ -129,12 +150,18 @@ export default function InrDeposits() {
                     <td style={{ color: 'var(--success)', fontWeight: 700 }}>{fmtInr(d.credit_paise)}</td>
                     <td>{fmtInr(d.surcharge_paise)}</td>
                     <td>{fmtInr(d.total_paise)}</td>
-                    <td>{st(d.status)}</td>
-                    <td className="faint">{d.created_ist}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{st(d.status)}</td>
+                    <td className="faint" style={{ whiteSpace: 'nowrap' }}>{d.created_ist}</td>
                     <td>
                       {['pending', 'awaiting_verification'].includes(d.status) && (
-                        <button className="btn btn-sm btn-outline" disabled={busyId === d.id}
-                          onClick={() => openVerify(d)}>Verify</button>
+                        <div className="flex" style={{ gap: 6, flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
+                          <button className="btn btn-sm btn-success" disabled={busyId === d.id}
+                            onClick={() => openVerify(d, 'approve')}>Approve</button>
+                          <button className="btn btn-sm btn-outline" disabled={busyId === d.id}
+                            onClick={() => openVerify(d, 'amount')}>Different amount</button>
+                          <button className="btn btn-sm btn-danger" disabled={busyId === d.id}
+                            onClick={() => openVerify(d, 'deny')}>Deny</button>
+                        </div>
                       )}
                     </td>
                   </tr>
@@ -195,6 +222,34 @@ export default function InrDeposits() {
             )}
 
             {open && (
+              <div className="refund-choice" role="group" aria-label="Decision" style={{ marginTop: 6 }}>
+                <button type="button" aria-pressed={action === 'approve'} className={`btn btn-sm ${action === 'approve' ? 'btn-success' : 'btn-outline'}`} onClick={() => setAction('approve')}>Approve</button>
+                <button type="button" aria-pressed={action === 'amount'} className={`btn btn-sm ${action === 'amount' ? 'btn-primary' : 'btn-outline'}`} onClick={() => setAction('amount')}>Different amount</button>
+                <button type="button" aria-pressed={action === 'deny'} className={`btn btn-sm ${action === 'deny' ? 'btn-danger' : 'btn-outline'}`} onClick={() => setAction('deny')}>Deny</button>
+              </div>
+            )}
+
+            {open && action === 'amount' && (
+              <>
+                <div className="divider" />
+                <div className="stack" style={{ gap: 8 }}>
+                  <label className="label" htmlFor="inr-received">Amount actually received (₹)</label>
+                  <input id="inr-received" className="input" inputMode="decimal" value={received}
+                    onChange={(e) => setReceived(e.target.value)} placeholder={`Expected ${fmtInr(verify.total_paise)}`} />
+                  <label className="label" htmlFor="inr-amount-note">What is different (required)</label>
+                  <textarea id="inr-amount-note" className="input" rows={2} value={amountNote}
+                    onChange={(e) => setAmountNote(e.target.value)} placeholder="e.g. customer paid ₹450 instead of ₹480" />
+                  <p className="faint" style={{ fontSize: '0.8rem' }}>
+                    Nothing is credited here. The deposit stays open so you can approve or deny it once checked.
+                  </p>
+                  <button className="btn btn-primary" onClick={recordAmount} disabled={busyId === verify.id}>
+                    {busyId === verify.id ? 'Saving…' : 'Record different amount'}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {open && action === 'approve' && (
               <>
                 <div className="divider" />
                 <div className="stack" style={{ gap: 8 }}>
@@ -217,8 +272,12 @@ export default function InrDeposits() {
                   </button>
                 </div>
 
-                <div className="divider" style={{ marginTop: 14 }} />
+              </>
+            )}
 
+            {open && action === 'deny' && (
+              <>
+                <div className="divider" />
                 <div className="stack" style={{ gap: 8 }}>
                   <div className="flex between">
                     <label className="label" style={{ margin: 0 }}>Deny deposit</label>

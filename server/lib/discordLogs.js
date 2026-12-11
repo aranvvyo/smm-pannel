@@ -828,3 +828,25 @@ export function stopDiscordWorker() {
   if (workerTimer) clearInterval(workerTimer);
   workerTimer = null;
 }
+
+// Brings the Discord alert in line with a decision made on the website: the decided
+// embed replaces the alert and the buttons are removed. Best effort: a failure here
+// never affects the decision, which is already saved.
+export async function editInrAlert(db, depositId, body, opts = {}) {
+  const env = opts.env ?? process.env;
+  const row = db.prepare('SELECT discord_message_id FROM discord_outbox WHERE idem_key = ?').get(`inr_claim:${Number(depositId)}`);
+  if (!row?.discord_message_id) return { edited: false, reason: 'no-message' };
+  const token = usableToken(db, env);
+  if (!token) return { edited: false, reason: 'bot-offline' };
+  const channelId = getS(db, chKey('inr', 'channel_id'));
+  if (!channelId) return { edited: false, reason: 'no-channel' };
+  try {
+    await discordJson({
+      method: 'PATCH', route: `/channels/${channelId}/messages/${row.discord_message_id}`, token,
+      body, apiBase: opts.apiBase, fetchImpl: opts.fetchImpl,
+    });
+    return { edited: true };
+  } catch {
+    return { edited: false, reason: 'discord-error' };
+  }
+}

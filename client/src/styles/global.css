@@ -1240,6 +1240,19 @@ input, select, textarea, button { max-width: 100%; }
 .vc-track-step.done .vc-track-dot { background: var(--success); color: #052e1c; }
 .vc-track-step.current .vc-track-dot { background: var(--warn); color: #3a2500; }
 
+/* Deposit journey: four steps, dots on one line, labels underneath (never side by side). */
+.vc-flow { list-style: none; margin: 18px 0 22px; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; position: relative; }
+.vc-flow::before { content: ''; position: absolute; left: 12.5%; right: 12.5%; top: 13px; height: 2px; background: var(--border); z-index: 0; }
+.vc-flow-step { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; min-width: 0; }
+.vc-flow-dot { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 0.78rem; font-weight: 700; background: var(--surface-2, rgba(127,127,127,0.12)); color: var(--muted); border: 2px solid var(--border); }
+.vc-flow-label { font-size: 0.74rem; font-weight: 600; color: var(--muted); line-height: 1.25; overflow-wrap: anywhere; }
+.vc-flow-step.done .vc-flow-dot { background: var(--success); border-color: var(--success); color: #052e1c; }
+.vc-flow-step.done .vc-flow-label { color: var(--text); }
+.vc-flow-step.current .vc-flow-dot { border-color: var(--accent-2, var(--info)); color: var(--text); }
+.vc-flow-step.current .vc-flow-label { color: var(--text); }
+.vc-flow-step.failed .vc-flow-dot { background: var(--danger); border-color: var(--danger); color: #fff; }
+@media (min-width: 640px) { .vc-flow-label { font-size: 0.84rem; } }
+
 /* Admin Orders: table on wide screens, one card per order below 960px. */
 .orders-cards { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
 @media (min-width: 960px) { .orders-cards { display: none; } }

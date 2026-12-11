@@ -1,7 +1,10 @@
 import { Router } from 'express';
 import { getDb } from '../db.js';
 import { requireAdmin, logSecurity, clientIp } from '../middleware/auth.js';
-import { verifyInrDeposit, denyInrDeposit, toClientView } from '../lib/inrDeposits.js';
+import { verifyInrDeposit, denyInrDeposit, toClientView, recordDifferentAmount } from '../lib/inrDeposits.js';
+import { syncInrAlertAfterWeb } from '../lib/discordInteractions.js';
+import { fmtInr } from '../lib/money.js';
+import { config } from '../config.js';
 import { fmtIST } from '../lib/ist.js';
 import { ah, sendErr } from './_helpers.js';
 
@@ -78,6 +81,9 @@ r.post('/:id/verify', ah(async (req, res) => {
   // detail is ever returned to the client.
   logSecurity(req.user.id, req.user.email, 'verify_inr_deposit', clientIp(req),
     `admin; reason: ${reason}; inr deposit #${req.params.id}; +${out.inr} INR`);
+  syncInrAlertAfterWeb(getDb(), req.params.id, 'approved', {
+    upiId: config.vcGetaway.upiId, result: `Credited ${fmtInr(out.inr)} to the customer's wallet (website).`,
+  });
   return res.json({ ok: true, inr: out.inr });
 }));
 
@@ -96,7 +102,38 @@ r.post('/:id/deny', ah(async (req, res) => {
   }
   logSecurity(req.user.id, req.user.email, 'deny_inr_deposit', clientIp(req),
     `admin; reason: ${reason}; inr deposit #${req.params.id}`);
+  syncInrAlertAfterWeb(getDb(), req.params.id, 'denied', {
+    upiId: config.vcGetaway.upiId, result: 'Not verified (website). No amount was credited.', note: reason.slice(0, 300),
+  });
   return res.json({ ok: true });
+}));
+
+// POST /api/admin/deposits/inr/:id/amount — the customer paid a different amount.
+// Records what was received and the note. Never credits, never changes the status.
+r.post('/:id/amount', ah(async (req, res) => {
+  const rupees = Number(String(req.body?.received ?? '').replace(/[₹,\s]/g, ''));
+  if (!Number.isFinite(rupees) || rupees <= 0 || rupees > 10000000) {
+    return sendErr(res, 400, 'Enter the amount actually received in rupees, for example 480.');
+  }
+  const note = String(req.body?.note || '').trim();
+  if (note.length < 3) return sendErr(res, 400, 'Say what is different (at least 3 characters).');
+  const out = recordDifferentAmount({
+    depositId: req.params.id, actor: `admin ${req.user.email}`,
+    receivedPaise: Math.round(rupees * 100), note,
+  });
+  if (!out.ok) {
+    if (out.reason === 'not-found') return sendErr(res, 404, 'Deposit not found.');
+    if (out.reason === 'already-decided') return sendErr(res, 409, 'This deposit is already decided. Nothing changed.');
+    return sendErr(res, 400, 'Could not record the amount. Nothing changed.');
+  }
+  logSecurity(req.user.id, req.user.email, 'inr_amount_mismatch', clientIp(req),
+    `admin; inr deposit #${req.params.id}; received ${fmtInr(out.received)}; expected ${fmtInr(out.expected)}`);
+  syncInrAlertAfterWeb(getDb(), req.params.id, 'amount', {
+    upiId: config.vcGetaway.upiId,
+    result: `Not credited yet. Received ${fmtInr(out.received)}, expected ${fmtInr(out.expected)}. Decide on the website.`,
+    note: out.note,
+  });
+  return res.json({ ok: true, received: out.received, expected: out.expected });
 }));
 
 export default r;

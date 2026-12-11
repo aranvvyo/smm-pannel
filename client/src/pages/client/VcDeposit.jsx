@@ -38,6 +38,27 @@ const INR_STATUS = {
   denied: ['badge-danger', 'var(--danger)', 'Not verified'],
 };
 
+// The whole journey at a glance. `step` is 1 (choose amount) to 4 (credited).
+const FLOW = ['Choose amount', 'Pay by UPI', 'Admin checks', 'Wallet credited'];
+function FlowSteps({ step, denied }) {
+  return (
+    <ol className="vc-flow" aria-label="Deposit steps">
+      {FLOW.map((label, i) => {
+        const n = i + 1;
+        const done = n < step || (n === step && step === 4);
+        const current = n === step && step < 4;
+        const cls = `vc-flow-step${done ? ' done' : ''}${current ? ' current' : ''}${denied && n === 3 ? ' failed' : ''}`;
+        return (
+          <li key={label} className={cls} aria-current={current ? 'step' : undefined}>
+            <span className="vc-flow-dot" aria-hidden="true">{done ? '✓' : n}</span>
+            <span className="vc-flow-label">{label}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 // Three-step progress for a claimed deposit: claimed → admin checking → credited.
 function ReviewTrack({ status }) {
   const steps = [
@@ -217,6 +238,12 @@ export default function VcDeposit() {
   const showTotal = valid ? finalPaise : (active ? Number(active.total_paise) : 0);
   const showAny = !!active || valid;
 
+  const flowStep = !active ? 1
+    : active.status === 'pending' ? 2
+    : active.status === 'awaiting_verification' ? 3
+    : active.status === 'verified' ? 4
+    : 3;
+
   const st = (s) => {
     const [cls, dot, label] = INR_STATUS[s] || ['badge-muted', 'var(--faint)', s || '—'];
     return (
@@ -238,6 +265,7 @@ export default function VcDeposit() {
         Deposits are generally non-withdrawable. Read the <Link to="/refund-policy" className="muted">Refund &amp; Payment Policy</Link> before paying.
       </p>
       <DepositMaintenanceBanner status={maint.inr} label="INR" />
+      <FlowSteps step={flowStep} denied={active?.status === 'denied'} />
 
       <div className="vc-grid">
         {/* Left — display-only 3D payment card preview + amount picker */}
@@ -300,15 +328,14 @@ export default function VcDeposit() {
                 onChange={(e) => setRupees(e.target.value)}
               />
               <p className="faint" style={{ fontSize: '0.82rem', marginTop: 8 }}>
-                Minimum deposit ₹1.00. No maximum deposit limit. There is no customer surcharge: you pay exactly the amount you deposit.
+                Minimum deposit ₹1.00. No maximum limit.
               </p>
               {err && <div className="field-error"><Icon name="alert" size={15} /> {err}</div>}
               <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: 16 }} disabled={busy || !valid || inrOff}>
                 {busy ? 'Requesting…' : 'Request deposit'}
               </button>
               <p className="faint" style={{ fontSize: '0.78rem', marginTop: 8, lineHeight: 1.5 }}>
-                After requesting, scan the QR code with any UPI app and pay the total —
-                the wallet receives the credit amount, never the total.
+                After you request a deposit, pay with any UPI app. Your wallet receives the amount shown as credit.
               </p>
             </form>
           </div>
@@ -337,8 +364,7 @@ export default function VcDeposit() {
               <span className="vc-v">{showAny ? fmtInr(showTotal) : '—'}</span>
             </div>
             <p className="faint" style={{ fontSize: '0.8rem', marginTop: 10, lineHeight: 1.5 }}>
-              There is no customer surcharge. The amount credited to your wallet is exactly
-              the credit figure above.
+              Your wallet receives the wallet credit shown above.
             </p>
           </div>
 
@@ -413,8 +439,7 @@ export default function VcDeposit() {
                 <div className="vc-status success" role="status">
                   <span className="dot" style={{ background: 'var(--success)' }} />
                   <span>
-                    Payment verified — <b>{fmtInr(Number(active.credit_paise))}</b> has been credited to
-                    your wallet (you paid {fmtInr(Number(active.total_paise))} including the customer surcharge).
+                    Payment verified. <b>{fmtInr(Number(active.credit_paise))}</b> has been credited to your wallet.
                   </span>
                 </div>
                 </>
@@ -424,8 +449,8 @@ export default function VcDeposit() {
                 <div className="vc-status failed" role="alert">
                   <span className="dot" style={{ background: 'var(--danger)' }} />
                   <span>
-                    Payment not verified — no amount was credited. Contact support, or request a new
-                    deposit with the form on the left.
+                    Payment not verified, so no amount was credited. Contact support, or request a new
+                    deposit from the amount form.
                   </span>
                 </div>
               )}

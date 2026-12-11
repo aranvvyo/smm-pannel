@@ -223,3 +223,21 @@ export function denyInrDeposit({ adminId, depositId, reason } = {}) {
   } catch { /* never block on a notification */ }
   return { ok: true };
 }
+
+// "Different amount": the customer paid something other than the invoice. Records what was
+// received and why. It never credits and never changes the status; an admin decides next.
+export function recordDifferentAmount({ db = getDb(), depositId, actor, receivedPaise, note } = {}) {
+  const id = Number(depositId);
+  const row = db.prepare('SELECT id, status, total_paise FROM inr_deposits WHERE id = ?').get(id);
+  if (!row) return { ok: false, reason: 'not-found' };
+  if (!['pending', 'awaiting_verification'].includes(row.status)) return { ok: false, reason: 'already-decided' };
+  const received = Math.round(Number(receivedPaise));
+  if (!Number.isSafeInteger(received) || received <= 0 || received > 1000000000) return { ok: false, reason: 'bad-amount' };
+  const text = String(note || '').trim().slice(0, 300);
+  if (text.length < 3) return { ok: false, reason: 'bad-note' };
+  const expected = Number(row.total_paise);
+  const verifyNote = `Different amount reported by ${actor}: received ${fmtInr(received)}, expected ${fmtInr(expected)}. ${text}`.slice(0, 300);
+  db.prepare(`UPDATE inr_deposits SET verify_note = ? WHERE id = ? AND status IN ('pending','awaiting_verification')`)
+    .run(verifyNote, id);
+  return { ok: true, received, expected, note: text };
+}
