@@ -6,7 +6,9 @@ import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast, fmtInr, StatusBadge, Icon, Empty } from '../../ui.jsx';
 import { createQuoteFlow } from '../../lib/quoteFlow.js';
 import { fmtRatePer1k, flagLabel, platformIcon, serviceIdLabel, usableCategories } from '../../lib/serviceFormat.js';
-import { ServiceList, ServiceSearch, ServiceDetails } from '../../components/ServiceParts.jsx';
+import { ServiceSearch, ServiceDetails } from '../../components/ServiceParts.jsx';
+import ServiceCombobox from '../../components/ServiceCombobox.jsx';
+import { filterServices } from '../../lib/serviceSearch.js';
 import CategoryPicker from '../../components/CategoryPicker.jsx';
 import { playChime, primeSound } from '../../lib/sound.js';
 import { commentLines, commentProblem } from '../../lib/commentLines.js';
@@ -29,6 +31,7 @@ export default function OrderPage() {
   const [cats, setCats] = useState([]);
   const [catId, setCatId] = useState('');
   const [serviceId, setServiceId] = useState('');
+  const [search, setSearch] = useState('');
   const [svc, setSvc] = useState(null);
   const [link, setLink] = useState('');
   const [qty, setQty] = useState('');
@@ -141,12 +144,12 @@ export default function OrderPage() {
       : isPopular(catId)
         ? allServices.filter((s) => popularIdSet.has(s.id))
         : allServices.filter((s) => s.category_id === Number(catId));
-    const matched = base;
+    const matched = filterServices(base, search);
     // Keep the selected service in the list, so the native select never
     // shows a stale or blank choice after a search narrows the results.
     if (svc && !matched.some((s) => s.id === svc.id)) return [svc, ...matched];
     return matched;
-  }, [allServices, catId, svc]);
+  }, [allServices, catId, search, svc]);
 
   // Reorder link: /order?service=<id>&qty=<n> opens with that service chosen once
   // the catalog has loaded. Unknown ids are ignored, so a stale link is harmless.
@@ -432,11 +435,12 @@ export default function OrderPage() {
         {/* Box 2 — Service: the services in the chosen category, then the details of the pick */}
         <section className="order-box" aria-labelledby="box-svc">
           <div className="order-box-head" id="box-svc"><span className="order-step">2</span> Service</div>
-          <ServiceList
+          <ServiceCombobox
             options={services}
-            selectedId={serviceId}
+            query={search}
+            onQuery={setSearch}
             selected={svc}
-            onSelect={(s) => selectService(String(s.id))}
+            onSelect={selectService}
             onClear={() => selectService('')}
             emptyMessage={serviceEmptyMessage}
           />
