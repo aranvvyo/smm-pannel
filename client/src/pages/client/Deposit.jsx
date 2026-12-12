@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { playChime, primeSound } from '../../lib/sound.js';
 import { Link } from 'react-router-dom';
 import { get, post } from '../../api.js';
 import { useToast, fmtInr, fmtUsd, fmtRateINR, timeAgo, Icon } from '../../ui.jsx';
@@ -125,12 +126,14 @@ export default function Deposit() {
 
   const create = async (e) => {
     e.preventDefault();
+    primeSound();
     if (cryptoOff) return;
     const amt = Number(amountUsd);
     if (!Number.isFinite(amt) || amt <= 0) { setErr('Enter a valid amount in USD.'); return; }
     setErr(''); setBusy(true);
     try {
       const d = await post('/api/deposits', { amount_usd: amt, currency });
+      playChime('success');
       setInvoice(d.deposit);
       setHist((h) => [d.deposit, ...h.filter((x) => x.id !== d.deposit.id)]);
       setAmountUsd('');
@@ -212,6 +215,12 @@ export default function Deposit() {
                 <button type="button" className="btn btn-outline" style={{ width: '100%', justifyContent: 'center' }}
                   onClick={() => setShowOther(true)}>
                   Other ({cryptos.filter((c) => !c.common).length} more coins)
+                </button>
+              )}
+              {showOther && !selectedIsOther && (
+                <button type="button" className="btn btn-ghost" style={{ width: '100%', justifyContent: 'center' }}
+                  onClick={() => setShowOther(false)}>
+                  Show less
                 </button>
               )}
             </div>

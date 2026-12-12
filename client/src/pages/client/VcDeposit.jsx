@@ -7,6 +7,7 @@ import {
   SURCHARGE_BPS, INR_MIN_CREDIT_PAISE, inrCreditPaise, inrSurchargePaise, inrTotalPaise, depositErrorMessage,
 } from '../../lib/inrPayments.js';
 import { useDepositMaintenance, isDepositMaintenanceError } from '../../lib/depositMaintenance.js';
+import { playChime, primeSound } from '../../lib/sound.js';
 import DepositMaintenanceBanner from '../../lib/DepositMaintenanceBanner.jsx';
 
 // ---------------------------------------------------------------------------
@@ -184,6 +185,7 @@ export default function VcDeposit() {
   // (server-generated order ID, server-computed fee). Nothing is credited.
   const create = async (e) => {
     e.preventDefault();
+    primeSound();
     if (inrOff) return;
     if (!valid) {
       setErr(creditPaise > 0
@@ -194,6 +196,7 @@ export default function VcDeposit() {
     setErr(''); setBusy(true);
     try {
       const d = await post('/api/deposits/inr', { rupees: Number(rupees) });
+      playChime('success');
       setActive(d.deposit);
       setHist((h) => [d.deposit, ...h.filter((x) => x.id !== d.deposit.id)]);
       setRupees('');
