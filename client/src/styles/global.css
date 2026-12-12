@@ -2643,3 +2643,31 @@ td.mono, .card-value, .su-total b { font-variant-numeric: tabular-nums; }
   .svc-pick-row { padding: 10px 12px; gap: 10px; }
   .svc-pick-list { max-height: min(360px, 52vh); }
 }
+
+/* ---------- Service description box: full text, small category line, no cut-off ---------- */
+.svc-detail .svc-detail-cat {
+  font-size: 0.74rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+  line-height: 1.4; color: var(--faint);
+  white-space: normal !important; overflow: visible !important; text-overflow: clip !important;
+  overflow-wrap: break-word;
+}
+.svc-detail .svc-detail-desc {
+  font-size: 0.9rem; line-height: 1.6; margin-top: 8px; color: var(--muted);
+  white-space: pre-line;            /* keep the provider's own line breaks */
+  overflow-wrap: break-word; word-break: normal;
+  display: block; max-height: none; overflow: visible; text-overflow: clip;
+  -webkit-line-clamp: unset; line-clamp: unset;
+}
+.svc-detail .svc-detail-stat {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  white-space: normal; overflow: visible; min-width: 0;
+}
+.svc-detail .svc-detail-stat .row-label { white-space: normal; }
+.svc-detail .svc-detail-stat b {
+  white-space: normal !important; overflow: visible !important; text-overflow: clip !important;
+  overflow-wrap: break-word !important; word-break: normal !important; min-width: 0;
+}
+@media (max-width: 640px) {
+  .svc-detail .svc-detail-desc { font-size: 0.86rem; }
+  .svc-detail .svc-detail-cat { font-size: 0.7rem; }
+}
