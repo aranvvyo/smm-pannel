@@ -174,7 +174,7 @@ export default function ServiceCombobox({
             >
               <span className="svc-id-badge">{serviceIdLabel(s)}</span>
               <span className="svc-row-main">
-                <span className="svc-row-name">{s.name}</span>
+                <span className="svc-row-name">{s.name}{s.hot && <span className="hot-tag">🔥 Hot</span>}</span>
                 <span className="svc-row-meta">
                   {s.category_name}{s.price_per_1k != null ? ` · ${fmtRatePer1k(s.price_per_1k)} / 1000` : ''}
                 </span>

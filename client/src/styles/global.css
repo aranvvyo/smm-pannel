@@ -2617,3 +2617,12 @@ td.mono, .card-value, .su-total b { font-variant-numeric: tabular-nums; }
 
 /* Amount disclaimer under the order summary, and the additional Terms section. */
 .su-note { margin: 4px 0 0; font-size: 0.78rem; line-height: 1.4; color: var(--muted); }
+
+/* Hot badge: shown on the Popular category, categories with a hot service, and the top-ordered services. */
+.hot-tag {
+  display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; vertical-align: middle;
+  font-size: 0.7rem; font-weight: 700; letter-spacing: 0.02em; line-height: 1.5;
+  background: rgba(249, 115, 22, 0.16); color: #ea580c; border: 1px solid rgba(249, 115, 22, 0.45);
+  white-space: nowrap;
+}
+[data-theme="dark"] .hot-tag { color: #fb923c; }

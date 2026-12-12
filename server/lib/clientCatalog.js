@@ -125,6 +125,9 @@ export function classifyService(s, ctx, noProfit = false, enforceFloor = true) {
  * Classify every service and build the customer catalog from the visible ones.
  * @returns {{ categories: Array<object>, counts: Record<string, number>, uncategorized: number }}
  */
+// Services in the Popular list that carry the hot badge (the top by recent orders).
+export const HOT_SERVICE_COUNT = 3;
+
 export function buildClientCatalog({ categories, allCategories, services, providers, noProfit = false, enforceFloor = true, popularIds = [], popularLimit = POPULAR_LIMIT }) {
   const ctx = createVisibilityContext({ categories, allCategories, providers });
   const counts = Object.fromEntries(Object.values(VISIBILITY).map((b) => [b, 0]));
@@ -167,11 +170,18 @@ export function buildClientCatalog({ categories, allCategories, services, provid
 
   // Popular: real recent demand (popularIds is ranked, most popular first). Only
   // services that are visible right now are listed, so nothing unsellable appears.
+  // The top few by recent orders are marked hot. The flag is computed on every
+  // request, so it follows real demand. Categories holding a hot service are hot too.
   const popular = [];
   for (const id of popularIds) {
     if (popular.length >= popularLimit) break;
     const svc = visibleById.get(Number(id));
-    if (svc) popular.push(svc);
+    if (svc) popular.push({ ...svc, popular: true, hot: popular.length < HOT_SERVICE_COUNT });
+  }
+  const hotIds = new Set(popular.filter((p) => p.hot).map((p) => p.id));
+  for (const c of byCat) {
+    c.services = c.services.map((svc) => (hotIds.has(svc.id) ? { ...svc, hot: true } : svc));
+    c.hot = c.services.some((svc) => svc.hot);
   }
   if (popular.length > 0) {
     byCat.unshift({
@@ -182,6 +192,7 @@ export function buildClientCatalog({ categories, allCategories, services, provid
       sort: -1,
       active: 1,
       popular: true,
+      hot: true,
       services: popular,
     });
   }

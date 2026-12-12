@@ -106,7 +106,7 @@ export default function CategoryPicker({ id = 'cat-select', items, value, onChan
                   onClick={() => pick(String(c.id))}
                 >
                   <span className="cat-row-icon" aria-hidden="true"><Icon name={iconFor(c)} size={15} /></span>
-                  <span className="cat-row-name">{c.name}</span>
+                  <span className="cat-row-name">{c.name}{c.hot && <span className="hot-tag">🔥 Hot</span>}</span>
                   <span className="cat-row-count">{countFor(c)}</span>
                 </button>
               );
