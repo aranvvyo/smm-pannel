@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../ui.jsx';
 
+// Touch screens get no filter box: tapping a category must never open the keyboard.
+// The list is short enough to scan; desktop keeps the filter.
+const isCoarse = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+
 // Category picker for the order form: a boxed trigger that opens a filterable
 // list of category rows. Keyboard: Esc closes, Enter/Space picks a focused row.
 // The parent owns the selection and supplies the icon and count text.
@@ -62,18 +66,20 @@ export default function CategoryPicker({ id = 'cat-select', items, value, onChan
 
       {open && (
         <div className="cat-panel" role="listbox" aria-label="Categories">
-          <div className="cat-search">
-            <Icon name="search" size={15} style={{ color: 'var(--faint)' }} />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter categories"
-              aria-label="Filter categories"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </div>
+          {!isCoarse() && (
+            <div className="cat-search">
+              <Icon name="search" size={15} style={{ color: 'var(--faint)' }} />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Filter categories"
+                aria-label="Filter categories"
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </div>
+          )}
           <div className="cat-list">
             {!query.trim() && (
               <button

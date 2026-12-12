@@ -1,5 +1,6 @@
 import { TOS_TITLE, TOS_SECTIONS } from '../../content/termsOfService.js';
 import { PREVIOUS_TERMS_SECTIONS } from '../../content/previousTerms.js';
+import { ADDITIONAL_TERMS } from '../../content/additionalTerms.js';
 
 // The Terms page renders two texts from content modules:
 //   1. The owner's Terms & Conditions (content/termsOfService.js, generated
@@ -81,6 +82,13 @@ export default function TermsPage() {
       {TOS_SECTIONS.map((section, i) => (
         <TosSection key={section.heading || `intro-${i}`} section={section} />
       ))}
+
+      <section className="tos-section" aria-labelledby="tos-amounts">
+        <h2 id="tos-amounts" className="tos-heading">{ADDITIONAL_TERMS.heading}</h2>
+        <ul className="tos-list">
+          {ADDITIONAL_TERMS.items.map((t) => <li key={t}>{t}</li>)}
+        </ul>
+      </section>
 
       <details className="tos-supplementary">
         <summary>Supplementary terms (previously published)</summary>

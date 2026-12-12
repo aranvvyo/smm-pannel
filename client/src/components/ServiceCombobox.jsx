@@ -7,6 +7,9 @@ import { fmtRatePer1k, serviceIdLabel } from '../lib/serviceFormat.js';
 // The parent owns the query and the selection; this component only presents them.
 // `options` is already filtered by the parent (filterServices), so ranking is unchanged.
 const MAX_SHOWN = 40;
+// Touch screens: never pull up the keyboard by itself. The keyboard opens only
+// when the person taps the search box, and desktop focuses it when opened.
+const isCoarse = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 
 export default function ServiceCombobox({
   options, query, onQuery, selected, onSelect, onClear, emptyMessage, inputId = 'svc-search',
@@ -24,6 +27,11 @@ export default function ServiceCombobox({
   const extra = Math.max(0, options.length - shown.length);
 
   useEffect(() => { setActive(0); }, [query, options.length]);
+
+  // Opening the picker on desktop puts the cursor in the search box; on touch it does not.
+  useEffect(() => {
+    if (open && !isCoarse()) inputRef.current?.focus();
+  }, [open]);
 
   useEffect(() => {
     const onDown = (e) => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); };
@@ -90,7 +98,7 @@ export default function ServiceCombobox({
         <div className="svc-selected-meta">
           {selected.price_per_1k != null && <span>{fmtRatePer1k(selected.price_per_1k)} / 1000</span>}
           {selected.min != null && selected.max != null && <span>{Number(selected.min).toLocaleString()}–{Number(selected.max).toLocaleString()}</span>}
-          <button type="button" className="svc-change" onClick={() => { onClear(); setTimeout(() => inputRef.current?.focus(), 0); }}>
+          <button type="button" className="svc-change" onClick={() => { onClear(); setOpen(true); }}>
             Change
           </button>
         </div>
@@ -101,6 +109,21 @@ export default function ServiceCombobox({
   const showList = open && (shown.length > 0 || query.trim().length > 0);
   return (
     <div className="svc-combo" ref={wrapRef}>
+      {/* One toggle: tap to open the search below, tap again to close it. */}
+      <button
+        type="button"
+        id={`${inputId}-toggle`}
+        className={`svc-trigger${open ? ' is-open' : ''}`}
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Icon name="search" size={15} style={{ color: 'var(--faint)' }} />
+        <span className="svc-trigger-text">{open ? 'Close search' : "Can't find it? Search here"}</span>
+        <Icon name={open ? 'chevronUp' : 'chevronDown'} size={15} />
+      </button>
+
+      {open && (
       <div className="input-shell svc-combo-input">
         <Icon name="search" size={16} style={{ color: 'var(--faint)' }} />
         <input
@@ -114,13 +137,13 @@ export default function ServiceCombobox({
           className="input-inner"
           value={query}
           onChange={(e) => { onQuery(e.target.value); setOpen(true); }}
-          onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
           placeholder="Search ID or name, e.g. 6197"
           autoComplete="off"
           spellCheck={false}
         />
       </div>
+      )}
 
       {showList && (
         <ul

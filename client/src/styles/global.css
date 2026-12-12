@@ -2569,3 +2569,51 @@ td.mono, .card-value, .su-total b { font-variant-numeric: tabular-nums; }
 @media (min-width: 640px) and (max-width: 1079px) {
   .mobile-menu.open { top: 62px; }
 }
+
+/* ---------- Order form: link paste, quantity chips, service search toggle ---------- */
+.link-row { display: flex; gap: 8px; align-items: stretch; min-width: 0; }
+.link-row .input { flex: 1 1 auto; min-width: 0; }
+.link-paste { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; white-space: nowrap; }
+.qty-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.qty-chip {
+  padding: 6px 14px; border-radius: 999px; font: inherit; font-size: 0.85rem; font-weight: 600;
+  border: 1px solid var(--border); background: var(--surface-2, transparent); color: var(--text);
+  cursor: pointer;
+}
+.qty-chip:hover { border-color: var(--accent); }
+.qty-chip.is-on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.qty-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.svc-trigger {
+  width: 100%; display: flex; align-items: center; gap: 8px; margin-top: 4px;
+  padding: 9px 12px; border-radius: 10px; font: inherit; font-size: 0.88rem; font-weight: 600;
+  border: 1px dashed var(--border); background: transparent; color: var(--accent-2, var(--accent));
+  cursor: pointer; text-align: left;
+}
+.svc-trigger.is-open { border-style: solid; }
+.svc-trigger-text { flex: 1 1 auto; min-width: 0; }
+.svc-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Text: full words, no ellipsis anywhere in the order form. */
+.order-fields .label,
+.svc-selected-name,
+.svc-detail-cat,
+.svc-detail-stat b,
+.order-fields .field-error,
+.svc-selected-meta span {
+  white-space: normal !important; overflow: visible !important; text-overflow: clip !important;
+  overflow-wrap: anywhere;
+}
+.svc-selected-name { font-weight: 600; }
+
+/* Service rows: a little smaller than before; desktop a touch larger than phones. */
+.svc-row-name { font-size: 0.92rem; font-weight: 600; }
+.svc-row-meta { font-size: 0.76rem; font-weight: 500; }
+.svc-row-desc { font-size: 0.76rem; }
+@media (max-width: 640px) {
+  .svc-row-name { font-size: 0.86rem; }
+  .svc-row-meta, .svc-row-desc { font-size: 0.72rem; }
+}
+
+/* Amount disclaimer under the order summary, and the additional Terms section. */
+.su-note { margin: 4px 0 0; font-size: 0.78rem; line-height: 1.4; color: var(--muted); }

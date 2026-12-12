@@ -8,6 +8,7 @@ import { createQuoteFlow } from '../../lib/quoteFlow.js';
 import { fmtRatePer1k, flagLabel, platformIcon, serviceIdLabel, usableCategories } from '../../lib/serviceFormat.js';
 import ServiceCombobox from '../../components/ServiceCombobox.jsx';
 import CategoryPicker from '../../components/CategoryPicker.jsx';
+import { playChime, primeSound } from '../../lib/sound.js';
 import { filterServices } from '../../lib/serviceSearch.js';
 import { commentLines, commentProblem } from '../../lib/commentLines.js';
 import { blockMessageFor, orderNoticeFor } from '../../lib/orderNotice.js';
@@ -16,6 +17,9 @@ const VALID_ICONS = new Set(['camera', 'play', 'thumbsUp', 'birds', 'send', 'mus
 // Id of the server's Popular category (POPULAR_CATEGORY_ID in server/lib/popularServices.js).
 const POPULAR_CAT_ID = -1;
 // "1 service" / "12 services" — never "1 services".
+// Quick quantities offered under the quantity box (only those inside the service's min/max).
+const QTY_PRESETS = [250, 500, 1000, 2000, 5000];
+const fmtQtyChip = (n) => (n >= 1000 ? `${n / 1000}k` : String(n));
 const countServices = (n) => `${Number(n).toLocaleString()} service${Number(n) === 1 ? '' : 's'}`;
 
 export default function OrderPage() {
@@ -162,6 +166,16 @@ export default function OrderPage() {
     }
   }, [allServices, params]);
 
+  const pasteLink = async () => {
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      if (text) { setLink(text); setErr(''); }
+      else setErr('Nothing to paste. Copy your link first.');
+    } catch {
+      setErr('Clipboard access is blocked. Long-press the link box and choose Paste.');
+    }
+  };
+
   const selectService = (id) => {
     setServiceId(id);
     const found = allServices.find((s) => s.id === Number(id));
@@ -220,6 +234,7 @@ export default function OrderPage() {
 
   const place = async (e) => {
     e.preventDefault();
+    primeSound();   // unlock the confirmation chime inside this tap
     // Refuse a duplicate submission while one is in flight.
     if (inFlight.current) return;
     // Temporary block (admin message): shown before anything else, so it is never hidden
@@ -265,7 +280,14 @@ export default function OrderPage() {
         ...extrasPayload,
       });
       setPlaced(d.order);
+      playChime('success');
       toast('Order placed', 'success');
+      // Short, honest reminder about refills. Shown once per order.
+      setPopup({
+        kind: 'info',
+        title: 'Order placed. Please read',
+        message: 'Instagram followers can be unstable. To avoid issues, buy a service with Refill. A non-refill order is your own choice, and we are not responsible if it drops. The order will be completed, but the count may drop afterwards.',
+      });
       // Pull the new wallet balance so the navbar and the next form show it.
       refresh?.().catch(() => {});
     } catch (x) {
@@ -443,8 +465,13 @@ export default function OrderPage() {
 
         {/* 4. Link, plus the custom-comment input for services that need it. */}
         <label className="label" htmlFor="order-link">Link</label>
-        <input id="order-link" className="input" value={link} onChange={(e) => setLink(e.target.value)}
-          placeholder="https://instagram.com/yourpage — or any public profile/URL" />
+        <div className="link-row">
+          <input id="order-link" className="input" value={link} onChange={(e) => setLink(e.target.value)}
+            placeholder="https://instagram.com/yourpage — or any public profile/URL" autoComplete="off" />
+          <button type="button" className="btn btn-outline link-paste" onClick={pasteLink}>
+            <Icon name="copy" size={14} /> Paste
+          </button>
+        </div>
 
         {/* Type-specific extras — only shown for services whose provider type
             needs them. The values are passed straight to the upstream adapter. */}
@@ -479,6 +506,20 @@ export default function OrderPage() {
         <label className="label" htmlFor="order-qty">Quantity</label>
         <input id="order-qty" className="input" type="number" min={svc?.min || 1} max={svc?.max}
           value={qty} onChange={(e) => setQty(e.target.value)} placeholder={svc ? `Between ${svc.min.toLocaleString()} and ${svc.max.toLocaleString()}` : 'Quantity'} />
+        {svc && (() => {
+          const presets = QTY_PRESETS.filter((n) => n >= svc.min && n <= svc.max);
+          if (presets.length === 0) return null;
+          return (
+            <div className="qty-chips" role="group" aria-label="Quick quantities">
+              {presets.map((n) => (
+                <button key={n} type="button" className={`qty-chip${Number(qty) === n ? ' is-on' : ''}`}
+                  aria-pressed={Number(qty) === n} onClick={() => setQty(String(n))}>
+                  {fmtQtyChip(n)}
+                </button>
+              ))}
+            </div>
+          );
+        })()}
         {svc && qty && (Number(qty) < svc.min || Number(qty) > svc.max) && (
           <div className="field-error"><Icon name="alert" size={14} /> Quantity must be between {svc.min.toLocaleString()} and {svc.max.toLocaleString()}.</div>
         )}
@@ -517,6 +558,7 @@ export default function OrderPage() {
             <span>Price</span>
             <b>{q ? fmtInr(preCoupon) : (svc && qty ? `≈ ${fmtInr(Math.round(Number(qty) * svc.price_per_1k * 100 / 1000))}` : '—')}</b>
           </div>
+          <p className="su-note">Average estimate. The final amount can vary by about 20%.</p>
           {discount > 0 && (
             <div className="su-row is-discount">
               <span>Coupon discount</span>
