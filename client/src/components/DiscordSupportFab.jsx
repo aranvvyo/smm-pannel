@@ -9,9 +9,14 @@ import { discordProfileUrl, showDiscordFab } from '../lib/supportLinks.js';
 // Press and hold (about 0.4s): the button shows rain-drop ripples. Keep holding
 // and drag to move it. Let go to drop it, with a splash ripple. The spot is
 // remembered on this device. A quick tap still opens Discord.
+//
+// Phones fire a long-press gesture around the same time the hold completes. That
+// gesture can cancel the pointer, so the move and release listeners live on the
+// window, a cancel during a hold is ignored, and touch moves during a drag are
+// blocked so the page does not scroll or zoom instead.
 
 const HOLD_MS = 400;        // how long to hold before the button can be moved
-const MOVE_TOL = 8;         // px of movement that cancels a pending hold (a tap or scroll)
+const MOVE_TOL = 10;        // px of movement that cancels a pending hold (a tap or scroll)
 const EDGE = 8;             // keep this far from the screen edges
 const SIZE = 56;            // button size in px (matches .discord-fab)
 const STORE_KEY = 'instasmm.discordFabPos';
@@ -41,10 +46,12 @@ export default function DiscordSupportFab() {
 
   const fabRef = useRef(null);
   const holdTimer = useRef(null);
-  const start = useRef(null);       // pointer start + button origin
-  const phaseRef = useRef('idle');  // mirrors phase for event handlers
+  const start = useRef(null);       // press start: pointer position and button origin
+  const phaseRef = useRef('idle');  // mirrors phase for the window listeners
   const justMoved = useRef(false);  // swallow the click that follows a hold or drag
   const dropTimer = useRef(null);
+
+  const setPhaseBoth = (next) => { phaseRef.current = next; setPhase(next); };
 
   useEffect(() => {
     if (!visible) return undefined;
@@ -67,64 +74,92 @@ export default function DiscordSupportFab() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
+  // Move and release are tracked on the window, so they keep working when the
+  // finger or pointer leaves the button, and when the press is re-targeted.
+  useEffect(() => {
+    const cancelHold = () => { clearTimeout(holdTimer.current); start.current = null; };
+
+    const moveTo = (x, y) => {
+      const s = start.current;
+      if (!s) return;
+      const dx = x - s.px;
+      const dy = y - s.py;
+      if (phaseRef.current === 'idle') {
+        // Moving before the hold completes means a tap or scroll, not a move.
+        if (Math.hypot(dx, dy) > MOVE_TOL) cancelHold();
+        return;
+      }
+      if (phaseRef.current === 'holding') setPhaseBoth('dragging');
+      justMoved.current = true;
+      setPos(clampPos({ x: s.left + dx, y: s.top + dy }));
+    };
+
+    const endPress = () => {
+      clearTimeout(holdTimer.current);
+      const was = phaseRef.current;
+      start.current = null;
+      if (was === 'idle') return;      // a plain tap: the link opens normally
+      justMoved.current = true;        // held or moved: never open Discord from this press
+      setPhaseBoth('idle');
+      setPos((p) => { if (p) savePos(p); return p; });
+      if (was === 'dragging') {
+        setDropping(true);
+        clearTimeout(dropTimer.current);
+        dropTimer.current = setTimeout(() => setDropping(false), 800);
+      }
+    };
+
+    const onPointerMove = (e) => { if (start.current) moveTo(e.clientX, e.clientY); };
+    const onPointerUp = () => endPress();
+    const onPointerCancel = () => {
+      // During a hold or drag, a cancel is usually the phone's long-press gesture
+      // taking over. Keep following the pointer; release ends it.
+      if (phaseRef.current === 'idle') endPress();
+    };
+    const onTouchMove = (e) => {
+      if (phaseRef.current === 'idle' || !start.current) return;
+      if (e.cancelable) e.preventDefault();   // no page scroll or zoom while moving the button
+      const t = e.touches && e.touches[0];
+      if (t) moveTo(t.clientX, t.clientY);
+    };
+    const onTouchEnd = () => endPress();
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('touchend', onTouchEnd);
+    window.addEventListener('touchcancel', onTouchEnd);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, []);
+
   useEffect(() => () => {
     clearTimeout(holdTimer.current);
     clearTimeout(dropTimer.current);
   }, []);
 
-  const setPhaseBoth = (next) => { phaseRef.current = next; setPhase(next); };
-
   const onPointerDown = (e) => {
-    if (e.button !== undefined && e.button > 0) return;   // primary button or touch/pen only
+    if (e.button !== undefined && e.button > 0) return;   // primary button, touch or pen only
     const el = fabRef.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
-    start.current = { px: e.clientX, py: e.clientY, left: r.left, top: r.top, id: e.pointerId };
+    start.current = { px: e.clientX, py: e.clientY, left: r.left, top: r.top };
     justMoved.current = false;
     clearTimeout(dropTimer.current);
     setDropping(false);
+    clearTimeout(holdTimer.current);
     holdTimer.current = setTimeout(() => {
+      if (!start.current) return;
       setPhaseBoth('holding');
-      try { el.setPointerCapture(start.current.id); } catch { /* not supported: drag still works while over the button */ }
       if (navigator.vibrate) navigator.vibrate(12);
     }, HOLD_MS);
-  };
-
-  const onPointerMove = (e) => {
-    const s = start.current;
-    if (!s) return;
-    const dx = e.clientX - s.px;
-    const dy = e.clientY - s.py;
-    if (phaseRef.current === 'idle') {
-      // Moving before the hold finishes means a tap or scroll, not a move.
-      if (Math.hypot(dx, dy) > MOVE_TOL) { clearTimeout(holdTimer.current); start.current = null; }
-      return;
-    }
-    if (phaseRef.current === 'holding' || phaseRef.current === 'dragging') {
-      if (phaseRef.current !== 'dragging') setPhaseBoth('dragging');
-      justMoved.current = true;
-      e.preventDefault();
-      setPos(clampPos({ x: s.left + dx, y: s.top + dy }));
-    }
-  };
-
-  const endPress = () => {
-    clearTimeout(holdTimer.current);
-    const was = phaseRef.current;
-    start.current = null;
-    if (was === 'idle') return;   // a plain tap: let the link open
-    // Held (with or without a move): never open Discord from this press.
-    justMoved.current = true;
-    setPhaseBoth('idle');
-    setPos((p) => {
-      if (p) savePos(p);
-      return p;
-    });
-    if (was === 'dragging') {
-      setDropping(true);
-      clearTimeout(dropTimer.current);
-      dropTimer.current = setTimeout(() => setDropping(false), 800);
-    }
   };
 
   const onClick = (e) => {
@@ -155,12 +190,8 @@ export default function DiscordSupportFab() {
       title="Contact support on Discord (hold to move)"
       style={pos ? { left: pos.x, top: pos.y, right: 'auto', bottom: 'auto' } : undefined}
       onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={endPress}
-      onPointerCancel={endPress}
-      onPointerLeave={(e) => { if (e.pointerType === 'mouse' && phaseRef.current === 'idle') { clearTimeout(holdTimer.current); start.current = null; } }}
       onContextMenu={(e) => e.preventDefault()}   // no long-press menu on Android or desktop
-      onDragStart={(e) => e.preventDefault()}      // no native link/image drag
+      onDragStart={(e) => e.preventDefault()}      // no native link drag
       onClick={onClick}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
