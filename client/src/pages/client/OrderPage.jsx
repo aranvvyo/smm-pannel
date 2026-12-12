@@ -6,11 +6,10 @@ import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast, fmtInr, StatusBadge, Icon, Empty } from '../../ui.jsx';
 import { createQuoteFlow } from '../../lib/quoteFlow.js';
 import { fmtRatePer1k, flagLabel, platformIcon, serviceIdLabel, usableCategories } from '../../lib/serviceFormat.js';
-import { ServiceSearch, ServiceDetails } from '../../components/ServiceParts.jsx';
 import ServiceCombobox from '../../components/ServiceCombobox.jsx';
-import { filterServices } from '../../lib/serviceSearch.js';
 import CategoryPicker from '../../components/CategoryPicker.jsx';
 import { playChime, primeSound } from '../../lib/sound.js';
+import { filterServices } from '../../lib/serviceSearch.js';
 import { commentLines, commentProblem } from '../../lib/commentLines.js';
 import { blockMessageFor, orderNoticeFor } from '../../lib/orderNotice.js';
 
@@ -31,7 +30,6 @@ export default function OrderPage() {
   const [cats, setCats] = useState([]);
   const [catId, setCatId] = useState('');
   const [serviceId, setServiceId] = useState('');
-  const [search, setSearch] = useState('');
   const [svc, setSvc] = useState(null);
   const [link, setLink] = useState('');
   const [qty, setQty] = useState('');
@@ -39,6 +37,7 @@ export default function OrderPage() {
   // Coupon entry is hidden until "Have a coupon?" is tapped. Collapsing it
   // only hides the field: the typed or applied code is kept.
   const [couponOpen, setCouponOpen] = useState(false);
+  const [search, setSearch] = useState('');
   const [placing, setPlacing] = useState(false);
   // Admin-edited popup text (GET /api/order-notice). Popups are shown before the request.
   const [notice, setNotice] = useState(null);
@@ -376,20 +375,10 @@ export default function OrderPage() {
   // search with no matches inside (or outside) the category, and
   // the provider-unconfigured state are all distinct.
   const serviceEmptyMessage = services.length === 0
-    ? (catId ? 'This category has no services' : 'No services are available yet')
-    : '';
-
-  // Facts about the selected service. Only values the provider supplied are shown.
-  const svcStats = svc ? [
-    svc.speed_hint && { label: 'Average time', value: svc.speed_hint },
-    svc.quality && { label: 'Quality', value: svc.quality },
-    flagLabel(svc.refill) && { label: 'Refill', value: flagLabel(svc.refill) },
-    flagLabel(svc.cancel) && { label: 'Cancel', value: flagLabel(svc.cancel) },
-    svc.type && svc.type !== 'Default' && { label: 'Type', value: svc.type },
-    { label: 'Minimum', value: svc.min.toLocaleString() },
-    { label: 'Maximum', value: svc.max.toLocaleString() },
-    { label: 'Price / 1000', value: fmtRatePer1k(svc.price_per_1k), accent: true },
-  ].filter(Boolean) : [];
+    ? (search.trim()
+        ? (catId ? 'No services match your search in this category' : 'No services match your search')
+        : (catId ? 'This category has no services' : '— Select service —'))
+    : '— Select service —';
 
   return (
     <div className="anime-page">
@@ -410,49 +399,69 @@ export default function OrderPage() {
       <form onSubmit={place} className="card order-form order-wide">
         <div className="order-layout">
         <div className="order-fields">
-        {/* Box 1 — Category */}
-        <section className="order-box" aria-labelledby="box-cat">
-          <div className="order-box-head" id="box-cat"><span className="order-step">1</span> Category</div>
-          {providerConfigured === null ? (
-            <p className="faint" style={{ fontSize: '0.9rem' }}>Loading services…</p>
-          ) : categories.length > 0 ? (
-            <CategoryPicker
-              id="cat-select"
-              items={categories}
-              value={catId}
-              onChange={(id) => changeCategory(id)}
-              totalLabel={countServices(allServices.length)}
-              iconFor={(c) => (platformIcon(c.name) ? platformIcon(c.name) : (VALID_ICONS.has(c.icon) ? c.icon : 'layers'))}
-              countFor={(c) => countServices(c.services.length)}
-            />
-          ) : providerConfigured ? (
-            <p className="faint" style={{ fontSize: '0.9rem' }}>No services yet — the provider has not been synced.</p>
-          ) : (
-            <Empty icon="package" text="No services available — provider not configured." />
-          )}
-        </section>
-
-        {/* Box 2 — Service: the services in the chosen category, then the details of the pick */}
-        <section className="order-box" aria-labelledby="box-svc">
-          <div className="order-box-head" id="box-svc"><span className="order-step">2</span> Service</div>
-          <ServiceCombobox
-            options={services}
-            query={search}
-            onQuery={setSearch}
-            selected={svc}
-            onSelect={selectService}
-            onClear={() => selectService('')}
-            emptyMessage={serviceEmptyMessage}
+        {/* 2. Category — compact native dropdown (opens only when tapped). */}
+        <label className="label" htmlFor="cat-select">Category</label>
+        {providerConfigured === null ? (
+          <p className="faint" style={{ fontSize: '0.9rem' }}>Loading services…</p>
+        ) : categories.length > 0 ? (
+          <CategoryPicker
+            id="cat-select"
+            items={categories}
+            value={catId}
+            onChange={(id) => changeCategory(id)}
+            totalLabel={countServices(allServices.length)}
+            iconFor={(c) => (platformIcon(c.name) ? platformIcon(c.name) : (VALID_ICONS.has(c.icon) ? c.icon : 'layers'))}
+            countFor={(c) => countServices(c.services.length)}
           />
-          {svc && <ServiceDetails svc={svc} stats={svcStats} />}
-        </section>
+        ) : providerConfigured ? (
+          <p className="faint" style={{ fontSize: '0.9rem' }}>No services yet — the provider has not been synced.</p>
+        ) : (
+          <Empty icon="package" text="No services available — provider not configured." />
+        )}
 
-        {/* Box 3 — Search: ID or keywords across every service */}
-        <section className="order-box" aria-labelledby="box-search">
-          <div className="order-box-head" id="box-search"><span className="order-step">3</span> Search</div>
-          <p className="order-box-hint">Can&apos;t find it in the list? Search every service by ID or keywords.</p>
-          <ServiceSearch allServices={allServices} selected={svc} onSelect={(s) => selectService(String(s.id))} />
-        </section>
+        {/* 3. Service — smart search: type an ID or words and pick a suggestion. */}
+        <label className="label" htmlFor="svc-search">Service</label>
+        <ServiceCombobox
+          options={services}
+          query={search}
+          onQuery={setSearch}
+          selected={svc}
+          onSelect={selectService}
+          onClear={() => selectService('')}
+          emptyMessage={serviceEmptyMessage}
+        />
+
+        {/* 5. Average time and quantity limits for the selected service. Only
+            values the provider actually supplied are shown. */}
+        {svc && (() => {
+          // Only facts the provider actually supplied are shown. Missing
+          // values are omitted, never displayed as blanks or guesses.
+          const stats = [
+            svc.speed_hint && { label: 'Average time', value: svc.speed_hint },
+            svc.quality && { label: 'Quality', value: svc.quality },
+            flagLabel(svc.refill) && { label: 'Refill', value: flagLabel(svc.refill) },
+            flagLabel(svc.cancel) && { label: 'Cancel', value: flagLabel(svc.cancel) },
+            svc.type && svc.type !== 'Default' && { label: 'Type', value: svc.type },
+            { label: 'Minimum', value: svc.min.toLocaleString() },
+            { label: 'Maximum', value: svc.max.toLocaleString() },
+            { label: 'Price / 1000', value: fmtRatePer1k(svc.price_per_1k), accent: true },
+          ].filter(Boolean);
+          return (
+            <div className="svc-detail">
+              {/* The selected-service card above already shows the ID and name. */}
+              {svc.category_name && <div className="svc-detail-cat muted">{svc.category_name}</div>}
+              {svc.description && <p className="svc-detail-desc muted">{svc.description}</p>}
+              <div className="svc-detail-grid">
+                {stats.map((st) => (
+                  <div className="svc-detail-stat" key={st.label}>
+                    <span className="row-label">{st.label}</span>
+                    <b style={st.accent ? { color: 'var(--accent-2)' } : undefined}>{st.value}</b>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* 4. Link, plus the custom-comment input for services that need it. */}
         <label className="label" htmlFor="order-link">Link</label>
