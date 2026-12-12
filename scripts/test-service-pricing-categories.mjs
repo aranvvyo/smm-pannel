@@ -7,7 +7,6 @@ import { assessServicePrice, isCustomerVisible, REVIEW_RATE_RUPEES } from '../se
 import { validateCommentOrder, normalizeCommentLines } from '../server/lib/commentOrder.js';
 import { canonicalizeCategories, categoryKey } from '../server/lib/providerSync.js';
 import { fmtRatePer1k, flagLabel, platformIcon, platformOf, serviceIdLabel, serviceOptionLabel, usableCategories } from '../client/src/lib/serviceFormat.js';
-import { filterServices } from '../client/src/lib/serviceSearch.js';
 import { commentLines, commentProblem } from '../client/src/lib/commentLines.js';
 
 let pass = 0, fail = 0;
@@ -107,31 +106,12 @@ t('platform icons: Instagram, YouTube, TikTok, X, Facebook', () => {
   // Telegram now has its own platform group (✈️). Updated when the platform list was added.
 });
 
-console.log('Service ID search');
+console.log('Service ID label');
 const CATALOG = [
   { id: 11, provider_service_id: 1234, name: 'Instagram Followers Premium', description: '', category_name: 'Instagram', type: 'Default' },
   { id: 12, provider_service_id: 99, name: 'Instagram Views 1234 bonus', description: '', category_name: 'Instagram', type: 'Default' },
   { id: 13, provider_service_id: 555, name: 'YouTube Views', description: 'fast', category_name: 'YouTube', type: 'Default' },
 ];
-t('an exact provider ID finds that service first', () => {
-  const r = filterServices(CATALOG, '1234');
-  assert.strictEqual(r[0].id, 11);
-});
-t('a "#" prefix also matches the ID', () => {
-  assert.strictEqual(filterServices(CATALOG, '#555')[0].id, 13);
-});
-t('an exact ID ranks above a keyword hit that merely contains the digits', () => {
-  const r = filterServices(CATALOG, '1234');
-  assert.strictEqual(r[0].id, 11);
-  assert.ok(r.some((s) => s.id === 12), 'keyword hit still included, just lower');
-});
-t('keywords must all match (AND across words), case-insensitive', () => {
-  const r = filterServices(CATALOG, 'instagram PREMIUM');
-  assert.deepStrictEqual(r.map((s) => s.id), [11]);
-});
-t('an empty query returns every service unchanged', () => {
-  assert.strictEqual(filterServices(CATALOG, '   '), CATALOG);
-});
 t('the displayed ID label uses the provider ID when present', () => {
   assert.strictEqual(serviceIdLabel(CATALOG[0]), '#1234');
   assert.strictEqual(serviceIdLabel({ id: 42, provider_service_id: null }), '#42');

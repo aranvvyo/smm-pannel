@@ -6,10 +6,9 @@ import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast, fmtInr, StatusBadge, Icon, Empty } from '../../ui.jsx';
 import { createQuoteFlow } from '../../lib/quoteFlow.js';
 import { fmtRatePer1k, flagLabel, platformIcon, serviceIdLabel, usableCategories } from '../../lib/serviceFormat.js';
-import ServiceCombobox from '../../components/ServiceCombobox.jsx';
+import ServicePicker from '../../components/ServicePicker.jsx';
 import CategoryPicker from '../../components/CategoryPicker.jsx';
 import { playChime, primeSound } from '../../lib/sound.js';
-import { filterServices } from '../../lib/serviceSearch.js';
 import { commentLines, commentProblem } from '../../lib/commentLines.js';
 import { blockMessageFor, orderNoticeFor } from '../../lib/orderNotice.js';
 
@@ -37,7 +36,6 @@ export default function OrderPage() {
   // Coupon entry is hidden until "Have a coupon?" is tapped. Collapsing it
   // only hides the field: the typed or applied code is kept.
   const [couponOpen, setCouponOpen] = useState(false);
-  const [search, setSearch] = useState('');
   const [placing, setPlacing] = useState(false);
   // Admin-edited popup text (GET /api/order-notice). Popups are shown before the request.
   const [notice, setNotice] = useState(null);
@@ -136,19 +134,18 @@ export default function OrderPage() {
 
   const services = useMemo(() => {
     // Within the selected category only; "All categories" (catId '')
-    // searches across every eligible service. Search matches an exact
-    // service ID first, then keywords (see client/src/lib/serviceSearch.js).
+    // lists every eligible service.
     const base = !catId
       ? allServices
       : isPopular(catId)
         ? allServices.filter((s) => popularIdSet.has(s.id))
         : allServices.filter((s) => s.category_id === Number(catId));
-    const matched = filterServices(base, search);
-    // Keep the selected service in the list, so the native select never
-    // shows a stale or blank choice after a search narrows the results.
+    const matched = base;
+    // Keep the selected service in the list, so the dropdown never
+    // shows a stale or blank choice.
     if (svc && !matched.some((s) => s.id === svc.id)) return [svc, ...matched];
     return matched;
-  }, [allServices, catId, search, svc]);
+  }, [allServices, catId, svc]);
 
   // Reorder link: /order?service=<id>&qty=<n> opens with that service chosen once
   // the catalog has loaded. Unknown ids are ignored, so a stale link is harmless.
@@ -371,13 +368,10 @@ export default function OrderPage() {
 
   const showCategory = catId ? catsDeduped.find((c) => c.id === Number(catId)) : null;
 
-  // Accurate empty-state messages: a category with no services, a
-  // search with no matches inside (or outside) the category, and
-  // the provider-unconfigured state are all distinct.
+  // Accurate empty-state messages: a category with no services and the
+  // provider-unconfigured state are distinct.
   const serviceEmptyMessage = services.length === 0
-    ? (search.trim()
-        ? (catId ? 'No services match your search in this category' : 'No services match your search')
-        : (catId ? 'This category has no services' : '— Select service —'))
+    ? (catId ? 'This category has no services' : 'No services are available yet')
     : '— Select service —';
 
   return (
@@ -419,15 +413,12 @@ export default function OrderPage() {
           <Empty icon="package" text="No services available — provider not configured." />
         )}
 
-        {/* 3. Service — smart search: type an ID or words and pick a suggestion. */}
-        <label className="label" htmlFor="svc-search">Service</label>
-        <ServiceCombobox
+        {/* 3. Service — dropdown of the chosen category's services, same as Category. */}
+        <label className="label" htmlFor="svc-select">Service</label>
+        <ServicePicker
           options={services}
-          query={search}
-          onQuery={setSearch}
           selected={svc}
           onSelect={selectService}
-          onClear={() => selectService('')}
           emptyMessage={serviceEmptyMessage}
         />
 
