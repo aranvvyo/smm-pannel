@@ -69,6 +69,7 @@ r.get('/balances', ah(async (req, res) => {
   // One currency at a time, with one retry: parallel calls trip the gateway's
   // rate limit and one failure used to blank every balance on the page.
   const balances = {};
+  const usd = {};        // USD value in cents per coin, null when no price is available
   const failures = [];
   for (const c of config.topCryptos) {
     let value = null;
@@ -78,8 +79,9 @@ r.get('/balances', ah(async (req, res) => {
     }
     balances[c] = value;
     if (value == null) failures.push(c);
+    usd[c] = value == null ? null : await cryptoMinorToUsdCents(c, value);
   }
-  return res.json({ balances, failures, configured: true, networks: NET_LABEL });
+  return res.json({ balances, usd, failures, configured: true, networks: NET_LABEL });
 }));
 
 // GET /api/admin/withdrawals/balance?currency= — single-currency live balance

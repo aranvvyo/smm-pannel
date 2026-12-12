@@ -38,6 +38,11 @@ export default function AdminWithdraw() {
   const toast = useToast();
   const [configured, setConfigured] = useState(false);
   const [balances, setBalances] = useState({});
+  const [usd, setUsd] = useState({});               // coin → USD cents (null when unpriced)
+  const [sweepAll, setSweepAll] = useState(false); // "withdraw all" dialog
+  const [sweepText, setSweepText] = useState('');
+  const [sweepBusy, setSweepBusy] = useState(false);
+  const [sweepLog, setSweepLog] = useState(null);  // per-coin outcome after a run
   const [balFail, setBalFail] = useState([]);
   const [addresses, setAddresses] = useState({}); // currency → { address, network }
   const [history, setHistory] = useState([]);
@@ -107,6 +112,7 @@ export default function AdminWithdraw() {
         return next;
       });
       setBalFail(b.failures || []);
+      setUsd((prev) => ({ ...prev, ...(b.usd || {}) }));
       setUpdatedAt(new Date());
       setBalErr('');
     } catch {
@@ -143,6 +149,31 @@ export default function AdminWithdraw() {
       const d = await post('/api/admin/withdrawals/estimate', { currency, mode: 'sweep', fee: 'normal', subtract_fee: true });
       setEst(d);
     } catch (x) { setEst(null); toast(x.message, 'error'); } finally { setEstBusy(false); }
+  };
+
+  // Sweep each eligible coin one after another. Every request goes through the same
+  // server guards as the single-coin button (saved address, confirmation, idempotency).
+  const runSweepAll = async (ids) => {
+    if (sweepText !== 'CONFIRM ALL' || ids.length === 0) return;
+    setSweepBusy(true);
+    const log = [];
+    for (const id of ids) {
+      try {
+        const d = await post('/api/admin/withdrawals', {
+          currency: id, mode: 'sweep', fee: 'normal', subtract_fee: true,
+          confirmed: true, idempotency_key: crypto.randomUUID(),
+        });
+        log.push({ id, ok: true, ref: d?.withdrawal?.transfer_ref });
+      } catch (x) {
+        log.push({ id, ok: false, message: x.message || 'failed' });
+      }
+      setSweepLog([...log]);
+    }
+    setSweepBusy(false);
+    setSweepText('');
+    const sent = log.filter((l) => l.ok).length;
+    toast(`${sent} of ${ids.length} withdrawal${ids.length === 1 ? '' : 's'} sent. Check the log below.`, sent === ids.length ? 'success' : 'warn');
+    load(); reloadBalances();
   };
 
   const submit = async () => {
@@ -205,6 +236,11 @@ export default function AdminWithdraw() {
           <Icon name="refresh" size={14} stroke={2} /> Refresh balances
         </button>
         {configured && (
+          <button className="btn btn-danger btn-sm" onClick={() => { setSweepText(''); setSweepLog(null); setSweepAll(true); }}>
+            <Icon name="send" size={14} stroke={2} /> Withdraw all to saved addresses
+          </button>
+        )}
+        {configured && (
           <span className="faint" style={{ fontSize: '0.8rem', alignSelf: 'center' }}>
             Live · every 30s{updatedAt ? ` · updated ${updatedAt.toLocaleTimeString('en-IN')}` : ''}
           </span>
@@ -219,6 +255,9 @@ export default function AdminWithdraw() {
           <span className="badge badge-warn">Apirone not configured — withdrawals disabled (no fakes)</span>
         )}
       </div>
+
+      {/* ===== Holdings in USD — which coin holds the most value ===== */}
+      <UsdChart ids={Object.keys(CUR)} usd={usd} />
 
       {/* ===== WALLET — real balances, saved address, Withdraw ===== */}
       <div className="card" style={{ marginBottom: 20, padding: 0, overflow: 'hidden' }}>
@@ -342,6 +381,52 @@ export default function AdminWithdraw() {
         )}
       </div>
 
+      {/* ===== Withdraw all → one confirmation for every eligible coin ===== */}
+      {sweepAll && (() => {
+        const plan = Object.keys(CUR).map((id) => {
+          const hasAddr = !!addresses[id];
+          const bal = balances[id];
+          const reason = !hasAddr ? 'No saved address' : bal == null ? 'Balance unavailable' : bal <= 0 ? 'Empty' : null;
+          return { id, label: c(id).label, short: c(id).short, bal, hasAddr, reason, addr: addresses[id]?.address };
+        });
+        const eligible = plan.filter((p) => !p.reason);
+        return (
+          <Modal onClose={() => !sweepBusy && setSweepAll(false)} title="Withdraw all to saved addresses">
+            <p className="muted" style={{ fontSize: '0.9rem', marginTop: 0 }}>
+              Each coin with a saved address and a balance is swept to that address. Network fees are taken from each amount.
+              Nothing is sent until you type CONFIRM ALL.
+            </p>
+            <div className="stack" style={{ gap: 8 }}>
+              {plan.map((p) => (
+                <div key={p.id} className="flex between wrap" style={{ gap: 8, fontSize: '0.88rem', padding: '8px 10px', border: '1px solid var(--border-soft)', borderRadius: 10 }}>
+                  <span><b>{p.short}</b> <span className="faint">{p.label}</span></span>
+                  <span className="mono">{p.reason ? <span className="faint">{p.reason}</span> : `${coinOf(p.bal, c(p.id).decimals)} → ${maskAddr(p.addr)}`}</span>
+                </div>
+              ))}
+            </div>
+            {sweepLog && (
+              <div className="stack" style={{ gap: 6, marginTop: 12 }}>
+                {sweepLog.map((l) => (
+                  <div key={l.id} className="faint" style={{ fontSize: '0.85rem' }}>
+                    <b>{c(l.id).short}</b>: {l.ok ? `sent (gateway id ${l.ref || '…'})` : `not sent: ${l.message}`}
+                  </div>
+                ))}
+              </div>
+            )}
+            <label className="label" style={{ marginTop: 14 }}>Type <b className="mono">CONFIRM ALL</b> to enable the button</label>
+            <input className="input mono" value={sweepText} onChange={(e) => setSweepText(e.target.value)}
+              placeholder="CONFIRM ALL" autoCapitalize="characters" autoComplete="off" disabled={sweepBusy} />
+            <div className="flex" style={{ justifyContent: 'flex-end', gap: 10, marginTop: 12 }}>
+              <button className="btn" onClick={() => setSweepAll(false)} disabled={sweepBusy}>Close</button>
+              <button className="btn btn-danger" disabled={sweepBusy || sweepText !== 'CONFIRM ALL' || eligible.length === 0}
+                onClick={() => runSweepAll(eligible.map((p) => p.id))}>
+                {sweepBusy ? 'Sending…' : `Send ${eligible.length} withdrawal${eligible.length === 1 ? '' : 's'}`}
+              </button>
+            </div>
+          </Modal>
+        );
+      })()}
+
       {/* ===== Withdraw → confirm (estimate + typed CONFIRM) ===== */}
       {review && (
         <Modal onClose={() => !busy && setReview(null)} title="Confirm withdrawal">
@@ -459,5 +544,43 @@ export default function AdminWithdraw() {
         </Modal>
       )}
     </>
+  );
+}
+// Largest holdings first, as a share of the total. Prices come from the server; a coin
+// with no price is listed separately, never shown as $0.
+function UsdChart({ ids, usd }) {
+  const rows = ids
+    .map((id) => ({ id, short: CUR[id].short, label: CUR[id].label, cents: usd[id] }))
+    .filter((r) => r.cents != null)
+    .sort((a, b) => b.cents - a.cents);
+  const total = rows.reduce((s, r) => s + r.cents, 0);
+  const max = Math.max(1, ...rows.map((r) => r.cents));
+  const pending = ids.filter((id) => usd[id] == null);
+  const money = (cents) => `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return (
+    <div className="card" style={{ marginBottom: 20 }}>
+      <div className="flex between wrap" style={{ gap: 8, alignItems: 'baseline' }}>
+        <div className="row-label">Holdings in USD</div>
+        <b className="mono">Total {money(total)}</b>
+      </div>
+      {rows.length === 0 ? (
+        <p className="faint" style={{ marginTop: 10 }}>No price data yet.</p>
+      ) : rows.map((r) => (
+        <div key={r.id} style={{ marginTop: 12 }}>
+          <div className="flex between" style={{ fontSize: '0.9rem', gap: 8 }}>
+            <span>{r.label}</span>
+            <span className="mono">{money(r.cents)} · {total > 0 ? Math.round((r.cents * 100) / total) : 0}%</span>
+          </div>
+          <div style={{ height: 10, borderRadius: 999, background: 'var(--bg-elev)', overflow: 'hidden', marginTop: 4 }}>
+            <div style={{ width: `${(r.cents * 100) / max}%`, height: '100%', background: 'linear-gradient(90deg, var(--accent), var(--accent-2))' }} />
+          </div>
+        </div>
+      ))}
+      {pending.length > 0 && (
+        <p className="faint" style={{ fontSize: '0.8rem', marginTop: 10 }}>
+          Price unavailable for {pending.map((id) => CUR[id].short).join(', ')}.
+        </p>
+      )}
+    </div>
   );
 }
