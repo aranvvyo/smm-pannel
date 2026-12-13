@@ -111,9 +111,10 @@ await t('snapshot persists fx_source', () => {
 });
 
 console.log('== Encryption key change and token handling');
-await t('key change: token reported unusable, nothing overwritten, not sent', async () => {
+await t('older encrypted token + different key: reported unusable, nothing overwritten, not sent', async () => {
   const db = newDb();
-  D.saveBotToken(db, TOKEN, ENV_A);
+  db.prepare("INSERT INTO settings (key,value) VALUES ('discord_logs_token_enc', ?)").run(encryptSecret(TOKEN, ENV_A));
+  assert.equal(D.readConfig(db, ENV_A).bot.token_usable, true);
   const before = db.prepare("SELECT value FROM settings WHERE key='discord_logs_token_enc'").get().value;
   const cfg = D.readConfig(db, ENV_B);
   assert.equal(cfg.bot.token_saved, true); assert.equal(cfg.bot.token_usable, false);
@@ -122,9 +123,9 @@ await t('key change: token reported unusable, nothing overwritten, not sent', as
   const s = await D.deliverDueEvents(db, { env: ENV_B, now: () => 1, fetchImpl: f });
   assert.equal(f.calls.length, 0); assert.equal(s.delivered, 0);
 });
-await t('after key change: a fresh save with the new key restores service', () => {
+await t('after an older encrypted token stops reading: pasting the token again restores service', () => {
   const db = newDb();
-  D.saveBotToken(db, TOKEN, ENV_A);
+  db.prepare("INSERT INTO settings (key,value) VALUES ('discord_logs_token_enc', ?)").run(encryptSecret(TOKEN, ENV_A));
   D.saveBotToken(db, TOKEN, ENV_B);
   assert.equal(D.readConfig(db, ENV_B).bot.token_usable, true);
 });

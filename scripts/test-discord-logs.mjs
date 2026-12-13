@@ -8,7 +8,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import * as D from '../server/lib/discordLogs.js';
 import { isHiddenSettingKey } from '../server/lib/settingsVisibility.js';
-import { decryptSecret } from '../server/lib/secretBox.js';
+import { encryptSecret } from '../server/lib/secretBox.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA = readFileSync(path.join(here, '..', 'server', 'schema.sql'), 'utf8');
@@ -67,13 +67,19 @@ await t('backup_* and discord_logs_* keys hidden from generic settings API', () 
 });
 
 console.log('== Bot token');
-await t('token stored encrypted, never plaintext, round-trips with the server key', () => {
+await t('token is saved as pasted and works with no server key at all', () => {
   const db = newDb();
-  D.saveBotToken(db, TOKEN, ENV);
+  D.saveBotToken(db, TOKEN, {});
   const stored = db.prepare("SELECT value FROM settings WHERE key='discord_logs_token_enc'").get().value;
-  assert.ok(stored.startsWith('enc:v1:'));
-  assert.ok(!stored.includes(TOKEN));
-  assert.equal(decryptSecret(stored, ENV), TOKEN);
+  assert.equal(stored, TOKEN);
+  const cfg = D.readConfig(db, {});
+  assert.equal(cfg.bot.token_saved, true); assert.equal(cfg.bot.token_usable, true);
+});
+await t('an older encrypted token still reads when the key is present', () => {
+  const db = newDb();
+  db.prepare("INSERT INTO settings (key,value) VALUES ('discord_logs_token_enc', ?)").run(encryptSecret(TOKEN, ENV));
+  assert.equal(D.readConfig(db, ENV).bot.token_usable, true);
+  assert.equal(D.readConfig(db, {}).bot.token_usable, false);
 });
 await t('readConfig never contains the token or ciphertext', () => {
   const db = newDb();
@@ -82,11 +88,6 @@ await t('readConfig never contains the token or ciphertext', () => {
   assert.ok(!cfg.includes(TOKEN));
   assert.ok(!cfg.includes('enc:v1:'));
   assert.equal(D.readConfig(db, ENV).bot.token_saved, true);
-});
-await t('save without BACKUP_ENCRYPTION_KEY is refused (503), nothing stored', () => {
-  const db = newDb();
-  assert.throws(() => D.saveBotToken(db, TOKEN, {}), (e) => e.status === 503);
-  assert.equal(db.prepare("SELECT COUNT(*) c FROM settings WHERE key='discord_logs_token_enc'").get().c, 0);
 });
 await t('malformed token rejected (400) and not stored', () => {
   const db = newDb();

@@ -68,20 +68,12 @@ A backup is never reported as delivered unless Discord returned a message ID.
 4. In Discord, enable **Developer Mode** (User Settings → Advanced), then right-click
    the backup channel → **Copy Channel ID**.
 
-### 2. Set the server key (once)
+### 2. No server key needed
 
-The bot token is stored encrypted in the database. The encryption key lives only in
-the server environment:
-
-```sh
-node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
-```
-
-Set the output as `BACKUP_ENCRYPTION_KEY` in the server environment (Render:
-Environment tab), then restart. Keep a copy in your password manager.
-
-**Do not change this key after saving a token.** A different key cannot decrypt the
-saved token; you would have to save the token again.
+Paste the bot token in the admin panel (next step) and it works. The token is saved on
+your server as entered. It is write-only: no API returns it and the page never shows it.
+`BACKUP_ENCRYPTION_KEY` is optional and only matters for a token saved in the older
+encrypted form, which still reads while that key is set.
 
 ### 3. Enter the settings in the admin panel
 
@@ -163,8 +155,9 @@ which tables and customer data will change.
 
 ## Security
 
-- The bot token is encrypted with AES-256-GCM (random IV per save, authentication tag).
-  The key comes only from `BACKUP_ENCRYPTION_KEY`.
+- The bot token is stored as pasted in the settings table (no encryption step). Anyone
+  with direct database access or a database copy can read it, so treat database access
+  and backups as sensitive and rotate the token if they leak.
 - The token is never returned by any API, never logged, never stored in browser storage,
   and never shown in the page. The input is cleared after each save. A blank token field
   keeps the saved token.
@@ -177,7 +170,7 @@ which tables and customer data will change.
 
 | Variable | Required | Purpose |
 |---|---|---|
-| `BACKUP_ENCRYPTION_KEY` | Yes, to save a token | Encryption key for the token (at least 32 characters). |
+| `BACKUP_ENCRYPTION_KEY` | No | Only to read a token saved earlier in the encrypted form (at least 32 characters). |
 | `DATABASE_URL` | Yes, for backups | PostgreSQL URL that `pg_dump` reads. |
 | `BACKUP_DISPLAY_TIMEZONE` | No | Timezone for times in Discord messages (default `Asia/Kolkata`). |
 | `DISCORD_API_BASE` | No | Discord API base URL (default `https://discord.com/api/v10`). Only for tests. |

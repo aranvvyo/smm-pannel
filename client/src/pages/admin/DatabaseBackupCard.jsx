@@ -115,13 +115,11 @@ export default function DatabaseBackupCard() {
   const { config: c, status: s, history } = data;
   const statusBadge = !c.database_is_postgres
     ? { label: 'Not PostgreSQL', cls: 'badge-danger' }
-    : !c.key_configured
-      ? { label: 'Server key missing', cls: 'badge-danger' }
-      : !c.configured
-        ? { label: 'Not configured', cls: 'badge-warn' }
-        : !c.enabled
-          ? { label: 'Disabled', cls: 'badge-warn' }
-          : { label: 'Active', cls: 'badge-success' };
+    : !c.configured
+      ? { label: 'Not configured', cls: 'badge-warn' }
+      : !c.enabled
+        ? { label: 'Disabled', cls: 'badge-warn' }
+        : { label: 'Active', cls: 'badge-success' };
 
   return (
     <div className="card" style={{ maxWidth: 760 }}>
@@ -135,11 +133,6 @@ export default function DatabaseBackupCard() {
         Old archives are removed locally after delivery; messages already posted stay in Discord.
       </p>
 
-      {!c.key_configured && (
-        <div className="faint" style={{ color: 'var(--danger)', fontSize: '0.85rem', marginBottom: 12 }}>
-          The server has no BACKUP_ENCRYPTION_KEY. The Discord token cannot be saved until it is added to the server environment and the server restarts.
-        </div>
-      )}
       {!c.database_is_postgres && (
         <div className="faint" style={{ color: 'var(--danger)', fontSize: '0.85rem', marginBottom: 12 }}>
           DATABASE_URL is not set, so there is no PostgreSQL database to back up.
@@ -171,7 +164,7 @@ export default function DatabaseBackupCard() {
             placeholder={c.token_saved ? 'Saved (hidden). Leave blank to keep it.' : 'Paste the bot token'}
             value={token} onChange={(e) => setToken(e.target.value)} />
           <div className="faint" style={{ fontSize: '0.8rem', marginTop: 4 }}>
-            Write-only. It is stored encrypted on the server and is never shown again.
+            Write-only. It is stored on your server and is never shown again.
           </div>
         </div>
 

@@ -29,7 +29,7 @@ import { execFile } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statfsSync, statSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { decryptSecret, encryptSecret, secretKeyConfigured, SecretKeyMissingError } from './secretBox.js';
+import { readSecret, secretKeyConfigured } from './secretBox.js';
 
 export const FREQUENCIES_HOURS = Object.freeze([1, 2, 3, 6, 12, 24]);
 export const FOOTER_TEXT = 'PostgreSQL archive · Hourly protection · InstaSMM';
@@ -193,7 +193,7 @@ export function createDbBackupService(deps) {
       token_saved: tokenSaved,
       token_enc: tokenEnc,
       key_configured: keyOk,
-      configured: tokenSaved && channelValid && keyOk,
+      configured: tokenSaved && channelValid,
       database_is_postgres: Boolean(databaseUrl),
     };
   }
@@ -236,8 +236,7 @@ export function createDbBackupService(deps) {
     const token = String(patch.token ?? '').trim();
     if (token) {
       if (!validBotToken(token)) throw new BackupError(400, 'That does not look like a Discord bot token. Paste the full token from the Developer Portal.');
-      if (!secretKeyConfigured(env)) throw new BackupError(503, 'Server is missing BACKUP_ENCRYPTION_KEY. Add it to the environment and restart before saving a token.');
-      setSetting('backup_token_enc', encryptSecret(token, env));
+      setSetting('backup_token_enc', token);
       changed.push('token');
     }
     if (changed.length) log(`[db-backup] configuration updated: ${changed.join(', ')}`);
@@ -420,11 +419,9 @@ export function createDbBackupService(deps) {
     const c = readConfig();
     if (!c.channel_valid) throw new BackupError(400, 'Enter a valid Discord Channel ID first.');
     if (!c.token_enc) throw new BackupError(400, 'Save the Discord bot token first.');
-    if (!c.key_configured) throw new BackupError(503, 'Server is missing BACKUP_ENCRYPTION_KEY. Add it to the environment and restart.');
     let token;
-    try { token = decryptSecret(c.token_enc, env); } catch (err) {
-      if (err instanceof SecretKeyMissingError) throw new BackupError(503, err.message);
-      throw new BackupError(500, 'Saved Discord token could not be decrypted. Save the token again.');
+    try { token = readSecret(c.token_enc, env); } catch {
+      throw new BackupError(500, 'The saved Discord token is in an older encrypted form and cannot be read. Paste the token again.');
     }
     return { token, channelId: c.channel_id, frequencyHours: c.frequency_hours };
   }
@@ -684,9 +681,6 @@ export function createDbBackupService(deps) {
   // One automatic attempt, without timers. Returns 'ran', 'skipped' or 'not-configured'.
   async function runScheduledOnce() {
     const c = readConfig();
-    if (c.enabled && !c.key_configured) {
-      log('[db-backup] automatic backups are enabled but BACKUP_ENCRYPTION_KEY is missing on the server. Nothing was run.');
-    }
     if (!(c.enabled && c.configured && c.database_is_postgres)) return 'not-configured';
     return exclusive(async () => {
       if (!claimAutomaticSlot()) {

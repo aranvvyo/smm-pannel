@@ -5,7 +5,8 @@
 //   the state change it describes. A worker sends the rows to Discord later.
 //   A logging failure never throws into order, payment or login code.
 //
-//   - Bot token: AES-256-GCM via lib/secretBox.js (key from BACKUP_ENCRYPTION_KEY).
+//   - Bot token: pasted in the admin panel and stored as entered; never returned by any API.
+//     (An older encrypted value still reads if BACKUP_ENCRYPTION_KEY is set; see readSecret.)
 //     Stored only as ciphertext in the settings table. Never returned.
 //   - Each event has a unique idempotency key, so a repeated call writes one row.
 //   - Profit uses the ledger (customer debit and refunds) and the supplier's
@@ -14,7 +15,7 @@
 //     directly against node:sqlite.
 // ---------------------------------------------------------------------------
 import { randomUUID } from 'node:crypto';
-import { encryptSecret, decryptSecret, secretKeyConfigured } from './secretBox.js';
+import { readSecret, secretKeyConfigured } from './secretBox.js';
 import { discordJson, DiscordError, validChannelId, validBotToken } from './discordClient.js';
 
 export class DiscordLogError extends Error {
@@ -66,11 +67,11 @@ function assertKind(kind) {
 const toBool = (v) => v === true || v === 'true' || v === 1 || v === '1';
 
 // ---- configuration view (never the token) -----------------------------------
-// True when the saved token decrypts with the current server key. Never returns the token.
+// True when the saved token can be read. Never returns the token.
 function tokenDecrypts(db, env) {
   const stored = getS(db, K.token);
-  if (!stored || !secretKeyConfigured(env)) return false;
-  try { decryptSecret(stored, env); return true; } catch { return false; }
+  if (!stored) return false;
+  try { return Boolean(readSecret(stored, env)); } catch { return false; }
 }
 
 export function readConfig(db, env = process.env) {
@@ -120,10 +121,7 @@ export function saveBotToken(db, rawToken, env = process.env) {
   if (!validBotToken(token)) {
     throw new DiscordLogError(400, 'That does not look like a Discord bot token. Paste the full token from the Developer Portal.');
   }
-  if (!secretKeyConfigured(env)) {
-    throw new DiscordLogError(503, 'Server is missing BACKUP_ENCRYPTION_KEY. Add it to the server environment and restart before saving a bot token.');
-  }
-  setS(db, K.token, encryptSecret(token, env));
+  setS(db, K.token, token);
   delS(db, K.botId);
   delS(db, K.botName);
   delS(db, K.botCheckedAt);
@@ -136,16 +134,16 @@ export function saveBotToken(db, rawToken, env = process.env) {
 function loadToken(db, env) {
   const stored = getS(db, K.token);
   if (!stored) throw new DiscordLogError(400, 'Save the bot token first.');
-  if (!secretKeyConfigured(env)) throw new DiscordLogError(503, 'Server is missing BACKUP_ENCRYPTION_KEY.');
-  try { return decryptSecret(stored, env); } catch {
-    throw new DiscordLogError(500, 'The saved bot token could not be decrypted. Save the token again.');
+  try { return readSecret(stored, env); } catch {
+    throw new DiscordLogError(500, 'The saved bot token is in an older encrypted form and cannot be read. Paste the token again.');
   }
 }
 
-// Returns the decrypted token, or null when none is usable. Used by the worker only.
+// Returns the token, or null when none is usable. Used by the worker only.
 function usableToken(db, env) {
-  if (!getS(db, K.token) || !secretKeyConfigured(env)) return null;
-  try { return decryptSecret(getS(db, K.token), env); } catch { return null; }
+  const stored = getS(db, K.token);
+  if (!stored) return null;
+  try { return readSecret(stored, env) || null; } catch { return null; }
 }
 
 function mapBotError(err) {

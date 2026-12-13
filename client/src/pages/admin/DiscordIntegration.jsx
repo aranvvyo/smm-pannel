@@ -86,7 +86,7 @@ export default function DiscordIntegration() {
     e.preventDefault();
     if (!token.trim()) return;
     run('token', async () => { const r = await put('/api/admin/discord-logs/bot/token', { token: token.trim() }); setToken(''); return r; },
-      'Bot token saved and encrypted. Test the connection next.');
+      'Bot token saved. Test the connection next.');
   };
   const testBot = () => run('bot-test', () => post('/api/admin/discord-logs/bot/test'),
     'Bot connection test finished.');
@@ -113,23 +113,17 @@ export default function DiscordIntegration() {
         <p style={{ opacity: 0.75, margin: '4px 0 0' }}>Logging configuration. Changes take effect immediately. No server file edits are needed.</p>
       </div>
 
-      {!cfg.key_configured && (
-        <div className="card" style={{ borderColor: 'var(--warn)' }}>
-          <strong>Encryption key missing.</strong> The server needs BACKUP_ENCRYPTION_KEY before a bot token can be saved. Ask the server administrator to set it.
-        </div>
-      )}
-
       <section className="card" aria-labelledby="bot-h">
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
           <h3 id="bot-h" style={{ margin: 0 }}>Bot configuration</h3>
           <Badge spec={STATUS_LABELS[bot.status]} />
         </div>
         <div style={{ marginTop: 12, display: 'grid', gap: 6, fontSize: 14 }}>
-          <div>Token: {bot.token_saved ? <code className="mono">••••••••••••••••  (saved, encrypted)</code> : <span style={{ opacity: 0.7 }}>Not saved</span>}</div>
+          <div>Token: {bot.token_saved ? <code className="mono">••••••••••••••••  (saved)</code> : <span style={{ opacity: 0.7 }}>Not saved</span>}</div>
           {bot.username && <div>Bot username: <strong>{bot.username}</strong></div>}
           {bot.checked_at && <div style={{ opacity: 0.7 }}>Last checked {fmtWhen(bot.checked_at)}</div>}
           {bot.token_saved && !bot.token_usable && (
-            <div style={{ color: 'var(--warn)' }}>The saved token cannot be decrypted with the current server key. Enter the bot token again. Nothing else was changed.</div>
+            <div style={{ color: 'var(--warn)' }}>The saved token cannot be read (it was saved in an older encrypted form). Paste the bot token again. Nothing else was changed.</div>
           )}
           {bot.error && <div style={{ color: 'var(--danger)' }}>{bot.error}</div>}
         </div>
@@ -139,7 +133,7 @@ export default function DiscordIntegration() {
             placeholder={bot.token_saved ? 'Enter a new token to replace the saved one' : 'Paste the bot token'}
             value={token} onChange={(e) => setToken(e.target.value)} disabled={tokenBusy}
             style={{ flex: '1 1 280px', minWidth: 0 }} aria-label="Discord bot token" />
-          <button className="btn btn-primary" type="submit" disabled={tokenBusy || !token.trim() || !cfg.key_configured}>
+          <button className="btn btn-primary" type="submit" disabled={tokenBusy || !token.trim()}>
             {busy.token ? 'Saving…' : bot.token_saved ? 'Update token' : 'Save token'}
           </button>
         </form>
@@ -153,7 +147,7 @@ export default function DiscordIntegration() {
             Disconnect bot
           </button>
         </div>
-        <p style={{ fontSize: 12, opacity: 0.6, marginTop: 10 }}>The token is never shown again after saving. It is encrypted at rest and never sent to the browser.</p>
+        <p style={{ fontSize: 12, opacity: 0.6, marginTop: 10 }}>Paste the token and press Save. It is stored on your server, never shown again and never sent to the browser.</p>
       </section>
 
       <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>

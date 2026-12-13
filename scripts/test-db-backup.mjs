@@ -20,7 +20,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { createDbBackupService, BackupError, pgEnvFromUrl, scrub, buildBackupEmbed, formatSize } from '../server/lib/dbBackup.js';
-import { decryptSecret } from '../server/lib/secretBox.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEST_PG = process.env.TEST_PG_URL || 'postgres://postgres@127.0.0.1:54329/postgres';
@@ -185,22 +184,21 @@ console.log('\nconfiguration and secret handling');
   check('malformed token is rejected', err instanceof BackupError && err.status === 400);
 
   const raw = settingRaw('backup_token_enc');
-  check('token is stored encrypted, not in plaintext', typeof raw === 'string' && raw.startsWith('enc:v1:') && !raw.includes(BOT_TOKEN));
-  check('stored token decrypts with the key to the original', decryptSecret(raw, ENV) === BOT_TOKEN);
+  check('token is stored as pasted (no encryption step)', raw === BOT_TOKEN);
   const masked = svc.maskedConfig();
   check('masked config reports token saved, without the value', masked.token_saved === true && !JSON.stringify(masked).includes(BOT_TOKEN));
 
   svc.saveConfig({ frequency_hours: 2 });
-  check('blank token keeps the saved token', decryptSecret(settingRaw('backup_token_enc'), ENV) === BOT_TOKEN);
+  check('blank token keeps the saved token', settingRaw('backup_token_enc') === BOT_TOKEN);
   svc.saveConfig({ token: '   ', frequency_hours: 1 });
-  check('whitespace-only token does not overwrite the saved token', decryptSecret(settingRaw('backup_token_enc'), ENV) === BOT_TOKEN);
+  check('whitespace-only token does not overwrite the saved token', settingRaw('backup_token_enc') === BOT_TOKEN);
 
   const noKey = makeService({ env: {} });
   let noKeyErr = null;
   try { noKey.saveConfig({ token: BOT_TOKEN }); } catch (e) { noKeyErr = e; }
-  check('saving a token without BACKUP_ENCRYPTION_KEY is refused (503)', noKeyErr instanceof BackupError && noKeyErr.status === 503);
-  check('the refused token is not stored anywhere', !JSON.stringify(allSecretSurfaces()).includes(BOT_TOKEN));
-  check('without the key the service reports not configured', noKey.maskedConfig().configured === false);
+  check('saving a token needs no BACKUP_ENCRYPTION_KEY', noKeyErr === null);
+  check('the saved token is not exposed in API data or history', !JSON.stringify(allSecretSurfaces()).includes(BOT_TOKEN));
+  check('without any key the service still reports configured', noKey.maskedConfig().configured === true);
 }
 
 console.log('\nmanual backup against real PostgreSQL');
@@ -505,18 +503,9 @@ console.log('\npreflight, disk limits and shared scheduling');
   const countDumps = () => readdirSync(backupDir).filter((f) => f.endsWith('.dump')).length;
   const autoRows = () => metaDb.prepare("SELECT COUNT(*) AS c FROM db_backups WHERE trigger='automatic'").get().c;
 
-  // Missing BACKUP_ENCRYPTION_KEY: nothing runs and no dump is made.
-  // Automatic: the scheduler does not run and logs why. Manual: refused with 503.
-  const dumpsBeforeKey = countDumps();
-  const rowsBeforeKey = metaDb.prepare('SELECT COUNT(*) AS c FROM db_backups').get().c;
+  // No BACKUP_ENCRYPTION_KEY is needed any more: the token is stored as pasted.
   const keyless = makeService({ env: {} });
-  const keyOutcome = await keyless.runScheduledOnce();
-  check('automatic run without the server key does not run', keyOutcome === 'not-configured', `(${keyOutcome})`);
-  check('automatic run without the server key logs the reason', logs.some((m) => /BACKUP_ENCRYPTION_KEY is missing/.test(m)));
-  let keyManualErr = null;
-  try { keyless.startManual(); } catch (e) { keyManualErr = e; }
-  check('manual run without the server key is refused with 503', keyManualErr instanceof BackupError && keyManualErr.status === 503, `(${keyManualErr && keyManualErr.message})`);
-  check('no history row and no archive when the server key is missing', metaDb.prepare('SELECT COUNT(*) AS c FROM db_backups').get().c === rowsBeforeKey && countDumps() === dumpsBeforeKey);
+  check('backups are configured without any server key', keyless.maskedConfig().configured === true);
 
   // Low free disk: refuse before dumping.
   const dumpsBeforeDisk = countDumps();

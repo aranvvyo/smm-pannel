@@ -243,7 +243,7 @@ try {
     await ctx.close();
   }
 
-  // ---- not configured and key missing -----------------------------------
+  // ---- not configured (no server key needed) ----------------------------
   console.log('\nadmin backup card: unconfigured states');
   {
     state = baseState(); state.config.configured = false; state.config.token_saved = false; state.config.key_configured = false; state.config.channel_id = '';
@@ -253,8 +253,8 @@ try {
     await installRoutes(page);
     await page.goto('http://app.test/', { waitUntil: 'load' });
     await page.waitForSelector('text=Database backup (Discord)', { timeout: 15000 });
-    check('missing server key is explained to the admin', (await page.locator('body').innerText()).includes('BACKUP_ENCRYPTION_KEY'));
-    check('status badge reads "Server key missing"', await page.locator('.badge', { hasText: 'Server key missing' }).count() > 0);
+    check('no encryption-key message is shown', !(await page.locator('body').innerText()).includes('BACKUP_ENCRYPTION_KEY'));
+    check('status badge reads "Not configured"', await page.locator('.badge', { hasText: 'Not configured' }).count() > 0);
     check('manual backup is disabled when not configured', !(await page.locator('button', { hasText: 'Back up now' }).isEnabled()));
     check('connection test is disabled without a saved token', !(await page.locator('button', { hasText: 'Test Discord connection' }).isEnabled()));
     await ctx.close();

@@ -42,6 +42,14 @@ export function encryptSecret(plaintext, env = process.env) {
   return PREFIX + [iv, tag, ct].map((b) => b.toString('base64url')).join('.');
 }
 
+// Tokens pasted in the admin panel are stored as entered (plain text in the settings
+// table, never returned by any API). Values saved earlier in the encrypted form still
+// work as long as BACKUP_ENCRYPTION_KEY is present. This reads either form.
+export function readSecret(stored, env = process.env) {
+  const text = String(stored || "");
+  return text.startsWith(PREFIX) ? decryptSecret(text, env) : text;
+}
+
 export function decryptSecret(stored, env = process.env) {
   const text = String(stored || '');
   if (!text.startsWith(PREFIX)) throw new Error('Stored secret has an unknown format.');
