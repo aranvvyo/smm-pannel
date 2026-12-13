@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { get, post } from '../../api.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
-import { useToast, fmtInr, StatusBadge, Icon, Empty } from '../../ui.jsx';
+import { useToast, fmtInr, fmtInrAbs, StatusBadge, Icon, Empty } from '../../ui.jsx';
 import { createQuoteFlow } from '../../lib/quoteFlow.js';
 import { fmtRatePer1k, flagLabel, platformIcon, serviceIdLabel, usableCategories } from '../../lib/serviceFormat.js';
 import ServicePicker from '../../components/ServicePicker.jsx';
@@ -352,7 +352,7 @@ export default function OrderPage() {
               <div className="flex between mt"><span className="row-label">Discount</span><span className="row-value" style={{ color: 'var(--success)' }}>−{fmtInr(placed.discount_inr)}</span></div>
             )}
             <div className="divider" />
-            <div className="flex between"><span className="row-label">Charged</span><span className="card-value" style={{ fontSize: '1.4rem' }}>{fmtInr(placed.price_inr)}</span></div>
+            <div className="flex between"><span className="row-label">Charged</span><span className="card-value" style={{ fontSize: '1.4rem' }}>{fmtInrAbs(placed.price_inr)}</span></div>
           </div>
           <div className="flex" style={{ justifyContent: 'center', marginTop: 22, flexWrap: 'wrap' }}>
             <Link to="/orders" className="btn btn-outline"><Icon name="package" size={15} /> Track orders</Link>

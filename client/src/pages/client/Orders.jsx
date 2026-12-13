@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { get, post } from '../../api.js';
-import { usePoll, useToast, fmtInr, timeAgo, StatusBadge, Empty } from '../../ui.jsx';
+import { usePoll, useToast, fmtInrAbs, timeAgo, StatusBadge, Empty } from '../../ui.jsx';
 import { OrderLink } from '../../lib/safeLink.jsx';
 
 const FILTERS = ['ALL', 'UNKNOWN', 'CANCELLED', 'PENDING', 'IN_PROGRESS', 'PARTIAL', 'COMPLETED', 'CANCELED', 'FAILED', 'REFUNDED'];
@@ -112,8 +112,8 @@ export default function Orders() {
                     </td>
                     <td data-label="Status"><StatusBadge status={o.status} /></td>
                     <td data-label="Price">
-                      {o.price_inr == null ? 'Not recorded' : fmtInr(o.price_inr)}
-                      {o.discount_inr > 0 && <div className="faint" style={{ fontSize: '0.78rem' }}>−{fmtInr(o.discount_inr)} coupon</div>}
+                      {o.price_inr == null ? 'Not recorded' : fmtInrAbs(o.price_inr)}
+                      {o.discount_inr > 0 && <div className="faint" style={{ fontSize: '0.78rem' }}>−{fmtInrAbs(o.discount_inr)} coupon</div>}
                     </td>
                     <td className="faint" data-label="When">{o.created_at ? timeAgo(o.created_at) : 'Date unknown'}</td>
                     <td>

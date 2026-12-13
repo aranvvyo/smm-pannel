@@ -1,4 +1,4 @@
-import { getDb } from '../db.js';
+import { getDb, getSetting } from '../db.js';
 import { startOfISTDay, startOfISTMonth } from './ist.js';
 
 // Admin analytics. Profit = what the owner keeps after the supplier cost, netted
@@ -14,12 +14,23 @@ import { startOfISTDay, startOfISTMonth } from './ist.js';
 const EXCLUDED_STATUSES = ['FAILED'];
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+// "Clear Dashboard Data" only moves this start time forward. Every statistic below
+// counts from it, so profit, spending and deposits restart at zero. No order, user,
+// wallet or deposit record is changed or deleted; clearing the setting brings the
+// full history back.
+export const STATS_FROM_KEY = 'dashboard_stats_from';
+export function statsFloor() {
+  const n = Number(getSetting(STATS_FROM_KEY));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
 function clamp01(n) {
   return Math.min(1, Math.max(0, n));
 }
 
 // Order-level rows for [fromMs, toMs), with refunds and approved supplier refunds joined in.
 function orderRows(fromMs, toMs) {
+  fromMs = Math.max(fromMs, statsFloor());
   const placeholders = EXCLUDED_STATUSES.map(() => '?').join(',');
   return getDb().prepare(
     `SELECT o.id, o.price_inr, o.base_cost_inr,
@@ -94,6 +105,7 @@ export function profitMetrics() {
 
 export function depositStats() {
   const now = Date.now();
+  const floor = statsFloor();
   const confirmed = getDb().prepare(
     `SELECT COALESCE(SUM(amount_inr),0) AS total,
             COUNT(*) AS count,
@@ -101,18 +113,23 @@ export function depositStats() {
             COALESCE(SUM(CASE WHEN created_at >= ? THEN amount_inr ELSE 0 END),0) AS this_month,
             COUNT(CASE WHEN created_at >= ? THEN 1 END) AS today_count,
             COUNT(CASE WHEN created_at >= ? THEN 1 END) AS this_month_count
-     FROM deposits WHERE status='confirmed'`
-  ).get(startOfISTDay(now), startOfISTMonth(now), startOfISTDay(now), startOfISTMonth(now));
+     FROM deposits WHERE status='confirmed' AND created_at >= ?`
+  ).get(startOfISTDay(now), startOfISTMonth(now), startOfISTDay(now), startOfISTMonth(now), floor);
   return confirmed;
 }
 
 export function platformStats() {
   const db = getDb();
+  const floor = statsFloor();
+  // After a dashboard reset, orders and spending count from the reset time. Users and
+  // services are inventory, not statistics, so they are always the real totals.
   return {
     users: db.prepare(`SELECT COUNT(*) c FROM users WHERE role='client'`).get().c,
-    orders: db.prepare('SELECT COUNT(*) c FROM orders').get().c,
+    orders: db.prepare('SELECT COUNT(*) c FROM orders WHERE created_at >= ?').get(floor).c,
     services: db.prepare('SELECT COUNT(*) c FROM services WHERE status=1').get().c,
-    totalSpentInr: db.prepare(`SELECT COALESCE(SUM(total_spent_inr),0) c FROM users WHERE role='client'`).get().c,
+    totalSpentInr: floor > 0
+      ? db.prepare(`SELECT COALESCE(SUM(price_inr),0) c FROM orders WHERE created_at >= ? AND status <> 'FAILED'`).get(floor).c
+      : db.prepare(`SELECT COALESCE(SUM(total_spent_inr),0) c FROM users WHERE role='client'`).get().c,
   };
 }
 
@@ -128,7 +145,7 @@ export function dailySeries(days = 14) {
     const p = profitBetween(start, end);
     const dep = db.prepare(
       `SELECT COALESCE(SUM(amount_inr),0) c FROM deposits WHERE status='confirmed' AND created_at >= ? AND created_at < ?`
-    ).get(start, end);
+    ).get(Math.max(start, statsFloor()), end);
     out.push({
       day: new Date(start + 5.5 * 3600 * 1000).toISOString().slice(0, 10),
       revenueInr: p.revenueInr,
@@ -157,10 +174,11 @@ export function periodRange(period, now = Date.now()) {
 // Profit, revenue and deposits for one period.
 export function periodSummary(period, now = Date.now()) {
   const r = periodRange(period, now);
+  const floored = Math.max(r.from, statsFloor());
   const dep = getDb().prepare(
     `SELECT COALESCE(SUM(amount_inr),0) AS total, COUNT(*) AS count
        FROM deposits WHERE status='confirmed' AND created_at >= ? AND created_at < ?`
-  ).get(r.from, r.to);
+  ).get(floored, r.to);
   return {
     period,
     label: r.label,
@@ -175,6 +193,7 @@ export function periodSummary(period, now = Date.now()) {
 export function urgentPanel(period, now = Date.now()) {
   const db = getDb();
   const r = periodRange(period, now);
+  r.from = Math.max(r.from, statsFloor());
   const rows = db.prepare(
     `SELECT status, COUNT(*) AS c FROM orders WHERE created_at >= ? AND created_at < ? GROUP BY status`
   ).all(r.from, r.to);

@@ -9,11 +9,17 @@ export const fmtInr = (paise, digits = 2) => {
   return (value < 0 ? '-' : '') + '₹' + Math.abs(value).toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 };
 
+// Spending and order amounts are never shown as negative: a debit is still money the
+// customer spent, so it reads "₹3.48", not "-₹3.48". Use these for spend and order totals.
+export const fmtInrAbs = (paise, digits = 2) => fmtInr(Math.abs(Number(paise) || 0), digits);
+
 export const fmtUsd = (floatStrOrNum) => {
   const n = Number(floatStrOrNum);
   if (!Number.isFinite(n)) return '$0.00';
   return (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
+
+export const fmtUsdAbs = (v) => fmtUsd(Math.abs(Number(v) || 0));
 
 // Format a subunit-less rate (e.g. exchange rate 100 → "₹100.00").
 export const fmtRateINR = (rate, digits = 2) =>

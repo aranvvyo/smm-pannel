@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { get } from '../../api.js';
-import { usePoll, fmtInr, fmtUsd, timeAgo, Empty, Icon } from '../../ui.jsx';
+import { usePoll, fmtInr, fmtInrAbs, fmtUsdAbs, timeAgo, Empty, Icon } from '../../ui.jsx';
 
 const TX_META = {
   deposit: ['Deposit', 'deposit', 'var(--success)'],
@@ -30,7 +30,7 @@ export default function Wallet() {
           <div className="card-label">Balance</div>
           <div className="card-value">{w ? fmtInr(w.balance_inr) : '…'}</div>
           {w != null && (
-            <div className="muted" style={{ fontSize: '0.82rem', marginTop: 6 }}>Today&apos;s spend: {fmtInr(w.today_spent_inr)}</div>
+            <div className="muted" style={{ fontSize: '0.82rem', marginTop: 6 }}>Today&apos;s spend: {fmtInrAbs(w.today_spent_inr)}</div>
           )}
           <div className="wallet-actions">
             <Link to="/deposit" className="btn btn-primary btn-sm"><Icon name="deposit" size={15} stroke={2.2} /> Deposit</Link>
@@ -39,12 +39,12 @@ export default function Wallet() {
         </div>
         <div className="card stat-card">
           <div className="card-label">Total spent (USD)</div>
-          <div className="stat-num">{w ? fmtUsd(w.total_spent_usd) : '…'}</div>
+          <div className="stat-num">{w ? fmtUsdAbs(w.total_spent_usd) : '…'}</div>
           <div className="stat-foot">Lifetime spend</div>
         </div>
         <div className="card stat-card">
           <div className="card-label">Total spent (INR)</div>
-          <div className="stat-num">{w ? fmtInr(w.total_spent_inr) : '…'}</div>
+          <div className="stat-num">{w ? fmtInrAbs(w.total_spent_inr) : '…'}</div>
           <div className="stat-foot">{w ? `rate: 1 USD = ${w.exchange_rate} INR` : ''}</div>
         </div>
       </div>
@@ -70,7 +70,7 @@ export default function Wallet() {
                         {label}
                       </td>
                       <td style={{ color: t.amount_inr >= 0 ? 'var(--success)' : 'var(--text)', fontWeight: 700 }}>
-                        {t.amount_inr >= 0 ? '+' : ''}{fmtInr(t.amount_inr)}
+                        {t.amount_inr >= 0 ? '+' : ''}{fmtInrAbs(t.amount_inr)}
                       </td>
                       <td className="faint mono">{fmtInr(t.balance_after)}</td>
                       <td className="faint">{meta.order ? `Order #${meta.order}${meta.service ? ` · ${meta.service}` : ''}` : (meta.service ? `Service: ${meta.service}` : (meta.email || '—'))}</td>

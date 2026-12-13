@@ -33,12 +33,14 @@ r.get('/wallet', requireAuth, (req, res) => {
   const db = getDb();
   const user = db.prepare('SELECT wallet_balance, total_spent_inr FROM users WHERE id=?').get(req.user.id);
   const rate = getExchangeRate();
-  const totalInr = user.total_spent_inr;
+  // Spending is a positive figure (ledger debits are stored as negatives).
+  const totalInr = Math.abs(Number(user.total_spent_inr) || 0);
   const todayStart = startOfISTDay(Date.now());
   const today = db.prepare(
     `SELECT COALESCE(SUM(amount_inr),0) AS spent FROM transactions
      WHERE user_id=? AND type='order' AND created_at >= ?`
   ).get(req.user.id, todayStart).spent;
+  const todaySpent = Math.abs(Number(today) || 0);
   // Real DB counts for the dashboard (never a sliced array length).
   const stats = db.prepare(
     `SELECT (SELECT COUNT(*) FROM orders WHERE user_id=?) AS orders_total,
@@ -51,7 +53,7 @@ r.get('/wallet', requireAuth, (req, res) => {
     total_spent_inr: totalInr,
     total_spent_usd: (totalInr / 100 / rate).toFixed(2), // precise float for display
     total_spent_usd_cents: inrToUsd(totalInr, rate),
-    today_spent_inr: today,
+    today_spent_inr: todaySpent,
     exchange_rate: rate,
     currency: 'INR',
     stats,

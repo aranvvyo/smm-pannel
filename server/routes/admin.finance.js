@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import { getDb } from '../db.js';
+import { getDb, setSetting } from '../db.js';
 import { requireAdmin, logSecurity } from '../middleware/auth.js';
-import { profitMetrics, depositStats, dailySeries, platformStats, periodSummary, urgentPanel, DASHBOARD_PERIODS } from '../lib/analytics.js';
+import { profitMetrics, depositStats, dailySeries, platformStats, periodSummary, urgentPanel, DASHBOARD_PERIODS, statsFloor, STATS_FROM_KEY } from '../lib/analytics.js';
 import { creditDeposit } from '../lib/apirone.js';
 import { fmtIST } from '../lib/ist.js';
 import { sendErr } from './_helpers.js';
@@ -20,6 +20,7 @@ dashboardRouter.get('/', (req, res) => {
       ...profitMetrics(),
       ...depositStats(),
     },
+    statsResetAt: statsFloor() || null,
     summary: periodSummary(period),
     urgent: urgentPanel(period),
     platform: platformStats(),
@@ -34,6 +35,24 @@ dashboardRouter.get('/', (req, res) => {
        FROM deposits d JOIN users u ON u.id=d.user_id ORDER BY d.created_at DESC LIMIT 8`
     ).all(),
   });
+});
+
+// POST /api/admin/dashboard/reset-stats — "Clear Dashboard Data". Statistics only:
+// this stores a start time that the dashboard numbers count from. It never deletes
+// or edits orders, users, wallets, deposits or any other record.
+dashboardRouter.post('/reset-stats', (req, res) => {
+  if (req.body?.confirm !== true) return sendErr(res, 400, 'Confirmation is required to clear dashboard data.');
+  const at = Date.now();
+  setSetting(STATS_FROM_KEY, at);
+  logSecurity(req.user.id, req.user.email, 'dashboard_stats_cleared', req.ip, 'Dashboard statistics restarted. No records were changed.');
+  return res.json({ ok: true, statsResetAt: at });
+});
+
+// POST /api/admin/dashboard/restore-stats — undo the above: show the full history again.
+dashboardRouter.post('/restore-stats', (req, res) => {
+  setSetting(STATS_FROM_KEY, 0);
+  logSecurity(req.user.id, req.user.email, 'dashboard_stats_restored', req.ip, 'Dashboard statistics show the full history again.');
+  return res.json({ ok: true, statsResetAt: null });
 });
 
 // GET /api/admin/dashboard/supplier-balances — live, read-only supplier balances

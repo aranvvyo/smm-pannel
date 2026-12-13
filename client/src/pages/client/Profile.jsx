@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
-import { useToast, fmtInr, Icon } from '../../ui.jsx';
+import { useToast, fmtInr, fmtInrAbs, Icon } from '../../ui.jsx';
 import { api } from '../../api.js';
 
 export default function ProfilePage() {
@@ -64,7 +64,7 @@ export default function ProfilePage() {
         <div className="divider" />
         <div className="flex between">
           <span className="row-label">Today&apos;s spend</span>
-          <span className="row-value">{todaySpent == null ? '…' : fmtInr(todaySpent)}</span>
+          <span className="row-value">{todaySpent == null ? '…' : fmtInrAbs(todaySpent)}</span>
         </div>
       </div>
 

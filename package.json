@@ -18,7 +18,7 @@
     "test:observation": "node scripts/test-payment-observation.mjs && node scripts/test-youpi.mjs",
     "test:refill": "node scripts/test-customer-refills.mjs",
     "test:backup": "node scripts/test-backup-secretbox.mjs && node scripts/test-db-backup.mjs",
-    "test:ui": "node scripts/test-backup-admin-ui.mjs && node scripts/test-services-ui.mjs"
+    "test:ui": "node scripts/ui-check.mjs"
   },
   "engines": {
     "node": ">=22.5.0 <25"

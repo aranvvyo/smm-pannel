@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { get } from '../../api.js';
 import { useState } from 'react';
-import { fmtInr, fmtUsd, usePoll, timeAgo, StatusBadge, Empty, Icon } from '../../ui.jsx';
+import { fmtInr, fmtInrAbs, fmtUsd, usePoll, timeAgo, StatusBadge, Empty, Icon } from '../../ui.jsx';
 
 // A hierarchy of wallets/cards: lifetime spend feeds the "total spent" card,
 // today's real ledger aggregate feeds the "Today's spend" card.
@@ -38,11 +38,11 @@ export default function ClientDashboard() {
         <div className="card">
           <div className="card-label">Today&apos;s spend</div>
           <div className="card-value" style={{ fontSize: '1.35rem' }}>
-            {wallet ? fmtInr(wallet.today_spent_inr) : '…'}
+            {wallet ? fmtInrAbs(wallet.today_spent_inr) : '…'}
           </div>
           <div className="muted" style={{ fontSize: '0.9rem' }}>
-            Lifetime: {wallet ? `${fmtInr(wallet.total_spent_inr)}` : '…'}
-            {wallet ? ` = $${wallet.total_spent_usd}` : ''}
+            Lifetime: {wallet ? `${fmtInrAbs(wallet.total_spent_inr)}` : '…'}
+            {wallet ? ` = $${Math.abs(Number(wallet.total_spent_usd) || 0).toFixed(2)}` : ''}
           </div>
         </div>
       </div>
@@ -87,7 +87,7 @@ export default function ClientDashboard() {
                     <td><Link to={`/orders#o${o.id}`} className="mono faint" style={{ color: 'var(--info)' }}>{o.order_ref}</Link></td>
                     <td>{o.service_name}<div className="faint" style={{ fontSize: '0.8rem' }}>{o.category_name}</div></td>
                     <td><StatusBadge status={o.status} /></td>
-                    <td>{o.price_inr == null ? 'Not recorded' : fmtInr(o.price_inr)}</td>
+                    <td>{o.price_inr == null ? 'Not recorded' : fmtInrAbs(o.price_inr)}</td>
                     <td className="faint">{o.created_at ? timeAgo(o.created_at) : 'Date unknown'}</td>
                   </tr>
                 ))}
