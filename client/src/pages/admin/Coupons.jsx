@@ -20,9 +20,10 @@ export default function AdminCoupons() {
     const b = { ...edit };
     // datetime-local carries the admin's local wall clock; send an exact instant
     // so a server in another timezone stores the window that was actually picked.
-    b.starts_at = b.starts_at ? new Date(b.starts_at).toISOString() : undefined;
-    b.expires_at = b.expires_at ? new Date(b.expires_at).toISOString() : undefined;
-    if (b.usage_limit === '') b.usage_limit = undefined;
+    const clear = b.id ? null : undefined; // when editing, an emptied field must clear the saved value
+    b.starts_at = b.starts_at ? new Date(b.starts_at).toISOString() : clear;
+    b.expires_at = b.expires_at ? new Date(b.expires_at).toISOString() : clear;
+    if (b.usage_limit === '') b.usage_limit = clear;
     // Percent is a plain number; fixed_inr is stored in paise.
     b.value = b.type === 'fixed_inr' ? Math.round(Number(b.value) * 100) : Number(b.value);
     b.active = Number(b.active);
