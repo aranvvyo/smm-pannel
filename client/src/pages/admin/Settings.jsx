@@ -15,7 +15,7 @@ export default function AdminSettings() {
 
   const load = async () => {
     const d = await get('/api/admin/settings');
-    setS(d.settings); setMode(d.payment_mode); setApirone(d.apirone);
+    setS({ ...d.settings, upi_effective: d.upi_effective }); setMode(d.payment_mode); setApirone(d.apirone);
   };
   useEffect(() => { load(); }, []);
 
@@ -40,6 +40,7 @@ export default function AdminSettings() {
         support_telegram: String(s.support_telegram || ''),
         support_phone: String(s.support_phone || ''),
         support_discord_user_id: String(s.support_discord_user_id || ''),
+        inr_upi_id: String(s.inr_upi_id || ''),
         // Customer popup and the temporary Instagram follower refill block.
         order_notice_enabled: String(s.order_notice_enabled ?? '1'),
         order_notice_title: String(s.order_notice_title ?? ''),
@@ -219,6 +220,17 @@ export default function AdminSettings() {
             <input className="input" inputMode="numeric" placeholder="17–20 digit ID or discord.com/users/… link" value={s.support_discord_user_id || ''} onChange={set('support_discord_user_id')} />
             <p className="faint" style={{ fontSize: '0.8rem', marginTop: 4 }}>Shows a Discord button on My Orders, Deposit INR, Support and Notifications. Leave blank to hide it.</p>
           </div>
+        </div>
+
+        <div className="divider" style={{ marginTop: 16 }} />
+        <b style={{ color: 'var(--text)' }}>INR deposits: receiving UPI ID</b>
+        <p className="faint" style={{ fontSize: '0.86rem', marginTop: 4 }}>
+          Customers pay INR deposits to this UPI ID. Change it here at any time; invoices already issued keep the UPI ID they were created with.
+          Active now: <b className="mono" style={{ color: 'var(--text)', overflowWrap: 'anywhere' }}>{s.upi_effective || '—'}</b>
+        </p>
+        <div style={{ marginTop: 4 }}>
+          <label className="label" htmlFor="inr-upi-id">UPI ID</label>
+          <input id="inr-upi-id" className="input mono" placeholder="name@bank (blank = server default)" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={s.inr_upi_id || ''} onChange={set('inr_upi_id')} />
         </div>
 
         <div className="divider" style={{ marginTop: 16 }} />

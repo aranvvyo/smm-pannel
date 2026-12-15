@@ -9,6 +9,7 @@ import { createYoupiPayment, youpiSettings } from '../lib/youpi.js';
 import { enqueueInrClaim } from '../lib/discordLogs.js';
 import { config } from '../config.js';
 import { fmtInr } from '../lib/money.js';
+import { receivingUpiId } from '../lib/receivingUpi.js';
 import { INR_MIN_CREDIT_PAISE } from '../../client/src/lib/inrPayments.js';
 
 // Maintenance gate for STARTING an INR request or payment claim. Reads, the
@@ -82,7 +83,7 @@ r.post('/:id/claim', ah(async (req, res) => {
   }
   // Owner alert in Discord (INR confirmation channel). Recording the claim never
   // depends on it: a Discord problem is logged, not shown to the customer.
-  try { enqueueInrClaim(getDb(), { depositId: out.deposit.id, upiId: config.vcGetaway.upiId }); }
+  try { enqueueInrClaim(getDb(), { depositId: out.deposit.id, upiId: receivingUpiId() }); }
   catch (e) { console.error('[discord-logs] inr claim alert not queued:', String(e?.message || e).slice(0, 160)); }
   return res.json({ deposit: toClientView(out.deposit) });
 }));

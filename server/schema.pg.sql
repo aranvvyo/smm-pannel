@@ -325,7 +325,8 @@ CREATE TABLE IF NOT EXISTS inr_deposits (
   created_at      BIGINT NOT NULL,
   verified_at     BIGINT,
   order_id        TEXT,                 -- INSTA SMM GATEWAY order id (server-generated, unique)
-  expires_at      BIGINT                -- invoice expiry (created_at + 24h); NULL on legacy rows
+  expires_at      BIGINT,               -- invoice expiry (created_at + 24h); NULL on legacy rows
+  upi_id          TEXT                  -- UPI ID shown on this invoice (fixed at creation)
 );
 CREATE INDEX IF NOT EXISTS idx_inr_deposits_user ON inr_deposits(user_id, status);
 -- The UNIQUE index on order_id is NOT created here. On an existing database this

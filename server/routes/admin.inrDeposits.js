@@ -6,6 +6,7 @@ import { syncInrAlertAfterWeb } from '../lib/discordInteractions.js';
 import { fmtInr } from '../lib/money.js';
 import { config } from '../config.js';
 import { fmtIST } from '../lib/ist.js';
+import { receivingUpiId } from '../lib/receivingUpi.js';
 import { ah, sendErr } from './_helpers.js';
 
 const r = Router();
@@ -82,7 +83,7 @@ r.post('/:id/verify', ah(async (req, res) => {
   logSecurity(req.user.id, req.user.email, 'verify_inr_deposit', clientIp(req),
     `admin; reason: ${reason}; inr deposit #${req.params.id}; +${out.inr} INR`);
   syncInrAlertAfterWeb(getDb(), req.params.id, 'approved', {
-    upiId: config.vcGetaway.upiId, result: `Credited ${fmtInr(out.inr)} to the customer's wallet (website).`,
+    upiId: receivingUpiId(), result: `Credited ${fmtInr(out.inr)} to the customer's wallet (website).`,
   });
   return res.json({ ok: true, inr: out.inr });
 }));
@@ -103,7 +104,7 @@ r.post('/:id/deny', ah(async (req, res) => {
   logSecurity(req.user.id, req.user.email, 'deny_inr_deposit', clientIp(req),
     `admin; reason: ${reason}; inr deposit #${req.params.id}`);
   syncInrAlertAfterWeb(getDb(), req.params.id, 'denied', {
-    upiId: config.vcGetaway.upiId, result: 'Not verified (website). No amount was credited.', note: reason.slice(0, 300),
+    upiId: receivingUpiId(), result: 'Not verified (website). No amount was credited.', note: reason.slice(0, 300),
   });
   return res.json({ ok: true });
 }));
@@ -129,7 +130,7 @@ r.post('/:id/amount', ah(async (req, res) => {
   logSecurity(req.user.id, req.user.email, 'inr_amount_mismatch', clientIp(req),
     `admin; inr deposit #${req.params.id}; received ${fmtInr(out.received)}; expected ${fmtInr(out.expected)}`);
   syncInrAlertAfterWeb(getDb(), req.params.id, 'amount', {
-    upiId: config.vcGetaway.upiId,
+    upiId: receivingUpiId(),
     result: `Not credited yet. Received ${fmtInr(out.received)}, expected ${fmtInr(out.expected)}. Decide on the website.`,
     note: out.note,
   });

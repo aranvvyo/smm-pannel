@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import express from 'express';
 import { config } from '../config.js';
+import { receivingUpiId } from '../lib/receivingUpi.js';
 import { verifyDiscordRequest, handleDiscordInteraction } from '../lib/discordInteractions.js';
 
 // Discord Interactions endpoint (button clicks and modal submits). Mounted before
@@ -21,7 +22,7 @@ r.post('/', express.raw({ type: '*/*', limit: '64kb' }), (req, res) => {
   try {
     const out = handleDiscordInteraction(payload, {
       allowedUserIds: config.discordInteractions.adminUserIds,
-      upiId: config.vcGetaway.upiId,
+      upiId: receivingUpiId(),
     });
     return res.json(out);
   } catch (e) {

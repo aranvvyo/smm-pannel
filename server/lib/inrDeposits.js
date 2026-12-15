@@ -6,6 +6,7 @@ import { config } from '../config.js';
 import { generateOrderId, buildUpiUri, GATEWAY_NAME } from './inrOrder.js';
 import { isUniqueViolation } from './pgDialect.js';
 import { youpiSettings } from './youpi.js';
+import { receivingUpiId } from './receivingUpi.js';
 // Single source of truth for the INR money math (shared with the client).
 import { inrCreditPaise, inrSurchargePaise, inrTotalPaise, INR_MIN_CREDIT_PAISE } from '../../client/src/lib/inrPayments.js';
 import { INR_INVOICE_WINDOW_MS, invoiceExpiresAt, isInvoiceExpired } from './inrInvoiceWindow.js';
@@ -63,7 +64,7 @@ export function toClientView(d) {
     upi_uri: (() => {
       if (!orderId || youpi || expired) return null;
       try {
-        return buildUpiUri({ upiId: config.vcGetaway.upiId, orderId, totalPaise: Number(d.total_paise) });
+        return buildUpiUri({ upiId: d.upi_id || receivingUpiId(), orderId, totalPaise: Number(d.total_paise) });
       } catch { return null; }
     })(),
     invoice_ref: d.invoice_ref || null,
@@ -93,9 +94,9 @@ export function createInrDeposit({ userId, rupees, invoiceRef } = {}) {
     const orderId = generateOrderId(new Date(now));
     try {
       info = db.prepare(
-        `INSERT INTO inr_deposits (user_id, credit_paise, surcharge_paise, total_paise, status, invoice_ref, created_at, order_id, expires_at)
-         VALUES (?,?,?,?,'pending',?,?,?,?)`
-      ).run(userId, credit, surcharge, total, invoiceRef ? String(invoiceRef).trim().slice(0, 200) : null, now, orderId, now + INR_INVOICE_WINDOW_MS);
+        `INSERT INTO inr_deposits (user_id, credit_paise, surcharge_paise, total_paise, status, invoice_ref, created_at, order_id, expires_at, upi_id)
+         VALUES (?,?,?,?,'pending',?,?,?,?,?)`
+      ).run(userId, credit, surcharge, total, invoiceRef ? String(invoiceRef).trim().slice(0, 200) : null, now, orderId, now + INR_INVOICE_WINDOW_MS, receivingUpiId());
     } catch (e) {
       if (!isUniqueViolation(e)) throw e;   // retry only on an order-id collision
     }

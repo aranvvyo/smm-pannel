@@ -8,6 +8,8 @@ import { ah, sendErr } from './_helpers.js';
 import { isHiddenSettingKey } from '../lib/settingsVisibility.js';
 import { NOTICE_SETTING_KEYS, validateNoticeSetting } from '../lib/orderNotice.js';
 import { normalizeDiscordUserId } from '../../client/src/lib/supportLinks.js';
+import { receivingUpiId, UPI_SETTING_KEY } from '../lib/receivingUpi.js';
+import { isValidUpiId } from '../lib/inrOrder.js';
 
 const r = Router();
 r.use(requireAdmin);
@@ -40,6 +42,7 @@ r.get('/', (req, res) => {
     .filter((x) => !isHiddenSettingKey(x.key)); // backup_* and discord_logs_* have their own masked endpoints
   return res.json({
     settings: Object.fromEntries(rows.map((x) => [x.key, x.value])),
+    upi_effective: receivingUpiId(),
     payment_mode: apironeSection().mode,
     apirone: apironeSection(),
   });
@@ -52,6 +55,7 @@ r.post('/', (req, res) => {
     'global_markup_type', 'global_markup_value',
     // Our own support channels (Task 9) — never supplier contact data.
     'support_email', 'support_whatsapp', 'support_telegram', 'support_phone', 'support_discord_user_id',
+    UPI_SETTING_KEY,
     ...APIRONE_KEYS,
     ...NOTICE_SETTING_KEYS,
   ];
@@ -63,6 +67,16 @@ r.post('/', (req, res) => {
       const check = normalizeDiscordUserId(body[key]);
       if (!check.ok) return sendErr(res, 400, check.message);
       setSetting(key, check.value);
+      changed++;
+      continue;
+    }
+    // Receiving UPI ID for INR deposits. Blank goes back to the server default. Invoices
+    // already created keep the UPI ID they were issued with.
+    if (key === UPI_SETTING_KEY) {
+      const v = String(body[key] || '').trim();
+      if (v && !isValidUpiId(v)) return sendErr(res, 400, 'That is not a valid UPI ID. It looks like name@bank.');
+      setSetting(key, v);
+      logSecurity(req.user.id, req.user.email, 'inr_upi_id_changed', req.ip, v ? `Receiving UPI ID set to ${v}` : 'Receiving UPI ID reset to the default');
       changed++;
       continue;
     }

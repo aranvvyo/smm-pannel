@@ -136,6 +136,9 @@ function ensureColumns() {
   add('inr_deposits', 'order_id', 'TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_inr_deposits_order ON inr_deposits(order_id) WHERE order_id IS NOT NULL');
   add('inr_deposits', 'expires_at', 'INTEGER');
+  // The UPI ID shown on this invoice, fixed at creation so changing the admin UPI ID
+  // later never alters an invoice a customer is already paying.
+  add('inr_deposits', 'upi_id', 'TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_inr_deposits_order ON inr_deposits(order_id) WHERE order_id IS NOT NULL');
 }
 
@@ -190,6 +193,7 @@ function ensureColumnsPg() {
   add('inr_deposits', 'order_id', 'TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_inr_deposits_order ON inr_deposits(order_id) WHERE order_id IS NOT NULL');
   add('inr_deposits', 'expires_at', 'BIGINT');
+  add('inr_deposits', 'upi_id', 'TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_inr_deposits_order ON inr_deposits(order_id) WHERE order_id IS NOT NULL');
 }
 
