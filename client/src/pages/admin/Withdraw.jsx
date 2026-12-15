@@ -220,6 +220,17 @@ export default function AdminWithdraw() {
 
   const c = (id) => CUR[id] || { short: id, decimals: 8 };
 
+  // Why a coin cannot be withdrawn right now (null = it can). The button is never dead:
+  // it always answers, and each row says in words what is missing.
+  const whyNot = (id) => {
+    if (!configured) return 'Apirone is not configured. Add the account ID and transfer key in Settings.';
+    if (!addresses[id]) return `Save a ${c(id).label} address first (Manage Saved Addresses).`;
+    const bal = balances[id];
+    if (bal == null) return balFail.includes(id) ? `The ${c(id).short} balance could not be read from Apirone. Press Refresh balances.` : 'Balance not loaded yet. Press Refresh balances.';
+    if (!(bal > 0)) return `The ${c(id).short} balance is 0, so there is nothing to withdraw.`;
+    return null;
+  };
+
   return (
     <>
       <h1 className="page-title">Wallet / Withdraw</h1>
@@ -273,7 +284,6 @@ export default function AdminWithdraw() {
                 const bal = balances[id];
                 const saved = addresses[id];
                 const unreachable = !configured || (bal == null);
-                const hasBalance = !unreachable && bal > 0;
                 return (
                   <tr key={id}>
                     <td>
@@ -294,10 +304,12 @@ export default function AdminWithdraw() {
                       )}
                     </td>
                     <td style={{ textAlign: 'right' }}>
-                      <button className="btn btn-primary btn-sm" disabled={!configured || !saved || !hasBalance}
-                        onClick={() => openWithdraw(id)} title={!saved ? 'Save this network’s address first' : ''}>
+                      <button className="btn btn-primary btn-sm" aria-disabled={!!whyNot(id)}
+                        style={whyNot(id) ? { opacity: 0.55 } : undefined}
+                        onClick={() => { const why = whyNot(id); if (why) { toast(why, 'warn'); return; } openWithdraw(id); }}>
                         <Icon name="send" size={14} stroke={2.2} /> Withdraw
                       </button>
+                      {whyNot(id) && <div className="faint" style={{ fontSize: '0.72rem', marginTop: 4, maxWidth: 220, marginLeft: 'auto' }}>{whyNot(id).split('. ')[0].replace(/\.$/, '')}</div>}
                     </td>
                   </tr>
                 );

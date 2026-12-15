@@ -346,6 +346,26 @@ export async function submitWithdrawal(args) {
 // Live balance for one currency. Per docs, token currencies (usdt@…) require
 // the `currency` query param — we always pass it explicitly. Returns minor
 // units when the gateway reports a number, else null (never invented).
+// Apirone answers GET /accounts/{account}/balance with
+//   { "account": "apr-…", "balance": [ { "currency": "ltc", "available": 123, "total": 123 } ] }
+// (integers in the coin's smallest unit). "available" is what can be sent right now, so that
+// is the number the Withdraw button works from. Older/other shapes are still accepted. A
+// response that has no entry for the coin means the account holds none of it: that is 0,
+// not "unknown". Anything that cannot be read as a number returns null (never invented).
+export function parseWalletBalance(data, code) {
+  if (!data || typeof data !== 'object') return null;
+  const list = [data.balance, data.balances].find((x) => Array.isArray(x));
+  if (list) {
+    const entry = list.find((e) => String(e?.currency || e?.id || '').toLowerCase() === String(code).toLowerCase());
+    if (!entry) return 0;
+    const v = Number(entry.available ?? entry.total ?? entry.balance ?? entry.amount ?? NaN);
+    return Number.isFinite(v) ? v : null;
+  }
+  const flat = Number(data[code] ?? (typeof data.available !== 'object' ? data.available : undefined)
+    ?? (typeof data.balance !== 'object' ? data.balance : undefined) ?? data.total ?? data.amount ?? NaN);
+  return Number.isFinite(flat) ? flat : null;
+}
+
 export async function apironeWalletBalance(currency) {
   const map = resolveCurrency(currency);
   if (!map) throw new Error(`Unsupported currency: ${currency}`);
@@ -355,15 +375,7 @@ export async function apironeWalletBalance(currency) {
   );
   if (!ok) throw new Error(`Balance query failed (gateway ${status})`);
   if (!data || typeof data !== 'object') return null;
-  // The gateway may shape this as { code: number }, { balance }, { available },
-  // { total }, or a list grouped per wallet — extract whatever is present.
-  const pick = (o) => {
-    const scope = Array.isArray(o) ? o.find((w) => w?.currency === map.code || w?.id === map.code) : o;
-    if (!scope || typeof scope !== 'object') return null;
-    const v = Number(scope[map.code] ?? scope.balance ?? scope.available ?? scope.total ?? scope.amount ?? NaN);
-    return Number.isFinite(v) ? v : null;
-  };
-  return pick(data);
+  return parseWalletBalance(data, map.code);
 }
 
 // Informational USD value for admin display — best-effort live ticker, never
