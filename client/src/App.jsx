@@ -3,6 +3,7 @@ import { useAuth } from './contexts/AuthContext.jsx';
 import { ToastProvider, Spinner } from './ui.jsx';
 import { Layout, Navbar } from './components/Layout.jsx';
 import RocketCursor from './components/RocketCursor.jsx';
+import ScrollToTop from './components/ScrollToTop.jsx';
 import { SeoManager } from './lib/seo.js';
 
 import Landing from './pages/landing/Landing.jsx';
@@ -58,6 +59,7 @@ export default function App() {
   return (
     <ToastProvider>
       <SeoManager />
+      <ScrollToTop />
       <Routes>
         {/* Public */}
         <Route path="/" element={<Landing />} />

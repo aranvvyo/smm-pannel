@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { get, post, patch, del } from '../../api.js';
 import { useToast, timeAgo, Modal, Empty, Icon } from '../../ui.jsx';
 
+const MAX_PROVIDERS = 15;
+
 const EMPTY_FORM = () => ({
   name: '', adapter: 'smmpost', api_url: '', api_key: '',
   active: 1, currency: 'USD', markup_type: 'percent', markup_value: 0,
@@ -68,7 +70,10 @@ export default function AdminProviders() {
     } catch (x) { toast(x.message, 'error'); } finally { setSyncing(null); }
   };
 
-  const PForm = ({ form, setForm, onSubmit, title, isEdit }) => (
+  // A plain render function (called below), NOT a component. Declared as a component
+  // inside this page it was a new type on every keystroke, so React rebuilt the whole
+  // form and the input lost focus (the phone keyboard closed after one letter).
+  const renderForm = ({ form, setForm, onSubmit, title, isEdit }) => (
     <Modal onClose={() => { setCreating(false); setEditing(null); }} title={title}>
       <form onSubmit={onSubmit} className="stack">
         <label className="label">Name</label>
@@ -121,7 +126,7 @@ export default function AdminProviders() {
           <h1 className="page-title">Providers</h1>
           <p className="page-sub">SMM provider accounts. API keys never leave the server.</p>
         </div>
-        <button className="btn btn-primary btn-sm" onClick={() => setCreating(EMPTY_FORM())}>+ Add provider</button>
+        <button className="btn btn-primary btn-sm" disabled={providers.length >= MAX_PROVIDERS} title={providers.length >= MAX_PROVIDERS ? `Limit of ${MAX_PROVIDERS} providers reached` : undefined} onClick={() => setCreating(EMPTY_FORM())}>+ Add provider ({providers.length}/{MAX_PROVIDERS})</button>
       </div>
 
       <div className="grid grid-2">
@@ -176,8 +181,8 @@ export default function AdminProviders() {
         ))}
       </div>
 
-      {creating && <PForm form={creating} setForm={setCreating} onSubmit={(e) => save(e, false)} title="Add provider" isEdit={false} />}
-      {editing && <PForm form={editing} setForm={setEditing} onSubmit={(e) => save(e, true)} title={`Edit — ${editing.name}`} isEdit />}
+      {creating && renderForm({ form: creating, setForm: setCreating, onSubmit: (e) => save(e, false), title: 'Add provider', isEdit: false })}
+      {editing && renderForm({ form: editing, setForm: setEditing, onSubmit: (e) => save(e, true), title: `Edit — ${editing.name}`, isEdit: true })}
     </>
   );
 }

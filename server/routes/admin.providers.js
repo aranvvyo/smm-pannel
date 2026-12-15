@@ -37,8 +37,13 @@ r.get('/', (req, res) => {
 
 // POST /api/admin/providers — full form. api_key is stored server-side, never
 // returned. Markup is per-provider (fallback applied at service sync).
+export const MAX_PROVIDERS = 15;
+
 r.post('/', (req, res) => {
   const body = req.body || {};
+  if (getDb().prepare('SELECT COUNT(*) c FROM providers').get().c >= MAX_PROVIDERS) {
+    return sendErr(res, 400, `You can have up to ${MAX_PROVIDERS} providers. Delete one before adding another.`);
+  }
   const name = String(body.name || '').trim();
   if (!name) return sendErr(res, 400, 'Provider name is required.');
   if (!body.api_key) return sendErr(res, 400, 'API key is required (server-side only).');
