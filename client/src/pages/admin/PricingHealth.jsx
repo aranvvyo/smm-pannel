@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { get } from '../../api.js';
 import { useToast } from '../../ui.jsx';
 
@@ -16,6 +16,19 @@ export default function PricingHealth() {
   const toast = useToast();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState('health');
+  const [cmp, setCmp] = useState(null);
+  const [cmpLoading, setCmpLoading] = useState(false);
+  const [q, setQ] = useState('');
+
+  const loadCmp = async () => {
+    setCmpLoading(true);
+    try { setCmp(await get('/api/admin/pricing/compare')); }
+    catch (e) { toast(e.message || 'Could not compare providers.', 'error'); }
+    finally { setCmpLoading(false); }
+  };
+  useEffect(() => { if (tab === 'compare' && !cmp) loadCmp(); }, [tab]);
+  const shown = useMemo(() => (cmp?.sectors || []).filter((s) => !q || s.key.toLowerCase().includes(q.toLowerCase())), [cmp, q]);
 
   const load = async () => {
     setLoading(true);
@@ -37,9 +50,47 @@ export default function PricingHealth() {
         Services customers cannot order right now, and why. A service is blocked when its supplier cost is unknown or stale,
         or when its selling price is below the minimum markup over the supplier cost.
       </p>
-      <button className="btn btn-outline btn-sm" disabled={loading} onClick={load}>{loading ? 'Loading…' : 'Refresh'}</button>
+      <div className="flex wrap" style={{ gap: 8 }}>
+        <button className={`btn btn-sm ${tab === 'health' ? '' : 'btn-outline'}`} onClick={() => setTab('health')}>Health</button>
+        <button className={`btn btn-sm ${tab === 'compare' ? '' : 'btn-outline'}`} onClick={() => setTab('compare')}>Cheapest by sector</button>
+        <button className="btn btn-outline btn-sm" disabled={loading || cmpLoading} onClick={() => { load(); if (tab === 'compare') loadCmp(); }}>{loading || cmpLoading ? 'Loading…' : 'Refresh'}</button>
+      </div>
 
-      {data && (
+      {tab === 'compare' && (
+        <div className="mt">
+          <p className="muted" style={{ fontSize: '0.88rem' }}>
+            Compares supplier cost (INR per 1000) across all your providers for each sector. Read-only: nothing here changes a price or a service.
+            Check quality and refill before switching a service to a cheaper supplier.
+          </p>
+          <input className="input" placeholder="Filter, e.g. Instagram Followers" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 320, marginBottom: 12 }} aria-label="Filter sectors" />
+          {cmpLoading && !cmp && <p className="muted">Comparing…</p>}
+          {cmp && shown.length === 0 && <p className="muted">No sectors found. Services need a supplier cost and a recognisable name such as "Instagram Followers".</p>}
+          {shown.map((s) => (
+            <div className="card" key={s.key} style={{ padding: '14px 16px', marginBottom: 12 }}>
+              <div className="flex wrap" style={{ justifyContent: 'space-between', gap: 8 }}>
+                <b>{s.key}</b>
+                <span className="muted" style={{ fontSize: '0.85rem' }}>{s.services} services · {s.providers} providers · up to {s.spread_pct}% cheaper than the dearest</span>
+              </div>
+              <div style={{ marginTop: 8, fontSize: '0.92rem' }}>
+                Cheapest: <b style={{ color: 'var(--success)' }}>{s.cheapest.provider}</b> · {money(s.cheapest.cost_inr)} / 1000 · "{s.cheapest.name}"
+                {s.margin_pct !== null && <span className="muted"> · margin at current price {s.margin_pct}%</span>}
+                {s.cheapest_refill && <div className="muted">Cheapest with refill: {s.cheapest_refill.provider} · {money(s.cheapest_refill.cost_inr)} / 1000</div>}
+              </div>
+              <div className="table-wrap" style={{ marginTop: 8 }}>
+                <table>
+                  <thead><tr><th>Provider</th><th>Best service</th><th>Cost / 1000</th><th>Min–Max</th><th>Refill</th></tr></thead>
+                  <tbody>{s.per_provider.map((o) => (
+                    <tr key={o.service_id}><td>{o.provider}</td><td>{o.name}</td><td>{money(o.cost_inr)}</td><td>{o.min}–{o.max}</td><td>{o.refill ? 'Yes' : 'No'}</td></tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            </div>
+          ))}
+          {cmp && <p className="faint" style={{ fontSize: '0.8rem' }}>Skipped: {cmp.skipped.unclassified} not matched to a sector, {cmp.skipped.no_cost} without a supplier cost.</p>}
+        </div>
+      )}
+
+      {tab === 'health' && data && (
         <>
           <div className="card mt" style={{ padding: '14px 16px' }}>
             <div className="flex wrap" style={{ gap: '8px 22px', fontSize: '0.9rem' }}>

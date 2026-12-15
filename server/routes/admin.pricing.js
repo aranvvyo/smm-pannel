@@ -3,6 +3,7 @@ import { getDb } from '../db.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { assessOrderable, MIN_MARKUP_PERCENT } from '../lib/pricingPolicy.js';
 import { pricingFloorMode } from '../lib/pricingMode.js';
+import { compareSectors } from '../lib/sectorCompare.js';
 
 // Admin-only, read-only pricing health: which active services cannot be sold
 // (missing or stale supplier cost, or a selling price below the minimum markup),
@@ -57,6 +58,19 @@ r.get('/', (req, res) => {
     blocked,
     events,
   });
+});
+
+// GET /api/admin/pricing/compare — cheapest supplier per sector. Read-only.
+r.get('/compare', (req, res) => {
+  const rows = getDb().prepare(
+    `SELECT s.id, s.name, s.provider_id, s.cost_inr, s.admin_rate, s.min, s.max, s.refill, s.quality,
+            c.name AS category, p.name AS provider_name
+       FROM services s
+       JOIN categories c ON c.id = s.category_id
+       JOIN providers p ON p.id = s.provider_id
+      WHERE s.status = 1`
+  ).all();
+  return res.json(compareSectors(rows));
 });
 
 export default r;
