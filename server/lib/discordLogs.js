@@ -809,6 +809,7 @@ export function pruneClosedFailures(db, now = Date.now(), keepMs = 90 * 24 * 60 
   return Number(r.changes);
 }
 
+import { pruneInteractions } from './discordInteractionLog.js';
 let workerTimer = null;
 export function startDiscordWorker(db, opts = {}) {
   if (workerTimer) return false;
@@ -816,7 +817,7 @@ export function startDiscordWorker(db, opts = {}) {
   let last = 0;
   const run = () => {
     deliverDueEvents(db, opts).catch((e) => console.error('[discord-logs] worker error:', clip(e.message, 200)));
-    if (Date.now() - last > 60 * 60 * 1000) { last = Date.now(); try { pruneDelivered(db); pruneClosedFailures(db); } catch { /* best effort */ } }
+    if (Date.now() - last > 60 * 60 * 1000) { last = Date.now(); try { pruneDelivered(db); pruneClosedFailures(db); pruneInteractions(db); } catch { /* best effort */ } }
   };
   workerTimer = setInterval(run, interval);
   workerTimer.unref?.();

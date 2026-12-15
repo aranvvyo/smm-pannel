@@ -5,6 +5,7 @@ import {
   DiscordLogError, readConfig, queueStats, saveBotToken, testBot, disconnectBot,
   saveChannel, checkChannel, sendTestLog, claimActionDb, CHANNEL_KINDS,
 } from '../lib/discordLogs.js';
+import { recentInteractions } from '../lib/discordInteractionLog.js';
 
 // Admin-only Discord logging settings. The bot token is write-only: it is accepted
 // on PUT /bot/token and never returned. Every response is built by readConfig(),
@@ -37,6 +38,11 @@ r.get('/', (req, res) => {
     const db = getDb();
     return res.json({ ...readConfig(db), queue: queueStats(db), channel_labels: CHANNEL_KINDS });
   } catch (err) { return fail(res, err); }
+});
+
+r.get('/interactions', (req, res) => {
+  try { return res.json({ items: recentInteractions(getDb(), 50) }); }
+  catch (err) { return fail(res, err); }
 });
 
 r.put('/bot/token', (req, res) => {

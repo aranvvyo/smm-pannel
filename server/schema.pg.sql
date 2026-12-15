@@ -425,6 +425,21 @@ CREATE TABLE IF NOT EXISTS discord_outbox (
 );
 CREATE INDEX IF NOT EXISTS idx_discord_outbox_due ON discord_outbox(status, next_attempt_at);
 
+-- Discord interaction log: one row per inbound interaction id. The unique id makes a
+-- repeated delivery (Discord retry, double click) replay the first response, never act twice.
+CREATE TABLE IF NOT EXISTS discord_interaction_log (
+  id             BIGSERIAL PRIMARY KEY,
+  interaction_id TEXT NOT NULL UNIQUE,
+  type           INTEGER NOT NULL,
+  custom_id      TEXT,
+  actor          TEXT,
+  outcome        TEXT NOT NULL,          -- handled | duplicate | error | rejected
+  latency_ms     INTEGER,
+  response_json  TEXT,
+  created_at     BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_discord_ilog_created ON discord_interaction_log(created_at);
+
 -- Realized financials for an order at closure. One row per (order, status).
 CREATE TABLE IF NOT EXISTS order_financial_snapshots (
   id                BIGSERIAL PRIMARY KEY,

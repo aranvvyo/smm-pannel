@@ -37,6 +37,28 @@ function Badge({ spec }) {
   return <span className={`badge ${cls}`} style={{ whiteSpace: 'nowrap' }}>{label}</span>;
 }
 
+function InteractionLog() {
+  const [items, setItems] = useState(null);
+  useEffect(() => { get('/api/admin/discord-logs/interactions').then((d) => setItems(d.items || [])).catch(() => setItems([])); }, []);
+  const fmt = (ms) => new Date(Number(ms)).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'short', timeStyle: 'medium' });
+  return (
+    <section className="card" style={{ fontSize: 13 }}>
+      <strong>Recent button clicks</strong>
+      <div style={{ opacity: 0.7, margin: '4px 0 8px' }}>Each click is recorded once. A repeated delivery from Discord is answered from the first result and never acts twice.</div>
+      {items === null ? <Spinner /> : items.length === 0 ? <div style={{ opacity: 0.7 }}>No clicks yet.</div> : (
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead><tr style={{ textAlign: 'left', opacity: 0.7 }}><th>Time</th><th>Action</th><th>Result</th><th>Speed</th></tr></thead>
+            <tbody>{items.map((i) => (
+              <tr key={i.interaction_id}><td>{fmt(i.created_at)}</td><td>{i.custom_id || `type ${i.type}`}</td><td>{i.outcome}</td><td>{i.latency_ms} ms</td></tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function DiscordIntegration() {
   const toast = useToast();
   const [cfg, setCfg] = useState(null);
@@ -194,6 +216,8 @@ export default function DiscordIntegration() {
         <strong>Delivery queue</strong>
         <div style={{ marginTop: 6 }}>Pending: {cfg.queue.pending} · Delivered (24h): {cfg.queue.delivered_24h} · Failed (24h): {cfg.queue.failed_24h}</div>
       </section>
+
+      <InteractionLog />
 
       {confirmOpen && (
         <Modal title="Disconnect Discord bot?" onClose={() => { setConfirmOpen(false); setConfirmText(''); }}>
