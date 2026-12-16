@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { get, post } from '../../api.js';
 import { useToast, fmtInr } from '../../ui.jsx';
 import DepositMaintenanceCard from './DepositMaintenanceCard.jsx';
+import ClearStats from './ClearStats.jsx';
 
 export default function AdminSettings() {
   const toast = useToast();
@@ -275,6 +276,8 @@ export default function AdminSettings() {
 
         <button className="btn btn-primary" style={{ marginTop: 20 }} disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button>
       </form>
+
+      <ClearStats />
     </>
   );
 }

@@ -37,6 +37,9 @@ dashboardRouter.get('/', (req, res) => {
   });
 });
 
+// GET /api/admin/dashboard/stats-status — where the statistics currently start (for Settings).
+dashboardRouter.get('/stats-status', (req, res) => res.json({ statsResetAt: statsFloor() || null }));
+
 // POST /api/admin/dashboard/reset-stats — "Clear Dashboard Data". Statistics only:
 // this stores a start time that the dashboard numbers count from. It never deletes
 // or edits orders, users, wallets, deposits or any other record.

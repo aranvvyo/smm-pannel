@@ -26,7 +26,28 @@ export default function AdminDashboard() {
       <h1 className="page-title">Dashboard</h1>
       <p className="page-sub">Sales, profit and deposits — IST buckets, live numbers. Profit is after refunds and supplier cost.</p>
 
-      <ClearStats resetAt={d.statsResetAt} onDone={() => setTick((n) => n + 1)} />
+      {d.statsResetAt && (
+        <div className="faint" style={{ marginBottom: 12, fontSize: '0.85rem' }}>
+          Statistics are counted from {new Date(d.statsResetAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST. Change this in Settings.
+        </div>
+      )}
+
+      <div className="grid grid-2" style={{ marginBottom: 20 }}>
+        <div className="card chart-card">
+          <div className="chart-head">
+            <span className="chart-title">Daily profit</span>
+            <span className="chart-legend">Last 14 days</span>
+          </div>
+          <LineChart data={series} valueKey="profitInr" height={200} formatValue={fmtInr} ariaLabel="Daily profit for the last 14 days" />
+        </div>
+        <div className="card chart-card">
+          <div className="chart-head">
+            <span className="chart-title">Daily deposits</span>
+            <span className="chart-legend">Last 14 days</span>
+          </div>
+          <BarChart data={series} valueKey="depositsInr" height={200} formatValue={fmtInr} ariaLabel="Daily deposits for the last 14 days" />
+        </div>
+      </div>
 
       <div className="grid grid-4">
         <ProfitTile label="Profit today" p={m.daily} />
@@ -51,23 +72,6 @@ export default function AdminDashboard() {
       <SupplierQueue />
 
       <MarginCalculator />
-
-      <div className="grid grid-2" style={{ marginTop: 20 }}>
-        <div className="card chart-card">
-          <div className="chart-head">
-            <span className="chart-title">Daily profit</span>
-            <span className="chart-legend">Last 14 days</span>
-          </div>
-          <LineChart data={series} valueKey="profitInr" height={200} formatValue={fmtInr} ariaLabel="Daily profit for the last 14 days" />
-        </div>
-        <div className="card chart-card">
-          <div className="chart-head">
-            <span className="chart-title">Daily deposits</span>
-            <span className="chart-legend">Last 14 days</span>
-          </div>
-          <BarChart data={series} valueKey="depositsInr" height={200} formatValue={fmtInr} ariaLabel="Daily deposits for the last 14 days" />
-        </div>
-      </div>
 
       <div className="grid grid-2" style={{ marginTop: 20 }}>
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
@@ -134,58 +138,6 @@ const WALLETS = [
   { id: 'TRC20_USDT', label: 'USDT (TRC20)', decimals: 6 },
   { id: 'BEP20_USDT', label: 'USDT (BEP20)', decimals: 18 },
 ];
-
-// "Clear Dashboard Data": restarts the statistics only (profit, spending, deposits and
-// order counts). It never deletes or changes orders, users, wallets or deposits, and
-// "Show full history" brings the old numbers back.
-function ClearStats({ resetAt, onDone }) {
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState('');
-
-  const run = async (path, body, okMsg) => {
-    setBusy(true); setMsg('');
-    try { await post(path, body); setConfirming(false); setMsg(okMsg); onDone(); }
-    catch (x) { setMsg(x.message || 'Could not update the dashboard.'); }
-    finally { setBusy(false); }
-  };
-
-  return (
-    <div className="card" style={{ marginBottom: 16 }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
-        <div className="faint" style={{ fontSize: '0.85rem', flex: '1 1 260px', minWidth: 0, overflowWrap: 'anywhere' }}>
-          {resetAt
-            ? `Statistics are counted from ${new Date(resetAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST. Older orders, users and wallets are untouched.`
-            : 'Clear Dashboard Data restarts profit, spending and other statistics. No orders, users or wallets are changed.'}
-        </div>
-        {!confirming && (
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-danger" onClick={() => { setConfirming(true); setMsg(''); }}>Clear Dashboard Data</button>
-            {resetAt && (
-              <button type="button" className="btn btn-ghost" disabled={busy}
-                onClick={() => run('/api/admin/dashboard/restore-stats', {}, 'Showing the full history again.')}>Show full history</button>
-            )}
-          </div>
-        )}
-      </div>
-      {confirming && (
-        <div style={{ marginTop: 12 }}>
-          <div style={{ fontSize: '0.9rem', marginBottom: 10, overflowWrap: 'anywhere' }}>
-            Reset the dashboard numbers to zero? Only the statistics restart. Orders, users, wallets and deposits are not deleted or changed, and you can show the full history again later.
-          </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-danger" disabled={busy}
-              onClick={() => run('/api/admin/dashboard/reset-stats', { confirm: true }, 'Dashboard statistics cleared.')}>
-              {busy ? 'Clearing…' : 'Yes, clear statistics'}
-            </button>
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
-          </div>
-        </div>
-      )}
-      {msg && <div className="faint" role="status" style={{ marginTop: 10, fontSize: '0.85rem' }}>{msg}</div>}
-    </div>
-  );
-}
 
 function LiveBalances() {
   const [supplier, setSupplier] = useState(null);
