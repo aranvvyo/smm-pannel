@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { get, post } from '../../api.js';
-import { useToast, fmtInr, timeAgo, Modal, Empty, Icon } from '../../ui.jsx';
+import { useToast, fmtInr, timeAgo, Modal, Empty, Icon, StatusBadge } from '../../ui.jsx';
 
 export default function AdminUsers() {
   const toast = useToast();
@@ -11,6 +11,15 @@ export default function AdminUsers() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [togglingId, setTogglingId] = useState(null);
+  const [detail, setDetail] = useState(null); // { user, data, tab, loading }
+
+  const openDetail = async (u) => {
+    setDetail({ user: u, data: null, tab: 'orders', loading: true });
+    try {
+      const data = await get(`/api/admin/users/${u.id}`);
+      setDetail((d) => (d && d.user.id === u.id ? { ...d, data, loading: false } : d));
+    } catch (x) { toast(x.message || 'Could not load this user.', 'error'); setDetail(null); }
+  };
 
   const load = async (query = q) => {
     try {
@@ -94,6 +103,7 @@ export default function AdminUsers() {
                     <td className="faint">{timeAgo(u.created_at)}</td>
                     <td>
                       <div className="flex">
+                        <button className="btn btn-ghost btn-sm" onClick={() => openDetail(u)}>Orders &amp; deposits</button>
                         <button className="btn btn-ghost btn-sm" onClick={() => setEdit({ user: u, amount: '', mode: '' })}>Balance</button>
                         <button className="btn btn-ghost btn-sm" onClick={() => toggle(u, 'ban')}>
                           {u.status === 'banned' ? 'Unban' : 'Ban'}
@@ -109,6 +119,48 @@ export default function AdminUsers() {
             </table>
           </div>
         </div>
+      )}
+
+      {detail && (
+        <Modal onClose={() => setDetail(null)} title={`${detail.user.name || detail.user.email}`}>
+          <div className="faint" style={{ fontSize: '0.85rem', marginBottom: 10, overflowWrap: 'anywhere' }}>
+            {detail.user.email} · balance {fmtInr(detail.user.wallet_balance)}
+            {detail.data && ` · ${detail.data.totals.n} orders · ${fmtInr(detail.data.totals.spent)} spent`}
+          </div>
+          <div className="flex wrap" style={{ gap: 8, marginBottom: 12 }}>
+            {[['orders', 'Orders'], ['deposits', 'Deposits'], ['wallet', 'Wallet history']].map(([k, label]) => (
+              <button key={k} type="button" className={`btn btn-sm ${detail.tab === k ? '' : 'btn-outline'}`} onClick={() => setDetail({ ...detail, tab: k })}>{label}</button>
+            ))}
+          </div>
+          {detail.loading || !detail.data ? <div className="faint">Loading…</div> : (
+            <div className="table-wrap" style={{ maxHeight: '55vh', overflow: 'auto' }}>
+              {detail.tab === 'orders' && (detail.data.orders.length === 0 ? <div className="faint" style={{ padding: 12 }}>No orders yet.</div> : (
+                <table><thead><tr><th>Order</th><th>Service</th><th>Qty</th><th>Paid</th><th>Status</th><th>When</th></tr></thead>
+                  <tbody>{detail.data.orders.map((o) => (
+                    <tr key={o.id}><td className="mono">{o.order_ref}</td><td>{o.service_name || 'Service removed'}</td><td>{o.quantity}</td>
+                      <td>{fmtInr(Number(o.price_inr) - Number(o.discount_inr || 0))}</td><td><StatusBadge status={o.status} /></td><td className="faint">{timeAgo(o.created_at)}</td></tr>
+                  ))}</tbody></table>
+              ))}
+              {detail.tab === 'deposits' && ((detail.data.deposits.length + detail.data.inr_deposits.length) === 0 ? <div className="faint" style={{ padding: 12 }}>No deposits yet.</div> : (
+                <table><thead><tr><th>Type</th><th>Amount</th><th>Credit</th><th>Status</th><th>When</th></tr></thead>
+                  <tbody>
+                    {detail.data.inr_deposits.map((d) => (
+                      <tr key={`i${d.id}`}><td>INR (UPI)</td><td>{fmtInr(d.total_paise)}</td><td>{fmtInr(d.credit_paise)}</td><td>{d.status}</td><td className="faint">{timeAgo(d.created_at)}</td></tr>
+                    ))}
+                    {detail.data.deposits.map((d) => (
+                      <tr key={`c${d.id}`}><td>Crypto {String(d.currency).replace('_', ' ')}</td><td>${(Number(d.amount_usd) / 100).toFixed(2)}</td><td>{fmtInr(d.amount_inr)}</td><td>{d.status}</td><td className="faint">{timeAgo(d.created_at)}</td></tr>
+                    ))}
+                  </tbody></table>
+              ))}
+              {detail.tab === 'wallet' && (detail.data.transactions.length === 0 ? <div className="faint" style={{ padding: 12 }}>No wallet activity.</div> : (
+                <table><thead><tr><th>Type</th><th>Amount</th><th>Balance after</th><th>When</th></tr></thead>
+                  <tbody>{detail.data.transactions.map((t) => (
+                    <tr key={t.id}><td>{t.type}</td><td>{fmtInr(t.amount_inr)}</td><td>{fmtInr(t.balance_after)}</td><td className="faint">{timeAgo(t.created_at)}</td></tr>
+                  ))}</tbody></table>
+              ))}
+            </div>
+          )}
+        </Modal>
       )}
 
       {edit && (

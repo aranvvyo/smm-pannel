@@ -41,7 +41,20 @@ r.get('/:id', (req, res) => {
   const u = db.prepare('SELECT * FROM users WHERE id=?').get(req.params.id);
   if (!u) return sendErr(res, 404, 'User not found.');
   const tx = db.prepare('SELECT id,type,amount_inr,balance_after,created_at FROM transactions WHERE user_id=? ORDER BY created_at DESC LIMIT 100').all(u.id);
-  return res.json({ user: userCell(u), transactions: tx });
+  const orders = db.prepare(
+    `SELECT o.id, o.order_ref, o.quantity, o.status, o.price_inr, o.discount_inr, o.created_at, s.name AS service_name
+       FROM orders o LEFT JOIN services s ON s.id = o.service_id
+      WHERE o.user_id=? ORDER BY o.created_at DESC LIMIT 100`).all(u.id);
+  const deposits = db.prepare(
+    `SELECT id, currency, amount_usd, amount_inr, status, tx_hash, created_at, confirmed_at
+       FROM deposits WHERE user_id=? ORDER BY created_at DESC LIMIT 100`).all(u.id);
+  const inrDeposits = db.prepare(
+    `SELECT id, order_id, total_paise, credit_paise, status, created_at
+       FROM inr_deposits WHERE user_id=? ORDER BY created_at DESC LIMIT 100`).all(u.id);
+  const totals = db.prepare(
+    `SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN status NOT IN ('FAILED','CANCELED','CANCELLED','REJECTED','REFUNDED') THEN price_inr - COALESCE(discount_inr,0) ELSE 0 END),0) AS spent
+       FROM orders WHERE user_id=?`).get(u.id);
+  return res.json({ user: userCell(u), transactions: tx, orders, deposits, inr_deposits: inrDeposits, totals });
 });
 
 // POST /api/admin/users/:id/balance  { amount }  (INR, signed, in rupees)
