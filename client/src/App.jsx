@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext.jsx';
 import { ToastProvider, Spinner } from './ui.jsx';
 import { Layout, Navbar } from './components/Layout.jsx';
@@ -13,6 +13,7 @@ import { get } from './api.js';
 import Landing from './pages/landing/Landing.jsx';
 import Login from './pages/auth/Login.jsx';
 import Signup from './pages/auth/Signup.jsx';
+import AdminLogin from './pages/auth/AdminLogin.jsx';
 import ClientDashboard from './pages/client/Dashboard.jsx';
 import OrderPage from './pages/client/OrderPage.jsx';
 import OrdersList from './pages/client/Orders.jsx';
@@ -60,6 +61,8 @@ function RequireAdmin({ children }) {
 }
 
 export default function App() {
+  const { pathname } = useLocation();
+  const bareAuth = pathname === '/login' || pathname === '/signup';
   return (
     <ToastProvider>
       <SeoManager />
@@ -87,7 +90,7 @@ export default function App() {
         </Route>
 
         {/* Admin area */}
-        <Route path="/admin/login" element={<PublicOnly><Login admin /></PublicOnly>} />
+        <Route path="/admin/login" element={<PublicOnly><AdminLogin /></PublicOnly>} />
         <Route element={<RequireAdmin><AdminLayout /></RequireAdmin>}>
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/admin/users" element={<AdminUsers />} />
@@ -108,7 +111,7 @@ export default function App() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      <RocketCursor />
+      {!bareAuth && <RocketCursor />}
     </ToastProvider>
   );
 }
