@@ -1,7 +1,6 @@
-import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { LogoMark } from '../../components/Logo.jsx';
-import initAuthBackground from './authFx.js';
+import { Icon, ThemeToggle } from '../../ui.jsx';
 import './auth.css';
 
 /* ---------- Small shared pieces for the login + signup forms ---------- */
@@ -73,35 +72,6 @@ export function PasswordToggle({ shown, onToggle }) {
   );
 }
 
-export function PlatformRow() {
-  return (
-    <div className="platforms" role="list" aria-label="Services available on InstaSMM">
-      <span className="platform" role="listitem">
-        <svg viewBox="0 0 24 24" fill="none" stroke="#ff7ac8" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <rect x="3.5" y="3.5" width="17" height="17" rx="5" />
-          <circle cx="12" cy="12" r="4" />
-          <circle cx="17.2" cy="6.8" r="1" fill="#ff7ac8" stroke="none" />
-        </svg>
-        Instagram
-      </span>
-      <span className="platform" role="listitem">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="2.5" y="5.5" width="19" height="13" rx="4" fill="#ff4d6a" />
-          <path d="M10 9.2 15.2 12 10 14.8Z" fill="#fff" />
-        </svg>
-        YouTube
-      </span>
-      <span className="platform" role="listitem">
-        <svg viewBox="0 0 24 24" fill="none" stroke="#67e8f9" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M14 4v10.2a3.7 3.7 0 1 1-3.2-3.66" />
-          <path d="M14 4c.6 2.5 2.4 4.2 5 4.5" />
-        </svg>
-        TikTok
-      </span>
-    </div>
-  );
-}
-
 export function FormAlert({ message }) {
   if (!message) return null;
   return (
@@ -127,29 +97,16 @@ export function focusFirstInvalid(form) {
   });
 }
 
-/* ---------- Page frame: brand, animated space background, portal and footer ---------- */
+/* ---------- Page frame: brand, theme-aware background, growth emblem and footer ---------- */
 
 export default function AuthLayout({ mode, children }) {
-  const starRef = useRef(null);
-  const vortexRef = useRef(null);
-
-  useEffect(() => initAuthBackground(starRef.current, vortexRef.current), []);
-
   const isSignup = mode === 'signup';
 
   return (
     <div className="smm-auth">
       <div className="bg" aria-hidden="true">
-        <div className="bg__aurora bg__aurora--violet" />
-        <div className="bg__aurora bg__aurora--cyan" />
-        <div className="bg__aurora bg__aurora--pink" />
+        <div className="bg__wash" />
         <div className="bg__grid" />
-        <div className="bg__horizon" />
-        <canvas id="starfield" ref={starRef} />
-        <span className="shooting-star shooting-star--one" />
-        <span className="shooting-star shooting-star--two" />
-        <div className="bg__noise" />
-        <div className="bg__vignette" />
       </div>
 
       <header className="topbar">
@@ -158,19 +115,22 @@ export default function AuthLayout({ mode, children }) {
           <span className="brand__name">InstaSMM</span>
           <span className="brand__tag">SMM Panel</span>
         </Link>
-        <span className="status-pill">
-          <span className="status-pill__dot" aria-hidden="true" />
-          <span className="status-pill__long">Secure account access</span>
-          <span className="status-pill__short">Secure</span>
-        </span>
+        <div className="topbar__actions">
+          <ThemeToggle />
+          <span className="status-pill">
+            <span className="status-pill__dot" aria-hidden="true" />
+            <span className="status-pill__long">Secure account access</span>
+            <span className="status-pill__short">Secure</span>
+          </span>
+        </div>
       </header>
 
       <main className="layout">
         <section className="intro" aria-labelledby="auth-hero-title">
           <div className="intro__copy">
             <p className="eyebrow">
-              <span className="eyebrow__pulse" aria-hidden="true" />
-              Automated SMM panel <span className="eyebrow__sep">·</span> InstaSMM
+              <span className="eyebrow__dot" aria-hidden="true" />
+              Crypto-powered SMM panel
             </p>
             <h1 id="auth-hero-title">
               More reach.<br />
@@ -216,35 +176,33 @@ export default function AuthLayout({ mode, children }) {
         </section>
 
         <section className="visual" aria-hidden="true">
-          <div className="portal">
-            <div className="portal__aura" />
-            <div className="portal__disc" />
-            <canvas id="vortex" ref={vortexRef} />
-            <div className="portal__ring portal__ring--back" />
-            <div className="portal__ring portal__ring--main" />
-            <div className="portal__core" />
-            <div className="portal__ring portal__ring--front" />
-            <div className="portal__orbit portal__orbit--a" />
-            <div className="portal__orbit portal__orbit--b" />
-            <div className="portal__glint" />
-          </div>
-
-          <div className="float-card float-card--live">
-            <span className="live-ico"><i /></span>
-            <div>
-              <span className="float-card__eyebrow">Order status</span>
-              <strong>Order #48213</strong>
-              <small>Completed · tracked live</small>
+          <div className="stage">
+            <div className="stage__glow" />
+            <div className="orb">
+              <span className="orb__ring orb__ring--outer" />
+              <span className="orb__ring orb__ring--inner" />
+              <span className="orb__orbit"><i /></span>
+              <div className="orb__core">
+                <LogoMark size={88} title="InstaSMM" />
+              </div>
             </div>
-          </div>
 
-          <div className="float-card float-card--squad">
-            <div className="avatars">
-              <span>IG</span><span>YT</span><span>TT</span><span>+</span>
+            <div className="float-card float-card--live">
+              <span className="card-ico"><Icon name="zap" size={18} stroke={1.9} /></span>
+              <div>
+                <span className="float-card__eyebrow">Example order</span>
+                <strong>Instagram Followers</strong>
+                <small><i />62% delivered · live tracking</small>
+              </div>
             </div>
-            <div>
-              <strong>One wallet. Every platform.</strong>
-              <small><i />LTC &amp; USDT top-ups</small>
+
+            <div className="float-card float-card--wallet">
+              <span className="card-ico card-ico--cyan"><Icon name="wallet" size={18} stroke={1.9} /></span>
+              <div>
+                <span className="float-card__eyebrow">Wallet</span>
+                <strong>LTC &amp; USDT top-ups</strong>
+                <small><i />Credited to your INR wallet</small>
+              </div>
             </div>
           </div>
         </section>
