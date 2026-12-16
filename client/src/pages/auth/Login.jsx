@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../ui.jsx';
 import AuthLayout, {
-  AuthField, FormAlert, PasswordToggle, PlatformRow, focusFirstInvalid,
+  AuthField, FormAlert, PasswordToggle, focusFirstInvalid,
 } from './AuthLayout.jsx';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -62,8 +62,6 @@ export default function Login({ admin = false }) {
         <h2>Welcome back.</h2>
         <p>Sign in to your InstaSMM account to manage orders and your wallet.</p>
       </header>
-
-      <PlatformRow />
 
       <form className="form" ref={formRef} onSubmit={submit} noValidate>
         <AuthField

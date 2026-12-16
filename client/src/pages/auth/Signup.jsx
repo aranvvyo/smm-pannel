@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../ui.jsx';
 import AuthLayout, {
-  AuthField, FormAlert, PasswordToggle, PlatformRow, focusFirstInvalid,
+  AuthField, FormAlert, PasswordToggle, focusFirstInvalid,
 } from './AuthLayout.jsx';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -86,8 +86,6 @@ export default function Signup() {
         <p>Join InstaSMM and start growing your social presence today.</p>
       </header>
 
-      <PlatformRow />
-
       <form className="form" ref={formRef} onSubmit={submit} noValidate>
         <AuthField
           id="signupEmail"
@@ -148,7 +146,7 @@ export default function Signup() {
             />
             <span className="terms__box" aria-hidden="true">
               <svg viewBox="0 0 12 10" fill="none">
-                <path d="M1 5.2 4.2 8.3 11 1.6" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M1 5.2 4.2 8.3 11 1.6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </span>
             <span>
