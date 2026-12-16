@@ -1,14 +1,14 @@
 // Pure display helpers for the service catalog. No React, no network.
 
-import { convertPaise } from './currency.js';
+import { convertRate } from './currency.js';
 
 // Price per 1000 units, in rupees. A positive rate is never shown as ₹0:
 // sub-paisa rates are printed with their real value instead of being rounded.
 export function fmtRatePer1k(rupees) {
   const r = Number(rupees);
   if (!Number.isFinite(r) || r <= 0) return 'No price';
-  const shown = convertPaise(r * 100, r >= 0.01 ? 2 : 6);
-  if (shown !== null) return r >= 0.01 ? shown : shown.replace(/0+$/, '').replace(/\.$/, '');
+  const shown = convertRate(r);
+  if (shown !== null) return shown;
   if (r >= 0.01) {
     return '₹' + r.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
   }

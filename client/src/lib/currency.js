@@ -41,3 +41,18 @@ export function convertPaise(paise, digits = 2) {
   return (value < 0 ? '-' : '') + symbol + Math.abs(value).toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
+
+// Like convertPaise, but for per-1000 rates: a tiny positive rate is never rounded to zero.
+// At 0.01 and above it shows 2-4 decimals; below that it keeps 4 significant digits.
+export function convertRate(rupees) {
+  if (!active || current === 'INR') return null;
+  const rate = rates[current];
+  if (!rate) return null;
+  const value = Number(rupees) / rate;
+  if (!Number.isFinite(value) || value <= 0) return null;
+  const { symbol, locale } = CURRENCIES[current];
+  const opts = value >= 0.01
+    ? { minimumFractionDigits: 2, maximumFractionDigits: 4 }
+    : { maximumSignificantDigits: 4, maximumFractionDigits: 8 };
+  return symbol + value.toLocaleString(locale, opts);
+}

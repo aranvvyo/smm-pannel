@@ -8,4 +8,5 @@ t('EUR conversion', () => { C.setCurrency('EUR'); assert.match(C.convertPaise(11
 t('missing rate falls back to INR', () => { C.setRates({USD:0,EUR:0}); assert.equal(C.convertPaise(10000), null); });
 t('INR passthrough', () => { C.setRates({USD:100,EUR:110}); C.setCurrency('INR'); assert.equal(C.convertPaise(10000), null); assert.match(fmtRatePer1k(50), /^₹50\.00$/); });
 t('rate per 1k in USD', () => { C.setCurrency('USD'); assert.equal(fmtRatePer1k(50), '$0.50'); });
+t('tiny rate never shows as zero', () => { C.setCurrency('USD'); assert.equal(fmtRatePer1k(0.0718), '$0.0007180'.replace(/0+$/, '') || '$0.000718'); assert.notEqual(fmtRatePer1k(0.0718), '$0.00'); C.setCurrency('EUR'); assert.doesNotMatch(fmtRatePer1k(0.0718), /^€0[.,]00$/); });
 console.log(`${p} passed, ${f} failed`); process.exit(f?1:0);
