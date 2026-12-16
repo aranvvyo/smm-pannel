@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast, Icon } from '../../ui.jsx';
-import { LogoMark } from '../../components/Logo.jsx';
+import AuthShell from '../../components/AuthShell.jsx';
 
 export default function Login({ admin = false }) {
   const { login, adminLogin } = useAuth();
@@ -30,18 +30,11 @@ export default function Login({ admin = false }) {
   };
 
   return (
-    <div className="auth-wrap anime-page">
-      <form className="card card-gradient auth-card" onSubmit={submit}>
-        <div style={{ textAlign: 'center', marginBottom: 18 }}>
-          <span className="logo auth-logo" style={{ justifyContent: 'center' }}><LogoMark size={34} />InstaSMM</span>
-          <h1 className="page-title" style={{ fontSize: '1.5rem', marginTop: 14 }}>
-            {admin ? 'Admin Portal' : 'Welcome back'}
-          </h1>
-          <p className="muted" style={{ fontSize: '0.95rem' }}>
-            {admin ? 'Restricted — admin credentials only.' : 'Sign in to continue boosting.'}
-          </p>
-        </div>
-
+    <AuthShell
+      heading={admin ? 'Admin Portal' : 'Welcome back'}
+      sub={admin ? 'Restricted. Admin credentials only.' : 'Sign in to continue boosting.'}
+    >
+      <form className="auth-form" onSubmit={submit}>
         {admin && (
           <div className="badge badge-warn" style={{ marginBottom: 12 }}>
             <span className="dot" style={{ background: 'var(--warn)' }} /> Authorized personnel only
@@ -68,10 +61,6 @@ export default function Login({ admin = false }) {
           {busy ? 'Signing in…' : admin ? 'Sign in to Admin' : 'Sign In'}
         </button>
 
-        <div className="auth-trust">
-          <Icon name="lock" size={14} stroke={1.8} /> Protected by secure sessions &mdash; passwords never stored in plain text.
-        </div>
-
         {!admin && (
           <p className="muted" style={{ textAlign: 'center', marginTop: 14, fontSize: '0.92rem' }}>
             New here? <Link to="/signup">Create an account</Link>
@@ -83,6 +72,6 @@ export default function Login({ admin = false }) {
           </p>
         )}
       </form>
-    </div>
+    </AuthShell>
   );
 }

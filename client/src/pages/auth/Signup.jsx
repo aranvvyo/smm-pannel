@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast, Icon } from '../../ui.jsx';
-import { LogoMark } from '../../components/Logo.jsx';
+import AuthShell from '../../components/AuthShell.jsx';
 
 export default function Signup() {
   const { register } = useAuth();
@@ -32,14 +32,8 @@ export default function Signup() {
   };
 
   return (
-    <div className="auth-wrap anime-page">
-      <form className="card card-gradient auth-card" onSubmit={submit}>
-        <div style={{ textAlign: 'center', marginBottom: 18 }}>
-          <span className="logo auth-logo" style={{ justifyContent: 'center' }}><LogoMark size={34} />InstaSMM</span>
-          <h1 className="page-title" style={{ fontSize: '1.5rem', marginTop: 14 }}>Create your account</h1>
-          <p className="muted" style={{ fontSize: '0.95rem' }}>Free to join — pay only for what you order.</p>
-        </div>
-
+    <AuthShell heading="Create your account" sub="Free to join. Pay only for what you order.">
+      <form className="auth-form" onSubmit={submit}>
         <label className="label">Name <span className="faint">(optional)</span></label>
         <input className="input" value={form.name} onChange={set('name')} placeholder="Your name" autoComplete="name" />
 
@@ -82,6 +76,6 @@ export default function Signup() {
           Already have an account? <Link to="/login">Sign in</Link>
         </p>
       </form>
-    </div>
+    </AuthShell>
   );
 }

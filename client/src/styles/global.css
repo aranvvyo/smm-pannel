@@ -2671,3 +2671,58 @@ td.mono, .card-value, .su-total b { font-variant-numeric: tabular-nums; }
   .svc-detail .svc-detail-desc { font-size: 0.86rem; }
   .svc-detail .svc-detail-cat { font-size: 0.7rem; }
 }
+
+/* ---------- Auth v2: split layout with 3D brand panel ---------- */
+.auth-split { min-height: calc(100vh - 80px); display: grid; grid-template-columns: 1fr; }
+.auth-panel { display: none; }
+.auth-main { display: grid; place-items: center; padding: 28px 16px 40px; }
+.auth-form-wrap { width: 100%; max-width: 420px; }
+.auth-mobile-logo { display: inline-flex; margin-bottom: 18px; }
+.auth-head h1 { font-size: 1.7rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+.auth-head p { margin: 0 0 22px; color: var(--muted); }
+.auth-form { display: block; }
+.auth-form .input { height: 46px; }
+.auth-form .btn-primary { height: 48px; font-weight: 600; border-radius: 12px; }
+@media (min-width: 960px) {
+  .auth-split { grid-template-columns: 1.05fr 1fr; }
+  .auth-mobile-logo { display: none; }
+  .auth-panel {
+    display: grid; place-items: center; position: relative; overflow: hidden; padding: 48px;
+    background:
+      radial-gradient(900px 500px at 15% 10%, rgba(16,185,129,0.22), transparent 60%),
+      radial-gradient(700px 500px at 90% 90%, rgba(56,189,248,0.16), transparent 60%),
+      var(--bg-elev);
+    border-right: 1px solid var(--border-soft);
+  }
+  .auth-panel-inner { max-width: 460px; position: relative; z-index: 1; }
+  .auth-panel h2 { font-size: 2.1rem; line-height: 1.15; letter-spacing: -0.03em; margin: 28px 0 12px; }
+  .auth-panel p { color: var(--muted); font-size: 1.02rem; margin: 0; }
+}
+.auth-3d { position: relative; height: 270px; margin-top: 36px; perspective: 900px; }
+.auth-3d-card {
+  position: absolute; width: 250px; padding: 16px 18px; border-radius: 16px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  border: 1px solid var(--border); backdrop-filter: blur(10px);
+  box-shadow: 0 30px 50px -24px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.06);
+  display: grid; gap: 6px; transform-style: preserve-3d;
+  animation: auth-float 7s ease-in-out infinite;
+}
+.auth-3d-card .k { font-size: 0.75rem; color: var(--faint); text-transform: uppercase; letter-spacing: 0.06em; }
+.auth-3d-card b { font-size: 1.25rem; }
+.auth-3d-card small { color: var(--muted); }
+.auth-3d-card i { display: block; height: 6px; border-radius: 99px; background: var(--accent); }
+.auth-3d-card.c1 { left: 0; top: 0; transform: rotateY(-18deg) rotateX(8deg); }
+.auth-3d-card.c2 { left: 90px; top: 80px; z-index: 2; transform: rotateY(-18deg) rotateX(8deg) translateZ(40px); animation-delay: -2s; }
+.auth-3d-card.c3 { left: 180px; top: 170px; transform: rotateY(-18deg) rotateX(8deg) translateZ(80px); animation-delay: -4s; }
+@keyframes auth-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -10px; }
+}
+@media (prefers-reduced-motion: reduce) { .auth-3d-card { animation: none; } }
+[data-theme="light"] .auth-panel {
+  background:
+    radial-gradient(900px 500px at 15% 10%, rgba(16,185,129,0.16), transparent 60%),
+    radial-gradient(700px 500px at 90% 90%, rgba(79,70,229,0.12), transparent 60%),
+    var(--bg-elev);
+}
+[data-theme="light"] .auth-3d-card { box-shadow: 0 24px 40px -22px rgba(15,23,42,0.28); }
