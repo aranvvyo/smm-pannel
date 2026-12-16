@@ -234,6 +234,24 @@ await t('a stale pending reservation still blocks an identical transfer until so
   assert.strictEqual(calls, 0);
 });
 
+await t('an old stuck sweep does not block a later sweep to the same address', async () => {
+  calls = 0; behaviour = null;
+  const old = Date.now() - 3 * 86_400_000;
+  behaviour = () => { throw ambiguous(); };
+  await run(newKey(), { mode: 'sweep', amountMinor: 0 }, provider(), old); // leaves an 'unknown' row
+  behaviour = null;
+  const out = await run(newKey(), { mode: 'sweep', amountMinor: 0 });
+  assert.strictEqual(out.ok, true);
+});
+
+await t('two sweeps seconds apart are still blocked (double click)', async () => {
+  behaviour = null;
+  const first = await run(newKey(), { mode: 'sweep', amountMinor: 0, address: 'ADDR-DBL' });
+  const second = await run(newKey(), { mode: 'sweep', amountMinor: 0, address: 'ADDR-DBL' });
+  assert.strictEqual(first.ok, true);
+  assert.strictEqual(second.code, 'DUPLICATE');
+});
+
 await t('no test reached the real network', () => {
   assert.strictEqual(unexpectedFetch, 0);
 });

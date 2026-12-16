@@ -257,6 +257,9 @@ function withdrawalArgs(body, address) {
 
   let amountMinor = 0;
   if (mode === 'amount') {
+    if (cryptoDecimals(currency) > 12) {
+      return { error: 'This network supports Withdraw All only (its amounts are too precise for a fixed amount). Use Withdraw All.' };
+    }
     const minor = coinToMinor(body.amount_coin, cryptoDecimals(currency));
     if (!minor || minor <= 0) return { error: 'Enter an amount greater than zero for this currency.' };
     amountMinor = minor;

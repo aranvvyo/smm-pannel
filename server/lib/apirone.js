@@ -48,8 +48,9 @@ import { notify } from './notifier.js';
 // USDT is NOT in the official code list (no `usdt@matic`) — deliberately absent.
 // Decimals follow the Apirone units-factor for each code (btc/bch/ltc/doge 1e-8,
 // trx/usdt/usdc 1e-6, gram 1e-9). NOT included on purpose: ETH and BNB (wei, 1e-18),
-// USDC BEP20 (1e-18) and the existing BEP20 USDT entry, whose 6 decimals differ from
-// the 1e-18 units-factor Apirone documents. Those need a BigInt-safe amount path and
+// USDC BEP20 (1e-18). BEP20 USDT is 1e-18 too (confirmed against a live Apirone balance of
+// 5.5 USDT = 5.5e18 units). Amounts that large are beyond exact Number math, so amount-mode
+// withdrawals of 18-decimal coins are refused and only Withdraw All works for them. Those need a BigInt-safe amount path and
 // an owner decision before they are enabled; see the notes in the release summary.
 export const CURRENCY_MAP = {
   LTC:         { code: 'ltc',      decimals: 8, net: 'Litecoin' },
@@ -59,7 +60,7 @@ export const CURRENCY_MAP = {
   TRX:         { code: 'trx',      decimals: 6, net: 'TRON' },
   GRAM:        { code: 'gram',     decimals: 9, net: 'GRAM' },
   TRC20_USDT:  { code: 'usdt@trx', decimals: 6, net: 'TRC20' },
-  BEP20_USDT:  { code: 'usdt@bnb', decimals: 6, net: 'BEP20' },
+  BEP20_USDT:  { code: 'usdt@bnb', decimals: 18, net: 'BEP20' },
   ERC20_USDT:  { code: 'usdt@eth', decimals: 6, net: 'ERC20' },
   TRC20_USDC:  { code: 'usdc@trx', decimals: 6, net: 'TRC20' },
   ERC20_USDC:  { code: 'usdc@eth', decimals: 6, net: 'ERC20' },
@@ -78,7 +79,7 @@ export const UNSUPPORTED_CURRENCIES = {
 // as "$0.00" (there is no USD here) or "LTC0" (ticker/currency concatenation).
 const CRYPTO_DECIMALS = {
   LTC: 8, BTC: 8, BCH: 8, DOGE: 8, TRX: 6, GRAM: 9,
-  TRC20_USDT: 6, BEP20_USDT: 6, ERC20_USDT: 6, TRC20_USDC: 6, ERC20_USDC: 6, TON_USDT: 6,
+  TRC20_USDT: 6, BEP20_USDT: 18, ERC20_USDT: 6, TRC20_USDC: 6, ERC20_USDC: 6, TON_USDT: 6,
 };
 const CRYPTO_TICKER = {
   LTC: 'LTC', BTC: 'BTC', BCH: 'BCH', DOGE: 'DOGE', TRX: 'TRX', GRAM: 'GRAM',

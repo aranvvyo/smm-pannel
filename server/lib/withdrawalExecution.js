@@ -37,13 +37,26 @@ export async function executeWithdrawal({
 
   // Guard 1 — identical transfer already pending or unknown (any age, until
   // resolved), or sent within the recent window.
-  const recent = db.prepare(
+  // A sweep always has amount 0, so matching it by parameters would let one stuck
+  // row block every later sweep to that address forever. A sweep is matched by its own
+  // key at any age, and by parameters only within a short window (double-click guard).
+  const sweepWindow = now - Math.max(windowMs, 600_000);
+  const byKey = db.prepare(
     `SELECT id FROM withdrawals
-     WHERE (idempotency_key=? OR (mode=? AND currency=? AND address=? AND amount_minor=?))
-       AND ( status IN ('pending','unknown') OR (status='sent' AND created_at > ?) )
-     LIMIT 1`
-  ).get(key, row.mode, row.currency, row.address, row.amountMinor, now - windowMs);
-  if (recent) return dup();
+     WHERE idempotency_key=? AND ( status IN ('pending','unknown') OR (status='sent' AND created_at > ?) ) LIMIT 1`
+  ).get(key, now - windowMs);
+  if (byKey) return dup();
+  const byParams = row.mode === 'sweep'
+    ? db.prepare(
+      `SELECT id FROM withdrawals
+       WHERE mode='sweep' AND currency=? AND address=? AND status IN ('pending','unknown','sent') AND created_at > ? LIMIT 1`
+    ).get(row.currency, row.address, sweepWindow)
+    : db.prepare(
+      `SELECT id FROM withdrawals
+       WHERE mode=? AND currency=? AND address=? AND amount_minor=?
+         AND ( status IN ('pending','unknown') OR (status='sent' AND created_at > ?) ) LIMIT 1`
+    ).get(row.mode, row.currency, row.address, row.amountMinor, now - windowMs);
+  if (byParams) return dup();
 
   // Guard 2 — the same key was sent (or is unresolved) within the last day.
   const sent24h = db.prepare(

@@ -11,7 +11,7 @@ const CUR = {
   LTC:        { label: 'Litecoin',     short: 'LTC',  net: 'Litecoin',  decimals: 8 },
   BTC:        { label: 'Bitcoin',      short: 'BTC',  net: 'Bitcoin',   decimals: 8 },
   TRC20_USDT: { label: 'USDT (TRC20)', short: 'USDT', net: 'TRC20',     decimals: 6 },
-  BEP20_USDT: { label: 'USDT (BEP20)', short: 'USDT', net: 'BEP20',     decimals: 6 },
+  BEP20_USDT: { label: 'USDT (BEP20)', short: 'USDT', net: 'BEP20',     decimals: 18 },
 };
 // Requested network that the official Apirone API does not document — surfaced
 // honestly instead of inventing a network code (never disabled silently).

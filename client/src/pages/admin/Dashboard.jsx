@@ -132,7 +132,7 @@ const WALLETS = [
   { id: 'LTC', label: 'Litecoin (LTC)', decimals: 8 },
   { id: 'BTC', label: 'Bitcoin (BTC)', decimals: 8 },
   { id: 'TRC20_USDT', label: 'USDT (TRC20)', decimals: 6 },
-  { id: 'BEP20_USDT', label: 'USDT (BEP20)', decimals: 6 },
+  { id: 'BEP20_USDT', label: 'USDT (BEP20)', decimals: 18 },
 ];
 
 // "Clear Dashboard Data": restarts the statistics only (profit, spending, deposits and

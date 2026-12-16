@@ -9,7 +9,7 @@ import DepositMaintenanceBanner from '../../lib/DepositMaintenanceBanner.jsx';
 
 const CUR = {
   LTC: { label: 'Litecoin', short: 'LTC', chain: 'Litecoin network', fmt: 'LTC', decimals: 8, code: 'ltc' },
-  BEP20_USDT: { label: 'USDT (BEP20)', short: 'USDT', chain: 'BNB Smart Chain (BEP20)', fmt: 'USDT', decimals: 6, code: 'usdt@bnb' },
+  BEP20_USDT: { label: 'USDT (BEP20)', short: 'USDT', chain: 'BNB Smart Chain (BEP20)', fmt: 'USDT', decimals: 18, code: 'usdt@bnb' },
   ERC20_USDT: { label: 'USDT (ERC20)', short: 'USDT', chain: 'Ethereum (ERC20)', fmt: 'USDT', decimals: 6, code: 'usdt@eth' },
   TRC20_USDT: { label: 'USDT (TRC20)', short: 'USDT', chain: 'TRON (TRC20)', fmt: 'USDT', decimals: 6, code: 'usdt@trx' },
   BTC: { label: 'Bitcoin', short: 'BTC', chain: 'Bitcoin network', fmt: 'BTC', decimals: 8, code: 'btc' },

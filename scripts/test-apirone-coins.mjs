@@ -19,7 +19,7 @@ for (const m of block[1].matchAll(/^\s*([A-Z0-9_]+):\s*\{\s*code:\s*'([^']+)',\s
 
 const expected = {
   LTC: ['ltc', 8], BTC: ['btc', 8], BCH: ['bch', 8], DOGE: ['doge', 8], TRX: ['trx', 6], GRAM: ['gram', 9],
-  TRC20_USDT: ['usdt@trx', 6], BEP20_USDT: ['usdt@bnb', 6], ERC20_USDT: ['usdt@eth', 6],
+  TRC20_USDT: ['usdt@trx', 6], BEP20_USDT: ['usdt@bnb', 18], ERC20_USDT: ['usdt@eth', 6],
   TRC20_USDC: ['usdc@trx', 6], ERC20_USDC: ['usdc@eth', 6], TON_USDT: ['usdt@ton', 6],
 };
 let n = 0;
