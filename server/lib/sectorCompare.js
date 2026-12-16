@@ -59,17 +59,17 @@ export function classifySector(serviceName, categoryName = '') {
 // rows: { id, name, category, provider_id, provider_name, cost_inr, admin_rate, min, max, refill, quality, type }
 export function compareSectors(rows, { top = 5 } = {}) {
   const groups = new Map();
-  let unclassified = 0; let noCost = 0;
+  let unclassified = 0; let noCost = 0; const unmatched = [];
   for (const r of rows) {
     const c = classifySector(r.name, r.category);
-    if (!c) { unclassified += 1; continue; }
+    if (!c) { unclassified += 1; if (unmatched.length < 40) unmatched.push(`${r.category} | ${r.name}`); continue; }
     const cost = r.cost_inr === null || r.cost_inr === undefined ? null : Number(r.cost_inr);
     if (cost === null || !Number.isFinite(cost) || cost <= 0) { noCost += 1; continue; }
     if (!groups.has(c.key)) groups.set(c.key, { ...c, options: [] });
     groups.get(c.key).options.push({
       service_id: r.id, name: r.name, provider_id: r.provider_id, provider: r.provider_name,
       cost_inr: cost, sell_inr: Number(r.admin_rate), min: r.min, max: r.max,
-      refill: Boolean(r.refill), quality: r.quality || null,
+      refill: Boolean(r.refill), quality: r.quality || null, estimated: r.cost_source === 'estimated',
     });
   }
   const out = [];
@@ -104,5 +104,5 @@ export function compareSectors(rows, { top = 5 } = {}) {
   }
   const platOrder = PLATFORMS.map(([n]) => n);
   out.sort((a, b) => platOrder.indexOf(a.platform) - platOrder.indexOf(b.platform) || (a.order ?? 0) - (b.order ?? 0));
-  return { sectors: out, skipped: { unclassified, no_cost: noCost } };
+  return { sectors: out, skipped: { unclassified, no_cost: noCost, unmatched } };
 }

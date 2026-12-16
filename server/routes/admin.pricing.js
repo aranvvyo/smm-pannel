@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { getDb, getExchangeRate } from '../db.js';
 import { requireAdmin } from '../middleware/auth.js';
-import { assessOrderable, MIN_MARKUP_PERCENT } from '../lib/pricingPolicy.js';
+import { assessOrderable, costInrPer1000, MIN_MARKUP_PERCENT } from '../lib/pricingPolicy.js';
 import { pricingFloorMode } from '../lib/pricingMode.js';
 import { compareSectors } from '../lib/sectorCompare.js';
 
@@ -82,13 +82,23 @@ r.get('/', (req, res) => {
 r.get('/compare', (req, res) => {
   const rows = getDb().prepare(
     `SELECT s.id, s.name, s.provider_id, s.cost_inr, s.admin_rate, s.min, s.max, s.refill, s.quality,
+            s.provider_rate, p.currency AS provider_currency,
             c.name AS category, p.name AS provider_name
        FROM services s
        JOIN categories c ON c.id = s.category_id
        JOIN providers p ON p.id = s.provider_id
       WHERE s.status = 1`
   ).all();
-  return res.json(compareSectors(rows));
+  // Use the synced cost when there is one; otherwise estimate it from the supplier rate so a
+  // service whose cost has not been refreshed yet is still compared (flagged as estimated).
+  const fx = getExchangeRate();
+  const prepared = rows.map((row) => {
+    const synced = row.cost_inr === null || row.cost_inr === undefined ? null : Number(row.cost_inr);
+    if (Number.isFinite(synced) && synced > 0) return { ...row, cost_source: 'synced' };
+    const est = costInrPer1000(row.provider_rate, row.provider_currency, fx);
+    return est ? { ...row, cost_inr: est, cost_source: 'estimated' } : row;
+  });
+  return res.json(compareSectors(prepared));
 });
 
 export default r;

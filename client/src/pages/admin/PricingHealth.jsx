@@ -97,7 +97,7 @@ export default function PricingHealth() {
               </div>
               {!s.cheapest ? <div className="muted" style={{ marginTop: 8, fontSize: '0.9rem' }}>No service with a supplier cost found for this sector yet.</div> : <>
               <div style={{ marginTop: 8, fontSize: '0.92rem' }}>
-                Cheapest: <b style={{ color: 'var(--success)' }}>{s.cheapest.provider}</b> · {money(s.cheapest.cost_inr)} / 1000 · "{s.cheapest.name}"
+                Cheapest: <b style={{ color: 'var(--success)' }}>{s.cheapest.provider}</b> · {money(s.cheapest.cost_inr)}{s.cheapest.estimated ? ' (est.)' : ''} / 1000 · "{s.cheapest.name}"
                 {s.margin_pct !== null && <span className="muted"> · margin at current price {s.margin_pct}%</span>}
                 {s.cheapest_refill && <div className="muted">Cheapest with refill: {s.cheapest_refill.provider} · {money(s.cheapest_refill.cost_inr)} / 1000</div>}
               </div>
@@ -105,14 +105,24 @@ export default function PricingHealth() {
                 <table>
                   <thead><tr><th>Provider</th><th>Best service</th><th>Cost / 1000</th><th>Min–Max</th><th>Refill</th></tr></thead>
                   <tbody>{s.per_provider.map((o) => (
-                    <tr key={o.service_id}><td>{o.provider}</td><td>{o.name}</td><td>{money(o.cost_inr)}</td><td>{o.min}–{o.max}</td><td>{o.refill ? 'Yes' : 'No'}</td></tr>
+                    <tr key={o.service_id}><td>{o.provider}</td><td>{o.name}</td><td>{money(o.cost_inr)}{o.estimated && <span className="faint" title="Estimated from the supplier rate; the cost has not been refreshed yet"> est.</span>}</td><td>{o.min}–{o.max}</td><td>{o.refill ? 'Yes' : 'No'}</td></tr>
                   ))}</tbody>
                 </table>
               </div>
               </>}
             </div>
           ))}
-          {cmp && <p className="faint" style={{ fontSize: '0.8rem' }}>Skipped: {cmp.skipped.unclassified} not matched to a sector, {cmp.skipped.no_cost} without a supplier cost.</p>}
+          {cmp && (
+            <details className="faint" style={{ fontSize: '0.82rem' }}>
+              <summary>Skipped: {cmp.skipped.unclassified} not matched to a sector, {cmp.skipped.no_cost} without any supplier rate</summary>
+              {(cmp.skipped.unmatched || []).length > 0 && (
+                <div style={{ marginTop: 6, overflowWrap: 'anywhere' }}>
+                  Examples of names that did not match a sector:
+                  <ul style={{ margin: '4px 0 0 18px' }}>{cmp.skipped.unmatched.map((u) => <li key={u}>{u}</li>)}</ul>
+                </div>
+              )}
+            </details>
+          )}
         </div>
       )}
 
