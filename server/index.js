@@ -37,6 +37,8 @@ import adminSettingsRoutes from './routes/admin.settings.js';
 import adminBackupRoutes from './routes/admin.backup.js';
 import adminRefundCandidateRoutes from './routes/admin.refundCandidates.js';
 import adminPricingRoutes from './routes/admin.pricing.js';
+import clientPolygonRoutes from './routes/client.polygonDeposits.js';
+import adminPolygonRoutes from './routes/admin.polygonDeposits.js';
 import currencyRatesRoutes from './routes/currencyRates.js';
 import adminDiscordLogsRoutes from './routes/admin.discordLogs.js';
 import { setSecurityListener } from './middleware/auth.js';
@@ -116,6 +118,7 @@ app.use('/api/orders', clientOrderRoutes);
 app.use('/api/currency-rates', currencyRatesRoutes);
 app.use('/api/deposit-status', depositStatusRoutes);   // public, read-only banner state
 app.use('/api/deposits/inr', clientInrDepositRoutes);
+app.use('/api/deposits/polygon', clientPolygonRoutes);
 app.use('/api', clientWalletRoutes);        // /api/wallet, /api/deposits, /api/cryptos
 app.use('/api/tickets', clientTicketRoutes);
 app.use('/api/notifications', clientNotifRoutes);
@@ -128,6 +131,7 @@ app.use('/api/admin/dashboard', dashboardRouter);
 // deposits router so /api/admin/deposits/inr is never captured by
 // its /:id route.
 app.use('/api/admin/deposits/inr', adminInrDepositRoutes);
+app.use('/api/admin/deposits/polygon', adminPolygonRoutes);
 app.use('/api/admin/deposit-maintenance', adminDepositMaintenanceRoutes);
 app.use('/api/admin/deposits', depositsRouter);
 app.use('/api/admin/users', adminUserRoutes);

@@ -5,6 +5,7 @@ import { get, post } from '../../api.js';
 import { useToast, fmtInr, fmtUsd, fmtRateINR, timeAgo, Icon } from '../../ui.jsx';
 import QRCode from 'qrcode';
 import { useDepositMaintenance, isDepositMaintenanceError } from '../../lib/depositMaintenance.js';
+import PolygonDeposit from './PolygonDeposit.jsx';
 import DepositMaintenanceBanner from '../../lib/DepositMaintenanceBanner.jsx';
 
 const CUR = {
@@ -46,6 +47,7 @@ export default function Deposit() {
   const [sim, setSim] = useState(false);
   const [rate, setRate] = useState(100);
   const [currency, setCurrency] = useState('LTC');
+  const [poly, setPoly] = useState(false); // USDT on Polygon (proof-based) instead of an Apirone coin
   const [showOther, setShowOther] = useState(false); // reveals the full coin list
   const invoiceRef = useRef(null);                   // scrolled to once an invoice is created
   const [amountUsd, setAmountUsd] = useState('');
@@ -191,7 +193,15 @@ export default function Deposit() {
       </p>
       <DepositMaintenanceBanner status={maint.crypto} label="Crypto" />
 
-      <div className="deposit-layout">
+      <div className="flex wrap" style={{ gap: 8, marginBottom: 16 }}>
+        <button type="button" className={`btn ${poly ? 'btn-outline' : 'btn-primary'}`} onClick={() => setPoly(false)}>Crypto coins</button>
+        <button type="button" className={`btn ${poly ? 'btn-primary' : 'btn-outline'}`} onClick={() => setPoly(true)}>
+          USDT (Polygon) <span className="badge badge-hot" style={{ marginLeft: 6 }}>NEW</span>
+        </button>
+      </div>
+      {poly && <div style={{ maxWidth: 520 }}><PolygonDeposit /></div>}
+
+      <div className="deposit-layout" style={poly ? { display: 'none' } : undefined}>
         {/* Left column */}
         <div className="stack" style={{ gap: 16 }}>
           <div className="card">

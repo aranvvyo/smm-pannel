@@ -10,6 +10,7 @@ import { NOTICE_SETTING_KEYS, validateNoticeSetting } from '../lib/orderNotice.j
 import { normalizeDiscordUserId } from '../../client/src/lib/supportLinks.js';
 import { receivingUpiId, UPI_SETTING_KEY } from '../lib/receivingUpi.js';
 import { isValidUpiId } from '../lib/inrOrder.js';
+import { isValidAddress } from '../lib/polygonDeposits.js';
 
 const r = Router();
 r.use(requireAdmin);
@@ -55,7 +56,7 @@ r.post('/', (req, res) => {
     'global_markup_type', 'global_markup_value',
     // Our own support channels (Task 9) — never supplier contact data.
     'support_email', 'support_whatsapp', 'support_telegram', 'support_phone', 'support_discord_user_id',
-    UPI_SETTING_KEY, 'eur_inr_rate',
+    UPI_SETTING_KEY, 'eur_inr_rate', 'polygon_usdt_address',
     ...APIRONE_KEYS,
     ...NOTICE_SETTING_KEYS,
   ];
@@ -77,6 +78,14 @@ r.post('/', (req, res) => {
       if (v && !isValidUpiId(v)) return sendErr(res, 400, 'That is not a valid UPI ID. It looks like name@bank.');
       setSetting(key, v);
       logSecurity(req.user.id, req.user.email, 'inr_upi_id_changed', req.ip, v ? `Receiving UPI ID set to ${v}` : 'Receiving UPI ID reset to the default');
+      changed++;
+      continue;
+    }
+    if (key === 'polygon_usdt_address') {
+      const v = String(body[key] ?? '').trim();
+      if (v && !isValidAddress(v)) return sendErr(res, 400, 'Enter a valid Polygon address: 0x followed by 40 hex characters, or leave empty for the default.');
+      setSetting(key, v);
+      logSecurity(req.user.id, req.user.email, 'polygon_address_changed', 'admin');
       changed++;
       continue;
     }

@@ -440,6 +440,27 @@ CREATE TABLE IF NOT EXISTS discord_interaction_log (
 );
 CREATE INDEX IF NOT EXISTS idx_discord_ilog_created ON discord_interaction_log(created_at);
 
+-- USDT on Polygon, paid to a fixed address and proven afterwards by a transaction hash or
+-- a Cwallet receipt. proof_ref is UNIQUE so one payment can be claimed only once.
+CREATE TABLE IF NOT EXISTS polygon_deposits (
+  id            BIGSERIAL PRIMARY KEY,
+  user_id       BIGINT NOT NULL REFERENCES users(id),
+  proof_kind    TEXT NOT NULL,            -- hash | receipt
+  proof_ref     TEXT NOT NULL UNIQUE,     -- lowercase tx hash, or the Cwallet transaction id
+  proof_input   TEXT,                     -- what the customer pasted (trimmed)
+  status        TEXT NOT NULL,            -- credited | review | rejected
+  usdt_micro    BIGINT,                  -- verified amount, 1e-6 USDT
+  from_addr     TEXT,
+  paid_at       BIGINT,                  -- when the transfer happened (ms)
+  credit_inr    BIGINT,                  -- paise credited
+  reason        TEXT,
+  created_at    BIGINT NOT NULL,
+  decided_by    BIGINT,
+  decided_at    BIGINT
+);
+CREATE INDEX IF NOT EXISTS idx_polygon_dep_user ON polygon_deposits(user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_polygon_dep_status ON polygon_deposits(status, created_at);
+
 -- Realized financials for an order at closure. One row per (order, status).
 CREATE TABLE IF NOT EXISTS order_financial_snapshots (
   id                BIGSERIAL PRIMARY KEY,

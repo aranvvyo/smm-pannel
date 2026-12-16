@@ -30,6 +30,7 @@ export default function AdminSettings() {
       const body = {
         exchange_rate: Number(s.exchange_rate),
         eur_inr_rate: String(s.eur_inr_rate ?? ''),
+        polygon_usdt_address: String(s.polygon_usdt_address ?? ''),
         deposit_timeout_hours: Number(s.deposit_timeout_hours),
         demo_auto_confirm: String(s.demo_auto_confirm),
         demo_confirm_seconds: Number(s.demo_confirm_seconds),
@@ -153,6 +154,10 @@ export default function AdminSettings() {
         <p className="faint" style={{ fontSize: '0.85rem', marginTop: 6 }}>
           Deposits are made in USD and credited in INR. Current: <b style={{ color: 'var(--text)' }}>1 USD = ₹{inrPerUsd.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</b>
         </p>
+
+        <label className="label">USDT (Polygon) receiving address</label>
+        <input className="input mono" placeholder="Leave empty for the default address" value={s.polygon_usdt_address ?? ''} onChange={(e) => setS({ ...s, polygon_usdt_address: e.target.value.trim() })} spellCheck={false} />
+        <p className="faint" style={{ fontSize: '0.85rem', marginTop: 6 }}>Shown as the QR and address on the USDT (Polygon) deposit tab. Must be a Polygon address (0x…, 40 hex characters).</p>
 
         <label className="label">EUR to INR display rate (optional)</label>
         <input className="input" type="number" min="1" step="0.01" placeholder="Leave empty to use USD rate × 1.08" value={s.eur_inr_rate ?? ''} onChange={setNum('eur_inr_rate')} />

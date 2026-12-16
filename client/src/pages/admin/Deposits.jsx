@@ -14,6 +14,8 @@ const STATUS_BADGE = {
   rejected: ['badge-danger', 'var(--danger)'],
 };
 
+import PolygonReview from './PolygonReview.jsx';
+
 export default function AdminDeposits() {
   const toast = useToast();
   const [deposits, setDeposits] = useState([]);
@@ -82,6 +84,7 @@ export default function AdminDeposits() {
   return (
     <>
       <h1 className="page-title">Deposits</h1>
+      <PolygonReview />
       <p className="page-sub">
         Crypto deposits. Credits happen exactly once per deposit, only after a valid payment
         event (real webhook / simulator) or an explicit, reason-audited manual confirm.
