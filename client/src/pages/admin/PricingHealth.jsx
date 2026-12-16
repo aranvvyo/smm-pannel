@@ -9,7 +9,23 @@ const REASON_LABEL = {
   COST_MISSING: 'Supplier cost unknown',
   COST_STALE: 'Supplier cost not refreshed',
 };
-const money = (v) => (v === null || v === undefined ? '—' : `₹${Number(v).toFixed(4).replace(/\.?0+$/, '')}`);
+const SYMBOL = { INR: '₹', USD: '$', EUR: '€' };
+// Amounts are stored in INR; USD and EUR are display conversions only. Tiny values keep
+// 4 significant digits so a real price never shows as zero.
+function makeMoney(cur, rates) {
+  return (v) => {
+    if (v === null || v === undefined) return '—';
+    const inr = Number(v);
+    if (!Number.isFinite(inr)) return '—';
+    const rate = cur === 'INR' ? 1 : Number(rates?.[cur]);
+    if (!rate) return `₹${inr.toFixed(4).replace(/\.?0+$/, '')}`;
+    const x = inr / rate;
+    const txt = x >= 0.01 || x === 0
+      ? x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+      : x.toLocaleString('en-US', { maximumSignificantDigits: 4, maximumFractionDigits: 8 });
+    return `${SYMBOL[cur]}${txt}`;
+  };
+}
 const when = (ms) => (ms ? new Date(Number(ms)).toLocaleString() : '—');
 
 export default function PricingHealth() {
@@ -20,6 +36,11 @@ export default function PricingHealth() {
   const [cmp, setCmp] = useState(null);
   const [cmpLoading, setCmpLoading] = useState(false);
   const [q, setQ] = useState('');
+  const [cur, setCur] = useState(() => { try { return localStorage.getItem('pricing_cur') || 'INR'; } catch { return 'INR'; } });
+  const [rates, setRates] = useState(null);
+  const money = useMemo(() => makeMoney(cur, rates), [cur, rates]);
+  useEffect(() => { get('/api/currency-rates').then((d) => setRates(d.inr_per)).catch(() => {}); }, []);
+  const pickCur = (c) => { setCur(c); try { localStorage.setItem('pricing_cur', c); } catch { /* ignore */ } };
 
   const loadCmp = async () => {
     setCmpLoading(true);
@@ -53,6 +74,9 @@ export default function PricingHealth() {
       <div className="flex wrap" style={{ gap: 8 }}>
         <button className={`btn btn-sm ${tab === 'health' ? '' : 'btn-outline'}`} onClick={() => setTab('health')}>Health</button>
         <button className={`btn btn-sm ${tab === 'compare' ? '' : 'btn-outline'}`} onClick={() => setTab('compare')}>Cheapest by sector</button>
+        <select className="input" value={cur} onChange={(e) => pickCur(e.target.value)} aria-label="Currency" style={{ width: 'auto', height: 34, padding: '0 10px' }}>
+          <option value="INR">₹ INR</option><option value="USD">$ USD</option><option value="EUR">€ EUR</option>
+        </select>
         <button className="btn btn-outline btn-sm" disabled={loading || cmpLoading} onClick={() => { load(); if (tab === 'compare') loadCmp(); }}>{loading || cmpLoading ? 'Loading…' : 'Refresh'}</button>
       </div>
 
@@ -71,6 +95,7 @@ export default function PricingHealth() {
                 <b>{s.key}</b>
                 <span className="muted" style={{ fontSize: '0.85rem' }}>{s.services} services · {s.providers} providers · up to {s.spread_pct}% cheaper than the dearest</span>
               </div>
+              {!s.cheapest ? <div className="muted" style={{ marginTop: 8, fontSize: '0.9rem' }}>No service with a supplier cost found for this sector yet.</div> : <>
               <div style={{ marginTop: 8, fontSize: '0.92rem' }}>
                 Cheapest: <b style={{ color: 'var(--success)' }}>{s.cheapest.provider}</b> · {money(s.cheapest.cost_inr)} / 1000 · "{s.cheapest.name}"
                 {s.margin_pct !== null && <span className="muted"> · margin at current price {s.margin_pct}%</span>}
@@ -84,6 +109,7 @@ export default function PricingHealth() {
                   ))}</tbody>
                 </table>
               </div>
+              </>}
             </div>
           ))}
           {cmp && <p className="faint" style={{ fontSize: '0.8rem' }}>Skipped: {cmp.skipped.unclassified} not matched to a sector, {cmp.skipped.no_cost} without a supplier cost.</p>}
@@ -114,7 +140,7 @@ export default function PricingHealth() {
                     <th>ID</th>
                     <th>Service</th>
                     <th>Selling rate</th>
-                    <th>Supplier cost (INR)</th>
+                    <th>Supplier cost</th>
                     <th>Cost checked</th>
                     <th>Reason</th>
                   </tr>
@@ -128,6 +154,25 @@ export default function PricingHealth() {
                       <td>{money(s.cost_inr)}</td>
                       <td className="faint">{when(s.cost_checked_at)}</td>
                       <td>{REASON_LABEL[s.code] || s.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <h2 className="section-title" style={{ fontSize: '1.15rem', marginTop: 26 }}>Low-price watch (under $0.02 per 1000, or free)</h2>
+          {(data.low_price || []).length === 0 ? (
+            <p className="muted">No services are priced this low.</p>
+          ) : (
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>ID</th><th>Service</th><th>Selling rate / 1000</th><th>Supplier cost / 1000</th><th>Note</th></tr></thead>
+                <tbody>
+                  {data.low_price.map((s) => (
+                    <tr key={s.id}>
+                      <td className="mono">{s.id}</td><td>{s.name}</td><td>{money(s.admin_rate)}</td><td>{money(s.cost_inr)}</td>
+                      <td>{s.free ? 'Free (rate is zero)' : s.cost_inr != null && s.admin_rate < s.cost_inr ? 'Selling below cost' : 'Very low'}</td>
                     </tr>
                   ))}
                 </tbody>

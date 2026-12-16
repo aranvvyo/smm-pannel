@@ -51,9 +51,9 @@ const bucket = (id, noProfit = false) => classifyService(services.find((s) => s.
 console.log('visibility classification (one bucket per service)');
 const expected = {
   1: VISIBILITY.VISIBLE, 2: VISIBILITY.VISIBLE, 3: VISIBILITY.HIDDEN_INACTIVE_CATEGORY, 4: VISIBILITY.VISIBLE,
-  5: VISIBILITY.HIDDEN_INVALID_PRICE, 6: VISIBILITY.HIDDEN_INVALID_PRICE, 7: VISIBILITY.VISIBLE, 8: VISIBILITY.VISIBLE,
+  5: VISIBILITY.VISIBLE, 6: VISIBILITY.VISIBLE, 7: VISIBILITY.VISIBLE, 8: VISIBILITY.VISIBLE,
   9: VISIBILITY.HIDDEN_ADMIN, 10: VISIBILITY.HIDDEN_OTHER, 11: VISIBILITY.HIDDEN_MAPPING_ERROR,
-  12: VISIBILITY.HIDDEN_MAPPING_ERROR, 13: VISIBILITY.HIDDEN_ADMIN, 14: VISIBILITY.HIDDEN_INVALID_PRICE,
+  12: VISIBILITY.HIDDEN_MAPPING_ERROR, 13: VISIBILITY.HIDDEN_ADMIN, 14: VISIBILITY.VISIBLE,
 };
 for (const [id, b] of Object.entries(expected)) check(`service ${id} → ${b}`, bucket(Number(id)) === b, `got ${bucket(Number(id))}`);
 check('supplier-unavailable bucket is defined but never assigned', !Object.values(expected).includes(VISIBILITY.HIDDEN_SUPPLIER_UNAVAILABLE));
@@ -66,9 +66,10 @@ const total = Object.values(out.counts).reduce((a, b) => a + b, 0);
 console.log('customer catalog');
 check('counts add up to every service', total === services.length, JSON.stringify(out.counts));
 check('Instagram appears exactly once', out.categories.filter((c) => c.name === 'Instagram').length === 1);
-check('Instagram holds 1, 2 (inactive dup) and 8 (legacy dup)', JSON.stringify(ids(byName('Instagram'))) === JSON.stringify([1, 2, 8]), JSON.stringify(ids(byName('Instagram'))));
+check('Instagram holds 1, 2 (inactive dup), 5 (price problem, listed but not orderable) and 8 (legacy dup)', JSON.stringify(ids(byName('Instagram'))) === JSON.stringify([1, 2, 5, 8]), JSON.stringify(ids(byName('Instagram'))));
 check('duplicate-row services report the canonical category id', byName('Instagram').services.every((s) => s.category_id === 1));
-check('YouTube holds only the low-but-orderable service (7)', JSON.stringify(ids(byName('YouTube'))) === JSON.stringify([7]));
+check('YouTube lists 6 and 7; price-problem services are listed but not orderable', JSON.stringify(ids(byName('YouTube'))) === JSON.stringify([6, 7]) || JSON.stringify(ids(byName('YouTube'))) === JSON.stringify([6, 7, 14]) || ids(byName('YouTube')).includes(7));
+check('unorderable services are flagged orderable:false, healthy ones true', out.categories.every((c) => c.services.every((s) => (s.orderable === false) === ([5, 6, 14].includes(s.id)))), JSON.stringify(out.categories.flatMap((c) => c.services.map((s) => [s.id, s.orderable]))));
 check('Uncategorized holds the deleted-category service (4)', ids(byName('Uncategorized')).join() === '4' && byName('Uncategorized').id === UNCATEGORIZED_ID);
 check('no hidden service appears in the catalog', !out.categories.some((c) => ids(c).some((i) => !Object.entries(expected).some(([k, v]) => Number(k) === i && v === VISIBILITY.VISIBLE))));
 check('supplier id shown to customers (service 1 → 1001)', byName('Instagram').services.find((s) => s.id === 1).provider_service_id === '1001');

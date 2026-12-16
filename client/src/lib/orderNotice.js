@@ -3,6 +3,8 @@
 
 // Returns the message to show when this service is temporarily blocked, else ''.
 export function blockMessageFor(service, notice) {
+  // Listed but not sellable right now (price or supplier cost problem). The server refuses it too.
+  if (service && service.orderable === false) return 'This service is temporarily unavailable. Please try again later or choose another service.';
   if (!service || !notice?.refill_block?.enabled) return '';
   const name = String(service.name || '');
   const isIgFollowerRefill = /instagram/i.test(name) && /follow/i.test(name) && Number(service.refill) === 1;

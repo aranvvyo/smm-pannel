@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getDb } from '../db.js';
+import { getDb, getExchangeRate } from '../db.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { assessOrderable, MIN_MARKUP_PERCENT } from '../lib/pricingPolicy.js';
 import { pricingFloorMode } from '../lib/pricingMode.js';
@@ -39,6 +39,23 @@ r.get('/', (req, res) => {
     });
   }
 
+  // Read-only watch list: active services sold below $0.02 per 1000, where rounding or a
+  // supplier price slip is most likely. Nothing here changes a price.
+  const usdRate = getExchangeRate() || 100;
+  const lowThreshold = usdRate * 0.02;
+  const veryLow = services
+    .filter((s) => Number(s.admin_rate) > 0 && Number(s.admin_rate) < lowThreshold)
+    .map((s) => ({
+      id: s.id, name: s.name, provider_id: s.provider_id,
+      admin_rate: Number(s.admin_rate),
+      cost_inr: s.cost_inr === null ? null : Number(s.cost_inr),
+      free: false,
+    }));
+  const free = services.filter((s) => !(Number(s.admin_rate) > 0)).map((s) => ({
+    id: s.id, name: s.name, provider_id: s.provider_id, admin_rate: Number(s.admin_rate),
+    cost_inr: s.cost_inr === null ? null : Number(s.cost_inr), free: true,
+  }));
+
   const events = db.prepare(
     `SELECT id, created_at, kind, service_id, provider_id, actor, old_cost_inr, new_cost_inr,
             old_sell_inr, new_sell_inr, detail
@@ -56,6 +73,7 @@ r.get('/', (req, res) => {
       cost_missing_or_stale: blocked.length - belowMinimum,
     },
     blocked,
+    low_price: [...free, ...veryLow].slice(0, 300),
     events,
   });
 });

@@ -111,13 +111,16 @@ export function classifyService(s, ctx, noProfit = false, enforceFloor = true) {
   const price = assessServicePrice(s, { noProfit, enforceFloor });
   // Any status that cannot be ordered is hidden: invalid/unorderable prices, and
   // the no-loss gate's blocked (cost missing or stale) and below_minimum statuses.
-  if (['invalid', 'unorderable', 'blocked', 'below_minimum'].includes(price.status)) {
-    return { bucket: VISIBILITY.HIDDEN_INVALID_PRICE, categoryId: null, reason: price.reason };
-  }
+  // Customers see every service the admin has not hidden on purpose. One that cannot be
+  // ordered right now (price invalid, supplier cost missing or stale, below the minimum
+  // margin) is still LISTED, marked orderable:false; the order and quote endpoints keep
+  // refusing it, so nothing unsafe can be sold.
+  const blocked = ['invalid', 'unorderable', 'blocked', 'below_minimum'].includes(price.status);
   return {
     bucket: VISIBILITY.VISIBLE,
     categoryId,
-    reason: price.status === 'review' ? price.reason : '',
+    orderable: !blocked,
+    reason: blocked ? price.reason : (price.status === 'review' ? price.reason : ''),
   };
 }
 
@@ -140,12 +143,12 @@ export function buildClientCatalog({ categories, allCategories, services, provid
     counts[c.bucket]++;
     if (c.bucket !== VISIBILITY.VISIBLE) continue;
     if (c.categoryId === UNCATEGORIZED_ID) {
-      const orphan = { ...mapClientService(s, noProfit), category_id: UNCATEGORIZED_ID, source_category_id: s.category_id };
+      const orphan = { ...mapClientService(s, noProfit), category_id: UNCATEGORIZED_ID, source_category_id: s.category_id, orderable: c.orderable !== false };
       orphanServices.push(orphan);
       visibleById.set(s.id, orphan);
       continue;
     }
-    const mapped = { ...mapClientService(s, noProfit), category_id: c.categoryId };
+    const mapped = { ...mapClientService(s, noProfit), category_id: c.categoryId, orderable: c.orderable !== false };
     if (!servicesByCat.has(c.categoryId)) servicesByCat.set(c.categoryId, []);
     servicesByCat.get(c.categoryId).push(mapped);
     visibleById.set(s.id, mapped);
