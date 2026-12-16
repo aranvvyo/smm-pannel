@@ -37,6 +37,7 @@ import adminSettingsRoutes from './routes/admin.settings.js';
 import adminBackupRoutes from './routes/admin.backup.js';
 import adminRefundCandidateRoutes from './routes/admin.refundCandidates.js';
 import adminPricingRoutes from './routes/admin.pricing.js';
+import currencyRatesRoutes from './routes/currencyRates.js';
 import adminDiscordLogsRoutes from './routes/admin.discordLogs.js';
 import { setSecurityListener } from './middleware/auth.js';
 import { onSecurityEvent, startDiscordWorker } from './lib/discordLogs.js';
@@ -112,6 +113,7 @@ app.use('/api/orders', clientOrderRoutes);
 // wallet router so /api/deposits/inr is never captured by the wallet
 // router's GET /deposits/:id. (Previously never mounted at all: every
 // request fell through to the catch-all and returned "Not found.")
+app.use('/api/currency-rates', currencyRatesRoutes);
 app.use('/api/deposit-status', depositStatusRoutes);   // public, read-only banner state
 app.use('/api/deposits/inr', clientInrDepositRoutes);
 app.use('/api', clientWalletRoutes);        // /api/wallet, /api/deposits, /api/cryptos

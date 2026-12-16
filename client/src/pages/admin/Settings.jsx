@@ -28,6 +28,7 @@ export default function AdminSettings() {
     try {
       const body = {
         exchange_rate: Number(s.exchange_rate),
+        eur_inr_rate: String(s.eur_inr_rate ?? ''),
         deposit_timeout_hours: Number(s.deposit_timeout_hours),
         demo_auto_confirm: String(s.demo_auto_confirm),
         demo_confirm_seconds: Number(s.demo_confirm_seconds),
@@ -150,6 +151,12 @@ export default function AdminSettings() {
         <input className="input" type="number" min="1" value={s.exchange_rate} onChange={setNum('exchange_rate')} />
         <p className="faint" style={{ fontSize: '0.85rem', marginTop: 6 }}>
           Deposits are made in USD and credited in INR. Current: <b style={{ color: 'var(--text)' }}>1 USD = ₹{inrPerUsd.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</b>
+        </p>
+
+        <label className="label">EUR to INR display rate (optional)</label>
+        <input className="input" type="number" min="1" step="0.01" placeholder="Leave empty to use USD rate × 1.08" value={s.eur_inr_rate ?? ''} onChange={setNum('eur_inr_rate')} />
+        <p className="faint" style={{ fontSize: '0.85rem', marginTop: 6 }}>
+          Used only to show customers prices in € when they pick it. Charges and wallets stay in INR. 1 EUR = ₹{Number(s.eur_inr_rate || inrPerUsd * 1.08).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
         </p>
 
         <label className="label">Deposit invoice timeout (hours)</label>

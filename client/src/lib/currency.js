@@ -1,0 +1,43 @@
+// Display-only currency for customers (INR / USD / EUR). The wallet, prices and
+// every charge stay in INR on the server; this only changes how amounts are shown.
+export const CURRENCIES = {
+  INR: { symbol: '₹', locale: 'en-IN', label: '₹ INR' },
+  USD: { symbol: '$', locale: 'en-US', label: '$ USD' },
+  EUR: { symbol: '€', locale: 'de-DE', label: '€ EUR' },
+};
+const KEY = 'instasmm_currency';
+let current = 'INR';
+let active = false;            // only the customer area turns conversion on
+let rates = { USD: 0, EUR: 0 }; // INR per 1 unit
+let version = 0;
+const subs = new Set();
+export const subscribeCurrency = (f) => { subs.add(f); return () => subs.delete(f); };
+export const currencyVersion = () => version;
+const emit = () => { version += 1; subs.forEach((f) => f()); };
+
+try { const v = localStorage.getItem(KEY); if (v && CURRENCIES[v]) current = v; } catch { /* storage unavailable */ }
+
+export const getCurrency = () => current;
+export function setCurrency(code) {
+  if (!CURRENCIES[code]) return;
+  current = code;
+  try { localStorage.setItem(KEY, code); } catch { /* ignore */ }
+  emit();
+}
+export function setCurrencyActive(on) { if (active !== on) { active = on; emit(); } }
+export function setRates(r) {
+  const next = { USD: Number(r?.USD) || 0, EUR: Number(r?.EUR) || 0 };
+  if (next.USD !== rates.USD || next.EUR !== rates.EUR) { rates = next; emit(); }
+}
+
+// Returns a formatted string in the chosen currency, or null when the amount should stay in INR.
+export function convertPaise(paise, digits = 2) {
+  if (!active || current === 'INR') return null;
+  const rate = rates[current];
+  if (!rate) return null; // rate not loaded yet: keep showing INR rather than a wrong number
+  const n = Number(paise);
+  const value = (Number.isFinite(n) ? n / 100 : 0) / rate;
+  const { symbol, locale } = CURRENCIES[current];
+  return (value < 0 ? '-' : '') + symbol + Math.abs(value).toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+

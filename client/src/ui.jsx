@@ -3,7 +3,19 @@ import { useState, useEffect, useCallback, createContext, useContext, useId } fr
 
 // Negative amounts put the minus before the symbol ("-₹500.00"), matching the
 // server formatter; a null/undefined value renders as zero instead of "₹NaN".
+import { convertPaise } from './lib/currency.js';
+
+// Always rupees. Use for anything the customer actually pays or must match a UPI app.
+export const fmtInrExact = (paise, digits = 2) => {
+  const n = Number(paise);
+  const value = Number.isFinite(n) ? n / 100 : 0;
+  return (value < 0 ? '-' : '') + '₹' + Math.abs(value).toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+};
+
+// Customer-facing amounts follow the chosen display currency (₹ by default).
 export const fmtInr = (paise, digits = 2) => {
+  const converted = convertPaise(paise, digits);
+  if (converted !== null) return converted;
   const n = Number(paise);
   const value = Number.isFinite(n) ? n / 100 : 0;
   return (value < 0 ? '-' : '') + '₹' + Math.abs(value).toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits });

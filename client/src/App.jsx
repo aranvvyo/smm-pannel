@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext.jsx';
 import { ToastProvider, Spinner } from './ui.jsx';
@@ -5,6 +6,9 @@ import { Layout, Navbar } from './components/Layout.jsx';
 import RocketCursor from './components/RocketCursor.jsx';
 import ScrollToTop from './components/ScrollToTop.jsx';
 import { SeoManager } from './lib/seo.js';
+import { setCurrencyActive, setRates } from './lib/currency.js';
+import { useCurrency } from './lib/useCurrency.js';
+import { get } from './api.js';
 
 import Landing from './pages/landing/Landing.jsx';
 import Login from './pages/auth/Login.jsx';
@@ -129,10 +133,16 @@ function ClientShell() {
     ['/notifications', 'Notifications'],
     ['/profile', 'Profile'],
   ];
+  const currency = useCurrency();
+  useEffect(() => {
+    setCurrencyActive(true);
+    get('/api/currency-rates').then((d) => setRates(d.inr_per)).catch(() => { /* stay in INR */ });
+    return () => setCurrencyActive(false);
+  }, []);
   return (
     <Layout>
       <Navbar links={links} wallet={user?.wallet_inr} />
-      <main className="container page client-main"><Outlet /></main>
+      <main className="container page client-main" key={currency}><Outlet /></main>
       <DiscordSupportFab />
     </Layout>
   );

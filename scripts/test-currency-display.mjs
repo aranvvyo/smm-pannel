@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+const C = await import('../client/src/lib/currency.js');
+const { fmtRatePer1k } = await import('../client/src/lib/serviceFormat.js');
+let p=0,f=0; const t=(n,fn)=>{try{fn();p++;console.log('PASS  '+n)}catch(e){f++;console.log('FAIL  '+n+'\n  '+e.message.split('\n')[0])}};
+t('inactive (admin) never converts', () => { C.setRates({USD:100,EUR:110}); C.setCurrency('USD'); assert.equal(C.convertPaise(10000), null); });
+t('USD conversion', () => { C.setCurrencyActive(true); assert.equal(C.convertPaise(10000), '$1.00'); });
+t('EUR conversion', () => { C.setCurrency('EUR'); assert.match(C.convertPaise(11000), /^€\s?1[,.]00$/); });
+t('missing rate falls back to INR', () => { C.setRates({USD:0,EUR:0}); assert.equal(C.convertPaise(10000), null); });
+t('INR passthrough', () => { C.setRates({USD:100,EUR:110}); C.setCurrency('INR'); assert.equal(C.convertPaise(10000), null); assert.match(fmtRatePer1k(50), /^₹50\.00$/); });
+t('rate per 1k in USD', () => { C.setCurrency('USD'); assert.equal(fmtRatePer1k(50), '$0.50'); });
+console.log(`${p} passed, ${f} failed`); process.exit(f?1:0);

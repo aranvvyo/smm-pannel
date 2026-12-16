@@ -55,7 +55,7 @@ r.post('/', (req, res) => {
     'global_markup_type', 'global_markup_value',
     // Our own support channels (Task 9) — never supplier contact data.
     'support_email', 'support_whatsapp', 'support_telegram', 'support_phone', 'support_discord_user_id',
-    UPI_SETTING_KEY,
+    UPI_SETTING_KEY, 'eur_inr_rate',
     ...APIRONE_KEYS,
     ...NOTICE_SETTING_KEYS,
   ];
@@ -77,6 +77,14 @@ r.post('/', (req, res) => {
       if (v && !isValidUpiId(v)) return sendErr(res, 400, 'That is not a valid UPI ID. It looks like name@bank.');
       setSetting(key, v);
       logSecurity(req.user.id, req.user.email, 'inr_upi_id_changed', req.ip, v ? `Receiving UPI ID set to ${v}` : 'Receiving UPI ID reset to the default');
+      changed++;
+      continue;
+    }
+    if (key === 'eur_inr_rate') {
+      const raw = String(body[key] ?? '').trim();
+      const n = Number(raw);
+      if (raw && (!Number.isFinite(n) || n < 1 || n > 100000)) return sendErr(res, 400, 'EUR rate must be a number of at least 1 (INR per 1 EUR), or empty to use the default.');
+      setSetting(key, raw ? n : '');
       changed++;
       continue;
     }

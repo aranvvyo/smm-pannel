@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { get, post } from '../../api.js';
-import { useToast, fmtInr, Icon, timeAgo } from '../../ui.jsx';
+import { useToast, fmtInrExact as fmtInr, Icon, timeAgo } from '../../ui.jsx';
 import {
   SURCHARGE_BPS, INR_MIN_CREDIT_PAISE, inrCreditPaise, inrSurchargePaise, inrTotalPaise, depositErrorMessage,
 } from '../../lib/inrPayments.js';

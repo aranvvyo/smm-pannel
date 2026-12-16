@@ -4,6 +4,8 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { usePoll, useToast, fmtInr, Icon, ThemeToggle, ThemeMenuItem } from '../ui.jsx';
 import { get } from '../api.js';
 import { LogoMark } from './Logo.jsx';
+import { setCurrency, CURRENCIES } from '../lib/currency.js';
+import { useCurrency } from '../lib/useCurrency.js';
 
 export function Layout({ children }) {
   return (
@@ -120,6 +122,7 @@ export function Navbar({ links = [], wallet = null, admin = false }) {
     nav(admin ? '/admin/login' : '/');
   };
 
+  const currency = useCurrency();
   const closeMobile = () => setMobileOpen(false);
 
   const avatarChar = (user?.name || user?.email || 'U').charAt(0).toUpperCase();
@@ -147,6 +150,13 @@ export function Navbar({ links = [], wallet = null, admin = false }) {
           )}
 
           <div className="nav-actions">
+            {!admin && user && (
+              <select className="input" value={currency} onChange={(e) => setCurrency(e.target.value)}
+                aria-label="Display currency" title="Display currency (charges stay in INR)"
+                style={{ width: 'auto', padding: '4px 8px', height: 34, fontSize: '0.85rem' }}>
+                {Object.entries(CURRENCIES).map(([code, c]) => <option key={code} value={code}>{c.label}</option>)}
+              </select>
+            )}
             <ThemeToggle />
             {wallet != null && (
               <span className="badge badge-success hide-mobile" title="Available balance (INR)">
