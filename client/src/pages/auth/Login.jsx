@@ -1,77 +1,116 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
-import { useToast, Icon } from '../../ui.jsx';
-import AuthShell from '../../components/AuthShell.jsx';
+import { useToast } from '../../ui.jsx';
+import AuthLayout, {
+  AuthField, FormAlert, PasswordToggle, PlatformRow, focusFirstInvalid,
+} from './AuthLayout.jsx';
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export default function Login({ admin = false }) {
-  const { login, adminLogin } = useAuth();
+  const { login } = useAuth();
   const nav = useNavigate();
   const toast = useToast();
+  const formRef = useRef(null);
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
+  const [errors, setErrors] = useState({});
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const clear = (key) => {
+    setErrors((prev) => (prev[key] ? { ...prev, [key]: '' } : prev));
+    setErr('');
+  };
+
   const submit = async (e) => {
     e.preventDefault();
-    setErr(''); setBusy(true);
+    if (busy) return;
+
+    const cleanEmail = email.trim();
+    const next = {};
+    if (!cleanEmail) next.email = 'Enter your email address.';
+    else if (!EMAIL_RE.test(cleanEmail)) next.email = 'Enter a valid email address.';
+    if (!password) next.password = 'Enter your password.';
+
+    setErrors(next);
+    if (Object.keys(next).some((key) => next[key])) {
+      setErr('');
+      focusFirstInvalid(formRef.current);
+      return;
+    }
+
+    setErr('');
+    setBusy(true);
     try {
-      const fn = admin ? adminLogin : login;
-      const user = await fn(email, password);
-      toast(admin ? 'Welcome back, Admin.' : 'Signed in successfully.', 'success');
+      const user = await login(cleanEmail, password);
+      toast('Signed in successfully.', 'success');
       nav(admin || user?.role === 'admin' ? '/admin' : '/dashboard');
     } catch (x) {
-      setErr(x.message);
+      setErr(x?.message || 'Could not sign in. Check your connection and try again.');
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <AuthShell
-      heading={admin ? 'Admin Portal' : 'Welcome back'}
-      sub={admin ? 'Restricted. Admin credentials only.' : 'Sign in to continue boosting.'}
-    >
-      <form className="auth-form" onSubmit={submit}>
-        {admin && (
-          <div className="badge badge-warn" style={{ marginBottom: 12 }}>
-            <span className="dot" style={{ background: 'var(--warn)' }} /> Authorized personnel only
-          </div>
-        )}
+    <AuthLayout mode="login">
+      <header className="auth__head">
+        <h2>Welcome back.</h2>
+        <p>Sign in to your InstaSMM account to manage orders and your wallet.</p>
+      </header>
 
-        <label className="label">Email</label>
-        <input className="input" type="email" autoComplete="username"
-          value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" required />
+      <PlatformRow />
 
-        <label className="label">Password</label>
-        <div className="pw-shell">
-          <input className="input pw-input" type={showPw ? 'text' : 'password'} autoComplete="current-password"
-            value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" required />
-          <button type="button" className="pw-toggle" onClick={() => setShowPw((v) => !v)}
-            aria-label={showPw ? 'Hide password' : 'Show password'}>
-            <Icon name={showPw ? 'eyeOff' : 'eye'} size={17} stroke={1.8} />
-          </button>
-        </div>
+      <form className="form" ref={formRef} onSubmit={submit} noValidate>
+        <AuthField
+          id="loginEmail"
+          label="Email address"
+          type="email"
+          value={email}
+          onChange={(e) => { setEmail(e.target.value); clear('email'); }}
+          error={errors.email}
+          icon="mail"
+          autoComplete="email"
+          inputMode="email"
+        />
 
-        {err && <div className="field-error"><Icon name="alert" size={15} /> {err}</div>}
+        <AuthField
+          id="loginPassword"
+          label="Password"
+          type={showPw ? 'text' : 'password'}
+          value={password}
+          onChange={(e) => { setPassword(e.target.value); clear('password'); }}
+          error={errors.password}
+          icon="lock"
+          autoComplete="current-password"
+          right={<PasswordToggle shown={showPw} onToggle={() => setShowPw((v) => !v)} />}
+        />
 
-        <button className="btn btn-primary" style={{ width: '100%', marginTop: 20 }} disabled={busy}>
-          {busy ? 'Signing in…' : admin ? 'Sign in to Admin' : 'Sign In'}
+        <FormAlert message={err} />
+
+        <button
+          className={`btn-primary${busy ? ' is-loading' : ''}`}
+          type="submit"
+          disabled={busy}
+          aria-busy={busy}
+        >
+          <span className="btn-primary__label">{busy ? 'Signing in…' : 'Sign in to dashboard'}</span>
+          <span className="btn-primary__spinner" aria-hidden="true" />
+          {!busy && (
+            <svg className="btn-primary__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
+          )}
         </button>
-
-        {!admin && (
-          <p className="muted" style={{ textAlign: 'center', marginTop: 14, fontSize: '0.92rem' }}>
-            New here? <Link to="/signup">Create an account</Link>
-          </p>
-        )}
-        {admin && (
-          <p className="muted" style={{ textAlign: 'center', marginTop: 18, fontSize: '0.85rem' }}>
-            <Link to="/"><Icon name="arrowLeft" size={14} stroke={2.2} style={{ verticalAlign: '-2px' }} /> Back to site</Link>
-          </p>
-        )}
       </form>
-    </AuthShell>
+
+      <p className="auth__switch">
+        New to InstaSMM? <Link className="link link--strong" to="/signup">Create an account</Link>
+      </p>
+    </AuthLayout>
   );
 }
