@@ -290,6 +290,7 @@ export function fmtTime(ms) {
   if (!Number.isFinite(Number(ms))) return 'Not available';
   return `${new Intl.DateTimeFormat('en-IN', { timeZone: BRAND_TZ, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(Number(ms)))} IST`;
 }
+const AUTHOR = { name: 'InstaSMM' };
 const clip = (s, n = 1000) => String(s ?? '').slice(0, n);
 const field = (name, value, inline = false) => ({ name: clip(name, 256), value: clip(value || '—', 1024), inline });
 
@@ -309,7 +310,9 @@ export function maskEmail(email) {
 // ---- embeds (pure; every field is an explicit whitelisted value) ------------
 export function buildOrderCreatedEmbed(p) {
   return {
+    author: AUTHOR,
     title: '🟢 New order placed',
+    description: `**${clip(p.service_name, 120)}** × ${p.quantity} for **${fmtInr(p.charged_inr)}**`,
     color: COLORS.ok,
     fields: [
       field('Order ID', p.order_ref, true),
@@ -499,7 +502,9 @@ export function enqueueOrderCreated(db, orderId, now = Date.now()) {
 // credits anything: verification stays a manual admin step.
 export function buildInrClaimEmbed(p) {
   return {
+    author: AUTHOR,
     title: '💸 INR payment claimed: check your UPI app',
+    description: `Customer says they paid **${fmtInr(p.total_paise)}**. Look for note **${clip(p.order_id || 'n/a', 60)}** in your UPI app.`,
     color: COLORS.warn,
     fields: [
       field('Deposit #', String(p.deposit_id), true),
@@ -549,7 +554,9 @@ export function buildInrDecisionEmbed(p) {
   if (p.note) fields.push(field('Note', p.note, false));
   fields.push(field('Updated', fmtTime(p.at), false));
   return {
+    author: AUTHOR,
     title: p.title,
+    description: clip(p.result, 300),
     color: p.color,
     fields,
     footer: { text: 'InstaSMM · INR payment confirmations' },
