@@ -40,30 +40,32 @@ const PALETTES = {
     haloOpacity: 0.46,
   },
   light: {
-    bg: 0xd2ded8,
-    wall: 0xbccbc4,
-    wallRim: 0xe3ebe7,
-    drum: 0xa9b6b1,
-    brushed: 0xe7edea,
-    chrome: 0xf8fbfa,
-    rim: 0xcdd7d3,
-    dark: 0x5e6d68,
-    accent: 0x0f9d77,
-    accentCss: '#0f9d77',
-    tunnel: 0xd5e2dc,
-    keyLight: 0xffffff,
-    fill: 0x7fdec1,
-    hemiSky: 0xffffff,
-    hemiGround: 0x95aaa1,
-    keyIntensity: 2.45,
-    fillIntensity: 1.0,
-    hemiIntensity: 0.62,
-    envIntensity: 1.05,
-    exposure: 1.0,
-    dustColor: 0x2f7c66,
-    dustOpacity: 0.24,
+    // Pale chamber, heavy gunmetal door: the steel stays dark and readable
+    // against the light backdrop instead of washing out to white.
+    bg: 0xc4d1cb,
+    wall: 0x8d9d97,
+    wallRim: 0xcdd9d4,
+    drum: 0x3d4844,
+    brushed: 0x8b9893,
+    chrome: 0xeef4f1,
+    rim: 0x6a7772,
+    dark: 0x2a3431,
+    accent: 0x0e8f6c,
+    accentCss: '#0e8f6c',
+    tunnel: 0x94a39d,
+    keyLight: 0xf4fbff,
+    fill: 0x58cfa9,
+    hemiSky: 0xf0f7f4,
+    hemiGround: 0x56645e,
+    keyIntensity: 1.78,
+    fillIntensity: 0.66,
+    hemiIntensity: 0.42,
+    envIntensity: 0.8,
+    exposure: 0.92,
+    dustColor: 0x2f6f5c,
+    dustOpacity: 0.22,
     dustBlending: THREE.NormalBlending,
-    haloOpacity: 0.3,
+    haloOpacity: 0.26,
   },
 };
 
@@ -117,10 +119,10 @@ function makeFaceTexture(theme, size) {
     base.addColorStop(0.68, '#1b2321');
     base.addColorStop(1, '#0e1412');
   } else {
-    base.addColorStop(0, '#ffffff');
-    base.addColorStop(0.28, '#e3eae7');
-    base.addColorStop(0.66, '#b8c5c0');
-    base.addColorStop(1, '#8c9b95');
+    base.addColorStop(0, '#c3cec9');
+    base.addColorStop(0.28, '#9ba8a3');
+    base.addColorStop(0.66, '#687570');
+    base.addColorStop(1, '#434e4a');
   }
   g.fillStyle = base;
   g.fillRect(0, 0, s, s);
@@ -258,12 +260,12 @@ function makeBackTexture(theme, size = 512) {
   const g = c.getContext('2d');
   const cx = size / 2;
   const dark = theme === 'dark';
-  g.fillStyle = dark ? '#0d1211' : '#6f7f79';
+  g.fillStyle = dark ? '#0d1211' : '#3e4a46';
   g.fillRect(0, 0, size, size);
   const grd = g.createRadialGradient(cx, cx, size * 0.05, cx, cx, size * 0.52);
-  grd.addColorStop(0, dark ? '#2c3633' : '#b9c5c0');
-  grd.addColorStop(0.7, dark ? '#141b19' : '#8b9a94');
-  grd.addColorStop(1, dark ? '#070a09' : '#5e6e68');
+  grd.addColorStop(0, dark ? '#2c3633' : '#8d9a95');
+  grd.addColorStop(0.7, dark ? '#141b19' : '#5e6b66');
+  grd.addColorStop(1, dark ? '#070a09' : '#333f3b');
   g.fillStyle = grd;
   g.fillRect(0, 0, size, size);
   g.strokeStyle = dark ? 'rgba(210,235,226,0.14)' : 'rgba(255,255,255,0.2)';
