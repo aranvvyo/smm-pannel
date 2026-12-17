@@ -2828,3 +2828,37 @@ td.mono, .card-value, .su-total b { font-variant-numeric: tabular-nums; }
 [data-theme="light"] .client-shell .nav { background: var(--nav-bg); }
 .client-shell .nav { background: rgba(10, 10, 10, 0.78); }
 [data-theme="light"] .client-shell .nav { background: var(--nav-bg); }
+
+/* ---------- Client backdrop fix + richer tones ----------
+   .anime-page paints a flat var(--bg); inside the signed-in shell that drew a
+   hard-edged black rectangle over the backdrop in dark mode. Let it through. */
+.client-main .anime-page, .client-main .page-wrap { background: transparent; }
+
+/* Dark: deep green-slate instead of flat black, with visible light pools. */
+.client-bg {
+  background:
+    radial-gradient(70vmax 50vmax at 8% -8%, rgba(16, 185, 129, 0.24), transparent 62%),
+    radial-gradient(56vmax 44vmax at 96% 12%, rgba(99, 102, 241, 0.16), transparent 62%),
+    radial-gradient(80vmax 52vmax at 48% 115%, rgba(16, 185, 129, 0.16), transparent 66%),
+    linear-gradient(180deg, #0d1512 0%, #0a0f0d 46%, #090b0b 100%);
+}
+.client-bg::after { background: radial-gradient(ellipse 130% 95% at 50% 38%, transparent 62%, rgba(0, 0, 0, 0.22) 100%); }
+.client-bg::before { background-image: radial-gradient(rgba(190, 255, 232, 0.10) 1px, transparent 1.2px); }
+
+/* Light: a clearly tinted mint-to-lavender wash so the theme visibly differs from flat paper. */
+[data-theme="light"] .client-bg {
+  background:
+    radial-gradient(70vmax 50vmax at 8% -8%, rgba(18, 169, 125, 0.30), transparent 62%),
+    radial-gradient(56vmax 44vmax at 96% 12%, rgba(99, 102, 241, 0.20), transparent 62%),
+    radial-gradient(80vmax 52vmax at 48% 115%, rgba(18, 169, 125, 0.22), transparent 66%),
+    linear-gradient(180deg, #e6f1ec 0%, #e9eae6 46%, #e4e6ef 100%);
+}
+[data-theme="light"] .client-bg::before { background-image: radial-gradient(rgba(10, 90, 70, 0.16) 1px, transparent 1.2px); }
+[data-theme="light"] .client-bg::after { background: radial-gradient(ellipse 130% 95% at 50% 38%, transparent 66%, rgba(40, 60, 52, 0.07) 100%); }
+[data-theme="light"] .client-bg__orb--a { background: radial-gradient(circle, rgba(18, 169, 125, 0.30) 0%, rgba(18, 169, 125, 0.10) 42%, transparent 68%); }
+[data-theme="light"] .client-bg__orb--b { background: radial-gradient(circle, rgba(99, 102, 241, 0.22) 0%, rgba(56, 189, 248, 0.09) 42%, transparent 68%); }
+.client-bg__orb--a { background: radial-gradient(circle, rgba(16, 185, 129, 0.26) 0%, rgba(16, 185, 129, 0.08) 42%, transparent 68%); }
+
+/* Bottom tab bar: solid enough that cards never show through it. */
+.client-shell .bottom-tabs { background: rgba(12, 14, 13, 0.97); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+[data-theme="light"] .client-shell .bottom-tabs { background: rgba(240, 242, 238, 0.97); }
