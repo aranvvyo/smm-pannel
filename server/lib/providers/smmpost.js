@@ -62,7 +62,7 @@ async function fetchJSON(apiUrl, apiKey, form) {
   if (data && data.error) {
     const msg = sanitizeError(String(data.error).slice(0, 240), apiKey);
     if (res.status >= 500) throw supplierError(msg, 'unknown', 'http_5xx');
-    const funds = /balance|funds|insufficient|credit/i.test(msg);
+    const funds = /balance|funds|insufficient|credit|not enough/i.test(msg);
     throw supplierError(msg, 'rejected', funds ? 'insufficient_supplier_funds' : 'provider_rejected');
   }
   if (res.status >= 500) throw supplierError(`Provider returned HTTP ${res.status}`, 'unknown', 'http_5xx');
@@ -187,6 +187,19 @@ function factory(row) {
         if (v !== undefined && v !== null && v !== '') form[k] = v;
       }
       const data = await fetchJSON(apiUrl, apiKey, form);
+      // Some panels refuse an order with HTTP 200 and a message instead of an `error`
+      // field, for example {"message":"Not enough funds"}. With no order id in the reply, that
+      // is a definite refusal, not an unknown outcome, so it must not be held as "Verifying".
+      const hasId = data && (data.order || data.order_refference || data.order_reference || data.id);
+      if (!hasId && data && typeof data === 'object') {
+        const raw = data.error ?? data.message ?? data.msg ?? data.detail ?? (Array.isArray(data.errors) ? data.errors.join(' ') : data.errors);
+        const looksLikeError = String(data.status ?? '').toLowerCase() === 'error' || data.success === false || (raw && !/^(ok|success)$/i.test(String(raw)));
+        if (raw && looksLikeError) {
+          const msg = sanitizeError(String(raw).slice(0, 240), apiKey);
+          const funds = /balance|funds|insufficient|credit|not enough|low/i.test(msg);
+          throw supplierError(msg, 'rejected', funds ? 'insufficient_supplier_funds' : 'provider_rejected');
+        }
+      }
       // Providers return the order as `order` or `order_refference` (SMM v2
       // spelling) or `order_reference`. Any of them is the idempotency key.
       return {

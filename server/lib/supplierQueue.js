@@ -14,8 +14,9 @@ import { settleAccepted, settleRejected, markAmbiguous, classifyProviderFailure,
 import { createAdapter } from './provider.js';
 
 const MIN = 60_000;
-// Retry gaps while the supplier stays unfunded: 2, 5, 10, 20, then 30 minutes.
-const BACKOFF = [2, 5, 10, 20, 30].map((m) => m * MIN);
+// Retry gaps while the supplier stays unfunded: 1, 2, 5, 10, then 15 minutes. A top-up is
+// noticed sooner than that: see wakeFundedProviders.
+const BACKOFF = [1, 2, 5, 10, 15].map((m) => m * MIN);
 export const QUEUE_BATCH = 5;
 
 export function nextAttemptAt(attempts, now) {
@@ -45,6 +46,34 @@ export function queueOrderForSupplier(db, { orderId, providerId, providerService
 
 let running = false;
 
+// Waiting orders of one supplier become due right now. Returns how many.
+export function wakeProviderQueue(db, providerId, now = Date.now()) {
+  return db.prepare(`UPDATE supplier_queue SET next_attempt_at=?, updated_at=? WHERE provider_id=? AND status='waiting' AND next_attempt_at > ?`)
+    .run(now, now, providerId, now).changes;
+}
+
+// Looks at the balance of every supplier that has waiting orders (at most once a minute each)
+// and, when it is above zero again, makes those orders due immediately. This is what removes the
+// "add funds, then press Refresh" step: the next ticker pass resubmits them.
+const lastBalanceCheck = new Map();
+export const BALANCE_CHECK_MS = 60_000;
+export async function wakeFundedProviders({ db, now = Date.now(), adapterFor = createAdapter } = {}) {
+  const rows = db.prepare(`SELECT DISTINCT provider_id FROM supplier_queue WHERE status='waiting' AND next_attempt_at > ?`).all(now);
+  let woken = 0;
+  for (const { provider_id: pid } of rows) {
+    if (now - (lastBalanceCheck.get(pid) || 0) < BALANCE_CHECK_MS) continue;
+    lastBalanceCheck.set(pid, now);
+    try {
+      const provider = db.prepare('SELECT * FROM providers WHERE id=? AND active=1').get(pid);
+      if (!provider) continue;
+      const out = await adapterFor(provider.adapter, provider).balance();
+      const balance = Number(out?.balance ?? out);
+      if (Number.isFinite(balance) && balance > 0) woken += wakeProviderQueue(db, pid, now);
+    } catch { /* supplier unreachable: the normal backoff continues */ }
+  }
+  return woken;
+}
+
 // One pass over the due queue. Each order gets at most one supplier attempt per
 // pass, and a claim guards against two passes (or an admin action) acting at once.
 export async function processSupplierQueue({ db, now = Date.now(), adapterFor = createAdapter, limit = QUEUE_BATCH } = {}) {
@@ -52,6 +81,7 @@ export async function processSupplierQueue({ db, now = Date.now(), adapterFor = 
   running = true;
   const report = { attempted: 0, done: 0, waiting: 0, failed: 0, held: 0 };
   try {
+    await wakeFundedProviders({ db, now, adapterFor });
     const due = db.prepare(
       `SELECT * FROM supplier_queue WHERE status='waiting' AND next_attempt_at <= ?
        ORDER BY next_attempt_at ASC, order_id ASC LIMIT ?`

@@ -41,7 +41,7 @@ registerProviderAdapter('queuefake', () => ({
   },
   async orderStatus() { statusCalls++; return { status: 'IN_PROGRESS' }; },
   async cancel() { return {}; },
-  async balance() { return { balance: 1000, currency: 'INR' }; },
+  async balance() { return { balance: mode === 'nofunds' ? 0 : 1000, currency: 'INR' }; },
 }));
 
 const db = getDb();
@@ -99,7 +99,7 @@ await ta('a pass before the retry time does not contact the supplier', async () 
   const t0 = Date.now();
   const r = await Q.processSupplierQueue({ db, now: t0 });
   assert.equal(r.attempted, 1, 'the first due attempt runs');
-  const again = await Q.processSupplierQueue({ db, now: t0 + 60_000 });
+  const again = await Q.processSupplierQueue({ db, now: t0 + 30_000 });
   assert.equal(again.attempted, 0, 'still inside the backoff window');
   assert.equal(placeCalls, before + 1);
 });
@@ -183,6 +183,48 @@ await ta('admin cancel refunds a queued order exactly once', async () => {
   const second = Q.cancelQueuedAndRefund({ db, admin, orderId: o.id });
   assert.equal(second.ok, false);
   assert.equal(refundsFor(o.id), 1, 'no second refund');
+});
+
+console.log('\nautomatic top-up detection');
+await ta('a top-up is noticed without any refresh: the waiting order is resubmitted by the next pass', async () => {
+  mode = 'nofunds';
+  const o = await placeOrder({ user: buyer, serviceId: svc, link: 'https://example.test/topup', quantity: 100 });
+  assert.equal(queueRow(o.id).status, 'waiting');
+  // Still unfunded: a pass does not wake it.
+  const r1 = await Q.processSupplierQueue({ db, now: Date.now() + 61_000 });
+  assert.equal(r1.done, 0);
+  mode = 'funded';
+  const calls = placeCalls;
+  const r2 = await Q.processSupplierQueue({ db, now: Date.now() + 130_000 }); // next balance check
+  assert.equal(r2.done >= 1, true, 'resubmitted after the top-up');
+  assert.equal(placeCalls, calls + 1, 'exactly one supplier call for it');
+  assert.equal(queueRow(o.id).status, 'done');
+  assert.notEqual(orderRow(o.order_ref).status, 'AMBIGUOUS');
+});
+await ta('Test Connection style wake makes waiting orders due at once', async () => {
+  mode = 'nofunds';
+  const o = await placeOrder({ user: buyer, serviceId: svc, link: 'https://example.test/wake', quantity: 100 });
+  db.prepare('UPDATE supplier_queue SET next_attempt_at=? WHERE order_id=?').run(Date.now() + 900_000, o.id); // deep in its backoff
+  assert.equal(Q.wakeProviderQueue(db, prov, Date.now() + 1000) >= 1, true);
+  mode = 'funded';
+  const r = await Q.processSupplierQueue({ db, now: Date.now() + 2000 });
+  assert.equal(r.done >= 1, true);
+  assert.equal(queueRow(o.id).status, 'done');
+});
+
+console.log('\nsupplier reply format');
+await ta('a 200 reply with only a funds message is an unfunded refusal, not Verifying', async () => {
+  await import(path.join(ROOT, 'server', 'lib', 'providers', 'smmpost.js'));
+  const { createAdapter } = await import(path.join(ROOT, 'server', 'lib', 'provider.js'));
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ status: 200, ok: true, text: async () => JSON.stringify({ message: 'Not enough funds in your balance' }) });
+  try {
+    const ad = createAdapter('smmpost', { api_url: 'https://supplier.example.test/api', api_key: 'k', currency: 'USD' });
+    let err = null;
+    try { await ad.placeOrder({ service: '1', link: 'https://x.test', quantity: 10 }); } catch (e) { err = e; }
+    assert.ok(err, 'must throw');
+    assert.equal(err.kind, 'rejected'); assert.equal(err.category, 'insufficient_supplier_funds');
+  } finally { globalThis.fetch = realFetch; }
 });
 
 console.log(`\nsupplier queue tests: ${passed} passed, ${failed} failed`);

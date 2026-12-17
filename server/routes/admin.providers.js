@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { getDb } from '../db.js';
 import { requireAdmin } from '../middleware/auth.js';
+import { wakeProviderQueue, processSupplierQueue } from '../lib/supplierQueue.js';
 import { createAdapter, maskedProvider } from '../lib/provider.js';
 import '../lib/providers/demo.js';
 import '../lib/providers/smmpost.js';
@@ -135,7 +136,13 @@ r.post('/:id/test', ah(async (req, res) => {
     const currency = String(out?.currency || p.currency || 'USD');
     db.prepare('UPDATE providers SET balance=?, currency=?, last_success_at=?, last_error=NULL, updated_at=? WHERE id=?')
       .run(balance, currency, Date.now(), Date.now(), p.id);
-    return res.json({ ok: true, balance, currency });
+    // A top-up is noticed here: orders waiting on this supplier are resubmitted right away.
+    let resubmitting = 0;
+    if (balance > 0) {
+      resubmitting = wakeProviderQueue(db, p.id);
+      if (resubmitting) processSupplierQueue({ db }).catch(() => {});
+    }
+    return res.json({ ok: true, balance, currency, resubmitting });
   } catch (e) {
     db.prepare('UPDATE providers SET last_error=?, updated_at=? WHERE id=?')
       .run(String(e.message).slice(0, 300), Date.now(), p.id);
