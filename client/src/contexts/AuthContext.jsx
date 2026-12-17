@@ -24,9 +24,11 @@ export function AuthProvider({ children }) {
 
   useEffect(() => { refresh(); }, [refresh]);
 
-  const login = async (email, password) => {
+  // `opts.deferUser` lets the login/signup screens finish their vault opening
+  // before React sees the user and redirects away from the form.
+  const login = async (email, password, opts = {}) => {
     const data = await post('/api/auth/login', { email, password });
-    setUser(data.user);
+    if (!opts.deferUser) setUser(data.user);
     return data.user;
   };
 
@@ -36,9 +38,9 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
-  const register = async (payload) => {
+  const register = async (payload, opts = {}) => {
     const data = await post('/api/auth/register', payload);
-    setUser(data.user);
+    if (!opts.deferUser) setUser(data.user);
     return data.user;
   };
 
@@ -62,6 +64,7 @@ export function AuthProvider({ children }) {
     logout,
     adminLogout,
     refresh,
+    setUser,
   };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
