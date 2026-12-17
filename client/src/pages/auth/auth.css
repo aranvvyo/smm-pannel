@@ -1,7 +1,7 @@
 /* InstaSMM auth screens — matches the site theme in light and dark.
    Everything is scoped under .smm-auth and every keyframe is prefixed smm-
-   so the rest of the panel is untouched. Motion is limited to transforms and
-   opacity, with no canvas, blur filter or backdrop-filter. */
+   so the rest of the panel is untouched. The vault and background use only
+   CSS 3D transforms and opacity (no canvas, blur filter or backdrop-filter). */
 
 .smm-auth {
   --ink: #171a1d;
@@ -30,7 +30,6 @@
   --ring-a: #0e9370;
   --ring-b: #0a6389;
   --ring-c: #12a97d;
-  --orbit-line: rgba(14, 147, 112, .22);
   --s1: #b3392f;
   --s2: #8f5f0b;
   --s3: #0a6389;
@@ -40,6 +39,52 @@
   --font-display: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --ease: cubic-bezier(.2, .8, .2, 1);
+
+  /* Vault + background palette (light) */
+  --laser: #0b8f6c;
+  --laser-soft: rgba(11, 143, 108, .4);
+  --laser-glow: rgba(14, 147, 112, .28);
+  --vault-metal-1: #f3f0e8;
+  --vault-metal-2: #c9c5ba;
+  --vault-metal-3: #8e8b81;
+  --vault-edge: rgba(20, 22, 24, .22);
+  --vault-band: rgba(20, 22, 24, .07);
+  --plate-a: rgba(255, 255, 255, .6);
+  --plate-b: rgba(120, 116, 105, .26);
+  --plate-c: rgba(255, 255, 255, .55);
+  --plate-d: rgba(92, 88, 78, .32);
+  --bolt-a: #ffffff;
+  --bolt-b: #b9b6ad;
+  --bolt-c: #5f5c55;
+  --frame-1: #e4e1d8;
+  --frame-2: #bdb9ae;
+  --frame-3: #8e8b82;
+  --frame-edge: rgba(255, 255, 255, .65);
+  --frame-groove: rgba(24, 26, 29, .16);
+  --vault-drop: rgba(28, 25, 20, .5);
+  --well-core: #f4fffa;
+  --well-mid: #c4ecd9;
+  --well-edge: #68b596;
+  --well-line: rgba(255, 255, 255, .72);
+  --core-a: #ffffff;
+  --core-b: #e3f3eb;
+  --core-line: rgba(14, 147, 112, .35);
+  --core-ring: rgba(14, 147, 112, .12);
+  --hub-a: #fbfaf6;
+  --hub-b: #cfcbc0;
+  --hub-c: #96938a;
+  --hub-edge: rgba(20, 22, 24, .3);
+  --hub-ring: rgba(20, 22, 24, .12);
+  --hub-key: #33383a;
+  --hud-bg: rgba(248, 247, 243, .95);
+  --halo: rgba(14, 147, 112, .24);
+  --halo-2: rgba(10, 99, 137, .1);
+  --ray: rgba(14, 147, 112, .16);
+  --beam-strong: rgba(14, 147, 112, .4);
+  --beam-soft: rgba(14, 147, 112, .16);
+  --floor-line: rgba(14, 147, 112, .16);
+  --floor-fade: rgba(234, 232, 226, .9);
+
   position: relative;
   isolation: isolate;
   min-height: 100vh;
@@ -84,13 +129,57 @@
   --ring-a: #1ec98a;
   --ring-b: #22d3ee;
   --ring-c: #3ddba0;
-  --orbit-line: rgba(255, 255, 255, .13);
   --s1: #f0897f;
   --s2: #e3b368;
   --s3: #79bcd9;
   --s4: #3ddba0;
   --card-shadow: inset 0 1px 0 rgba(255, 255, 255, .045), 0 28px 60px -34px rgba(0, 0, 0, .95);
   --float-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 24px 52px -26px rgba(0, 0, 0, .9);
+
+  /* Vault + background palette (dark) */
+  --laser: #5ef0bb;
+  --laser-soft: rgba(94, 240, 187, .4);
+  --laser-glow: rgba(30, 201, 138, .45);
+  --vault-metal-1: #343b39;
+  --vault-metal-2: #171c1b;
+  --vault-metal-3: #050706;
+  --vault-edge: rgba(255, 255, 255, .16);
+  --vault-band: rgba(0, 0, 0, .28);
+  --plate-a: rgba(255, 255, 255, .12);
+  --plate-b: rgba(0, 0, 0, .34);
+  --plate-c: rgba(255, 255, 255, .08);
+  --plate-d: rgba(0, 0, 0, .46);
+  --bolt-a: #b9c2be;
+  --bolt-b: #4c5653;
+  --bolt-c: #0b0e0e;
+  --frame-1: #2a3230;
+  --frame-2: #141918;
+  --frame-3: #070909;
+  --frame-edge: rgba(255, 255, 255, .12);
+  --frame-groove: rgba(255, 255, 255, .08);
+  --vault-drop: rgba(0, 0, 0, .95);
+  --well-core: #3ad79e;
+  --well-mid: #0a3328;
+  --well-edge: #020706;
+  --well-line: rgba(94, 240, 187, .35);
+  --core-a: #1e3a32;
+  --core-b: #0b1411;
+  --core-line: rgba(94, 240, 187, .5);
+  --core-ring: rgba(94, 240, 187, .12);
+  --hub-a: #3b4442;
+  --hub-b: #1a1f1e;
+  --hub-c: #0a0d0d;
+  --hub-edge: rgba(255, 255, 255, .24);
+  --hub-ring: rgba(0, 0, 0, .45);
+  --hub-key: #d7f5e8;
+  --hud-bg: rgba(20, 20, 20, .95);
+  --halo: rgba(30, 201, 138, .28);
+  --halo-2: rgba(34, 211, 238, .1);
+  --ray: rgba(94, 240, 187, .13);
+  --beam-strong: rgba(94, 240, 187, .5);
+  --beam-soft: rgba(30, 201, 138, .16);
+  --floor-line: rgba(30, 201, 138, .17);
+  --floor-fade: rgba(10, 10, 10, .92);
   color-scheme: dark;
 }
 
@@ -103,7 +192,7 @@
 [data-theme="dark"] .smm-auth ::selection { background: rgba(30, 201, 138, .28); color: #fff; }
 .smm-auth :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
 
-/* ---------- Background (static CSS only) ---------- */
+/* ---------- Background: static washes + slow 3D grid + light sweep ---------- */
 .smm-auth .bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
 .smm-auth .bg__wash {
   position: absolute; inset: 0;
@@ -123,6 +212,34 @@
   -webkit-mask-image: radial-gradient(ellipse 78% 66% at 28% 22%, #000 0%, transparent 78%);
   mask-image: radial-gradient(ellipse 78% 66% at 28% 22%, #000 0%, transparent 78%);
 }
+.smm-auth .bg__spiral {
+  position: absolute; right: -18vmin; top: -12vmin; width: 78vmin; aspect-ratio: 1;
+  border-radius: 50%; opacity: .9; will-change: transform;
+  background: conic-gradient(from 0deg, transparent 0 18%, var(--ray) 24%, transparent 31% 66%, rgba(10, 99, 137, .07) 74%, transparent 82%);
+  -webkit-mask-image: radial-gradient(circle, transparent 0 34%, #000 56%, transparent 82%);
+  mask-image: radial-gradient(circle, transparent 0 34%, #000 56%, transparent 82%);
+  animation: smm-spin 64s linear infinite;
+}
+.smm-auth .bg__floor {
+  position: absolute; left: -35%; right: -35%; bottom: -14%; height: 56%;
+  overflow: hidden; transform-origin: 50% 100%; transform: perspective(680px) rotateX(72deg);
+  background-image:
+    linear-gradient(var(--floor-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--floor-line) 1px, transparent 1px);
+  background-size: 74px 74px;
+  -webkit-mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, .55) 42%, transparent 92%);
+  mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, .55) 42%, transparent 92%);
+  opacity: .8;
+}
+.smm-auth .bg__floorTrack {
+  position: absolute; left: 0; right: 0; top: -74px; bottom: 0;
+  background-image:
+    linear-gradient(var(--floor-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--floor-line) 1px, transparent 1px);
+  background-size: 74px 74px;
+  will-change: transform;
+  animation: smm-floor 7.5s linear infinite;
+}
 
 /* ---------- Top bar ---------- */
 .smm-auth .topbar {
@@ -137,14 +254,22 @@
 .smm-auth .brand__tag { margin-left: 2px; padding-left: 12px; border-left: 1px solid var(--line-strong); color: var(--faint); font-size: 10px; font-weight: 600; letter-spacing: .14em; line-height: 1.5; text-transform: uppercase; }
 .smm-auth .topbar__actions { display: flex; align-items: center; gap: 10px; }
 
+.smm-auth .sound-toggle,
 .smm-auth .theme-toggle {
   display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
   width: 38px; height: 38px; border-radius: 10px; background: var(--surface);
   border: 1px solid var(--line); color: var(--muted); cursor: pointer;
   transition: color .15s ease, border-color .15s ease, background-color .15s ease;
 }
+.smm-auth .sound-toggle svg,
+.smm-auth .theme-toggle svg { width: 18px; height: 18px; display: block; }
+.smm-auth .sound-toggle:hover,
 .smm-auth .theme-toggle:hover { color: var(--ink); border-color: var(--line-strong); background: var(--surface); }
-@media (pointer: coarse) { .smm-auth .theme-toggle { min-width: 40px; min-height: 40px; } }
+.smm-auth .sound-toggle[data-on="true"] { color: var(--accent-2); border-color: rgba(14, 147, 112, .32); }
+[data-theme="dark"] .smm-auth .sound-toggle[data-on="true"] { border-color: rgba(30, 201, 138, .36); }
+@media (pointer: coarse) {
+  .smm-auth .sound-toggle, .smm-auth .theme-toggle { min-width: 40px; min-height: 40px; }
+}
 
 .smm-auth .status-pill {
   display: inline-flex; align-items: center; gap: 8px; height: 38px;
@@ -171,7 +296,7 @@
   padding: 6px 13px 6px 11px; border-radius: 999px;
   border: 1px solid rgba(14, 147, 112, .30); background: rgba(14, 147, 112, .10);
   color: var(--accent-2); font-size: 11.5px; font-weight: 700; letter-spacing: .015em;
-  line-height: 1.3; white-space: nowrap;
+  line-height: 1.3; white-space: nowrap; text-transform: none;
 }
 [data-theme="dark"] .smm-auth .eyebrow { background: rgba(255, 255, 255, .04); border-color: var(--line); color: var(--ink); }
 .smm-auth .eyebrow__dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-2); box-shadow: 0 0 0 3px rgba(14, 147, 112, .14); }
@@ -200,65 +325,259 @@
 }
 .smm-auth .footer__mid { color: var(--muted); }
 
-/* ---------- Growth emblem visual ---------- */
-.smm-auth .visual { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; min-width: 0; animation: smm-fadeIn .6s ease both .08s; }
-.smm-auth .stage { position: relative; width: min(100%, 560px); aspect-ratio: 1; display: grid; place-items: center; }
-.smm-auth .stage__glow {
-  position: absolute; inset: 4%; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(circle, rgba(14, 147, 112, .17) 0%, rgba(10, 99, 137, .08) 42%, transparent 70%);
+/* ---------- 3D vault visual ---------- */
+.smm-auth .visual {
+  position: relative; z-index: 2; display: flex; align-items: center; justify-content: center;
+  min-width: 0; opacity: 1; animation: smm-fadeIn .6s ease both .08s;
 }
-[data-theme="dark"] .smm-auth .stage__glow { background: radial-gradient(circle, rgba(30, 201, 138, .18) 0%, rgba(34, 211, 238, .06) 44%, transparent 70%); }
+.smm-auth .stage {
+  position: relative; width: min(100%, 540px); aspect-ratio: 1;
+  display: grid; place-items: center; perspective: 1200px;
+}
 
-.smm-auth .orb { position: relative; width: 80%; aspect-ratio: 1; display: grid; place-items: center; }
-.smm-auth .orb__ring {
-  position: absolute; border-radius: 50%; pointer-events: none;
-  -webkit-mask-image: radial-gradient(farthest-side, transparent calc(100% - var(--w, 2px)), #000 calc(100% - var(--w, 2px) + 1px));
-  mask-image: radial-gradient(farthest-side, transparent calc(100% - var(--w, 2px)), #000 calc(100% - var(--w, 2px) + 1px));
+/* Background rig behind the vault */
+.smm-auth .rig { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.smm-auth .rig__halo {
+  position: absolute; inset: 6%; border-radius: 50%; opacity: .62;
+  background: radial-gradient(circle at 50% 50%, var(--halo) 0%, var(--halo-2) 38%, transparent 68%);
+  transition: opacity .55s ease, transform .9s var(--ease);
 }
-.smm-auth .orb__ring--outer {
-  inset: 0; --w: 2px; opacity: .55; animation: smm-spin 40s linear infinite;
-  background: conic-gradient(from 210deg, transparent 0 8%, var(--ring-a) 16%, transparent 26%, transparent 46%, var(--ring-b) 56%, transparent 68%, transparent 84%, var(--ring-c) 92%, transparent 100%);
+.smm-auth .is-key .rig__halo { opacity: .82; }
+.smm-auth .is-open .rig__halo { opacity: 1; transform: scale(1.28); }
+.smm-auth .rig__rays {
+  position: absolute; inset: 2%; border-radius: 50%; opacity: .75; will-change: transform;
+  background: repeating-conic-gradient(from 0deg, transparent 0 9deg, var(--ray) 9deg 10deg, transparent 10deg 25deg);
+  -webkit-mask-image: radial-gradient(circle, transparent 0 33%, #000 46%, transparent 72%);
+  mask-image: radial-gradient(circle, transparent 0 33%, #000 46%, transparent 72%);
+  animation: smm-spin 72s linear infinite;
 }
-.smm-auth .orb__ring--inner {
-  inset: 9%; --w: 3px; opacity: .85; animation: smm-spin 26s linear infinite reverse;
-  background: conic-gradient(from 20deg, transparent 0, var(--ring-a) 40deg, transparent 95deg, transparent 130deg, var(--ring-c) 175deg, transparent 220deg, transparent 260deg, var(--ring-b) 305deg, transparent 350deg, transparent 360deg);
+.smm-auth .rig__ring {
+  position: absolute; left: 50%; top: 50%; width: 94%; aspect-ratio: 1; margin: -47% 0 0 -47%;
+  border-radius: 50%; opacity: .62; will-change: transform; pointer-events: none;
+  background: conic-gradient(from 0deg, transparent 0 26%, var(--ring-a) 44%, transparent 58% 100%);
+  -webkit-mask-image: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  mask-image: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
 }
-.smm-auth .orb__orbit { position: absolute; inset: 4%; border-radius: 50%; border: 1px solid var(--orbit-line); pointer-events: none; animation: smm-spin 22s linear infinite; }
-.smm-auth .orb__orbit i { position: absolute; top: 50%; left: -4px; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--accent-2); box-shadow: 0 0 0 4px rgba(14, 147, 112, .14); }
-[data-theme="dark"] .smm-auth .orb__orbit i { box-shadow: 0 0 0 4px rgba(30, 201, 138, .16); }
+.smm-auth .rig__ring--a { animation: smm-orbitA 19s linear infinite; }
+.smm-auth .rig__ring--b {
+  width: 88%; margin: -44% 0 0 -44%; opacity: .48;
+  background: conic-gradient(from 120deg, transparent 0 30%, var(--ring-b) 48%, transparent 62% 100%);
+  animation: smm-orbitB 25s linear infinite;
+}
+.smm-auth .rig__ring--c {
+  width: 100%; margin: -50% 0 0 -50%; opacity: .4;
+  background: conic-gradient(from 220deg, transparent 0 34%, var(--ring-c) 50%, transparent 64% 100%);
+  animation: smm-orbitC 31s linear infinite;
+}
+.smm-auth .rig__spark {
+  position: absolute; width: 5px; height: 5px; border-radius: 50%;
+  background: var(--laser); opacity: .55; will-change: transform;
+  animation: smm-spark 7s ease-in-out infinite;
+}
+.smm-auth .rig__spark:nth-of-type(2n) { width: 3px; height: 3px; opacity: .4; }
 
-.smm-auth .orb__core {
-  position: relative; z-index: 2; width: 48%; aspect-ratio: 1; display: grid; place-items: center;
-  border-radius: 50%; border: 1px solid rgba(14, 147, 112, .20);
-  background: radial-gradient(circle at 35% 28%, #ffffff 0%, #f7f5ef 36%, #e7f3ed 72%, #d9ebe2 100%);
-  box-shadow: 0 24px 50px -24px rgba(28, 25, 20, .35), inset 0 1px 0 #ffffff;
+/* Light beams that spill out when the doors part */
+.smm-auth .beam {
+  position: absolute; top: 50%; width: 46%; height: 46%; z-index: 1; opacity: 0;
+  pointer-events: none; transition: opacity .45s ease, transform .8s var(--ease);
 }
-[data-theme="dark"] .smm-auth .orb__core {
-  border-color: rgba(255, 255, 255, .12);
-  background: radial-gradient(circle at 35% 28%, #1e3a32 0%, #10201c 36%, #0c100f 70%, #070909 100%);
-  box-shadow: 0 30px 70px -30px rgba(0, 0, 0, .9), inset 0 1px 0 rgba(255, 255, 255, .10), 0 0 60px -14px rgba(30, 201, 138, .35);
+.smm-auth .beam--left {
+  right: 50%; transform-origin: 100% 50%;
+  transform: translateY(-50%) scaleX(.1);
+  clip-path: polygon(100% 43%, 0 2%, 0 98%, 100% 57%);
+  background: linear-gradient(to left, var(--beam-strong) 0%, var(--beam-soft) 48%, transparent 100%);
 }
-.smm-auth .orb__core .logo-svg { width: 38%; height: auto; filter: none; }
+.smm-auth .beam--right {
+  left: 50%; transform-origin: 0% 50%;
+  transform: translateY(-50%) scaleX(.1);
+  clip-path: polygon(0 43%, 100% 2%, 100% 98%, 0 57%);
+  background: linear-gradient(to right, var(--beam-strong) 0%, var(--beam-soft) 48%, transparent 100%);
+}
+.smm-auth .is-open .beam { opacity: .9; transform: translateY(-50%) scaleX(1); }
 
-.smm-auth .float-card {
-  position: absolute; z-index: 4; display: flex; align-items: center; gap: 11px;
-  padding: 12px 14px; border-radius: 16px; border: 1px solid var(--line-soft);
-  background: var(--surface); box-shadow: var(--float-shadow);
-  animation: smm-floatY 7s ease-in-out infinite alternate;
+/* The vault itself */
+.smm-auth .vault {
+  position: relative; z-index: 3; width: 74%; aspect-ratio: 1; border-radius: 50%;
+  transform-style: preserve-3d; transform: rotateX(7deg) rotateY(-9deg);
+  transition: transform .9s var(--ease); will-change: transform;
 }
-.smm-auth .float-card--live { top: 6%; left: 0; animation-delay: -1.5s; }
-.smm-auth .float-card--wallet { bottom: 7%; right: 0; animation-delay: -4s; animation-duration: 8.5s; }
-.smm-auth .card-ico {
-  flex: 0 0 auto; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px;
-  border: 1px solid rgba(14, 147, 112, .24); background: rgba(14, 147, 112, .09); color: var(--accent-2);
+.smm-auth .is-open .vault { transform: rotateX(0deg) rotateY(0deg) scale(1.04); }
+.smm-auth .is-denied .vault { animation: smm-vaultDeny .46s ease; }
+
+.smm-auth .vault__frame {
+  position: absolute; inset: -4.6%; z-index: 1; border-radius: 50%;
+  background: conic-gradient(from 20deg, var(--frame-1), var(--frame-2) 12%, var(--frame-1) 25%, var(--frame-3) 40%, var(--frame-1) 52%, var(--frame-2) 68%, var(--frame-1) 82%, var(--frame-3) 94%, var(--frame-1));
+  box-shadow: 0 30px 60px -28px var(--vault-drop), inset 0 0 0 1px var(--frame-edge);
 }
-[data-theme="dark"] .smm-auth .card-ico { border-color: rgba(30, 201, 138, .26); background: rgba(30, 201, 138, .10); color: var(--accent-2); }
-.smm-auth .card-ico--cyan { border-color: rgba(10, 99, 137, .22); background: rgba(10, 99, 137, .08); color: var(--accent-cyan); }
-[data-theme="dark"] .smm-auth .card-ico--cyan { border-color: rgba(121, 188, 217, .26); background: rgba(121, 188, 217, .10); color: var(--accent-cyan); }
-.smm-auth .float-card__eyebrow { display: block; margin-bottom: 2px; color: var(--faint); font-size: 9.5px; font-weight: 700; letter-spacing: .12em; line-height: 1.2; text-transform: uppercase; }
-.smm-auth .float-card strong { display: block; color: var(--ink); font-family: var(--font-display); font-size: 14px; font-weight: 700; letter-spacing: -.01em; line-height: 1.25; white-space: nowrap; }
-.smm-auth .float-card small { display: flex; align-items: center; gap: 6px; margin-top: 3px; color: var(--muted); font-size: 11px; line-height: 1.35; white-space: nowrap; }
-.smm-auth .float-card small i { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: var(--accent); }
+.smm-auth .vault__frame::before {
+  content: ""; position: absolute; inset: 9px; border-radius: 50%;
+  border: 1px solid var(--frame-groove);
+}
+.smm-auth .vault__clamp {
+  position: absolute; z-index: 10; border-radius: 4px; pointer-events: none;
+  background: linear-gradient(180deg, var(--frame-1), var(--frame-3));
+  box-shadow: 0 3px 8px -2px var(--vault-drop), inset 0 1px 0 var(--frame-edge);
+}
+.smm-auth .vault__clamp--t { top: -7.4%; left: 50%; width: 17%; height: 4.4%; transform: translateX(-50%); }
+.smm-auth .vault__clamp--b { bottom: -7.4%; left: 50%; width: 17%; height: 4.4%; transform: translateX(-50%); }
+.smm-auth .vault__clamp--l { left: -7.4%; top: 50%; width: 4.4%; height: 17%; transform: translateY(-50%); }
+.smm-auth .vault__clamp--r { right: -7.4%; top: 50%; width: 4.4%; height: 17%; transform: translateY(-50%); }
+
+/* Interior (visible when the doors open) */
+.smm-auth .vault__well {
+  position: absolute; inset: 2.4%; z-index: 2; border-radius: 50%; overflow: hidden;
+  background: radial-gradient(circle at 50% 48%, var(--well-core) 0%, var(--well-mid) 42%, var(--well-edge) 100%);
+  box-shadow: inset 0 0 0 2px var(--well-line), inset 0 18px 36px rgba(0, 0, 0, .22);
+}
+.smm-auth .vault__wellRing {
+  position: absolute; inset: 9%; border-radius: 50%; border: 1px dashed var(--well-line);
+  opacity: .65; animation: smm-spin 26s linear infinite;
+}
+.smm-auth .vault__wellRing--2 { inset: 23%; border-style: solid; opacity: .4; animation: smm-spin 18s linear infinite reverse; }
+.smm-auth .vault__wellCore {
+  position: absolute; left: 50%; top: 50%; width: 42%; aspect-ratio: 1; display: grid; place-items: center;
+  border-radius: 50%; border: 1px solid var(--core-line);
+  background: radial-gradient(circle at 35% 28%, var(--core-a) 0%, var(--core-b) 72%);
+  box-shadow: 0 0 0 8px var(--core-ring), 0 18px 40px -16px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .25);
+  opacity: .3; transform: translate(-50%, -50%) scale(.55);
+  transition: transform .8s var(--ease) .08s, opacity .45s ease .04s;
+}
+.smm-auth .vault__wellCore .logo-svg { width: 42%; height: auto; filter: none; }
+.smm-auth .is-open .vault__wellCore { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.smm-auth .vault__burst {
+  position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
+  border-radius: 50%; background: var(--laser); opacity: 0;
+  transform: translate(0, 0) scale(.4); transition: transform .7s var(--ease), opacity .4s ease;
+  box-shadow: 0 0 0 2px var(--laser-glow);
+}
+.smm-auth .is-open .vault__burst { opacity: 1; transform: translate(var(--tx), var(--ty)) scale(1); }
+
+/* The two heavy half-doors */
+.smm-auth .vault__door {
+  position: absolute; top: 0; bottom: 0; width: 50%; overflow: hidden; z-index: 4;
+  backface-visibility: hidden; will-change: transform;
+  transition: transform .95s cubic-bezier(.18, .82, .22, 1);
+}
+.smm-auth .vault__door--left { left: 0; border-radius: 999px 0 0 999px; transform-origin: 0% 50%; }
+.smm-auth .vault__door--right { right: 0; border-radius: 0 999px 999px 0; transform-origin: 100% 50%; }
+.smm-auth .vault__face {
+  position: absolute; top: 0; width: 200%; height: 100%; border-radius: 50%; overflow: hidden;
+  background:
+    radial-gradient(circle at 34% 26%, rgba(255, 255, 255, .5), transparent 34%),
+    repeating-conic-gradient(from 8deg at 50% 50%, rgba(255, 255, 255, .1) 0 5deg, rgba(0, 0, 0, .055) 5deg 10deg),
+    radial-gradient(circle at 50% 50%, var(--vault-metal-1) 0%, var(--vault-metal-2) 58%, var(--vault-metal-3) 100%);
+  box-shadow:
+    inset 0 0 0 1px var(--vault-edge),
+    inset 0 0 0 8px var(--vault-band),
+    inset 0 0 0 9px var(--vault-edge);
+}
+.smm-auth .vault__door--left .vault__face { left: 0; }
+.smm-auth .vault__door--right .vault__face { right: 0; }
+[data-theme="dark"] .smm-auth .vault__face {
+  background:
+    radial-gradient(circle at 34% 26%, rgba(255, 255, 255, .1), transparent 36%),
+    repeating-conic-gradient(from 8deg at 50% 50%, rgba(255, 255, 255, .035) 0 5deg, rgba(0, 0, 0, .16) 5deg 10deg),
+    radial-gradient(circle at 50% 50%, var(--vault-metal-1) 0%, var(--vault-metal-2) 56%, var(--vault-metal-3) 100%);
+}
+
+.smm-auth .vault__plate {
+  position: absolute; border-radius: 50%; border: 1px solid var(--vault-edge);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .26), inset 0 -1px 0 rgba(0, 0, 0, .22);
+}
+.smm-auth .vault__plate--outer { inset: 13%; background: radial-gradient(circle at 36% 28%, var(--plate-a), var(--plate-b)); }
+.smm-auth .vault__plate--inner {
+  inset: 31%; background: radial-gradient(circle at 36% 28%, var(--plate-c), var(--plate-d));
+  box-shadow: inset 0 0 0 1px var(--vault-edge), inset 0 1px 0 rgba(255, 255, 255, .26), 0 10px 22px -14px rgba(0, 0, 0, .55);
+}
+.smm-auth .vault__ticks {
+  position: absolute; inset: 21%; border-radius: 50%; opacity: .62;
+  background: repeating-conic-gradient(from 0deg, var(--vault-edge) 0 1deg, transparent 1deg 6deg);
+  -webkit-mask-image: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
+  mask-image: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
+}
+.smm-auth .vault__bolts { position: absolute; inset: 0; pointer-events: none; }
+.smm-auth .vault__bolt { position: absolute; inset: 0; transform: rotate(var(--a)); }
+.smm-auth .vault__bolt i {
+  position: absolute; top: 4.3%; left: 50%; width: 2.3%; aspect-ratio: 1; min-width: 6px;
+  border-radius: 50%; transform: translateX(-50%);
+  background: radial-gradient(circle at 35% 30%, var(--bolt-a), var(--bolt-b) 55%, var(--bolt-c) 100%);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .55), inset 0 0 0 .5px rgba(0, 0, 0, .4);
+}
+
+/* Cutting ring + laser seam driven by password progress */
+.smm-auth .vault__cutRing {
+  position: absolute; inset: 6%; z-index: 6; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(from -90deg, var(--laser) 0deg var(--cut, 0deg), transparent var(--cut, 0deg));
+  -webkit-mask-image: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+  mask-image: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+  opacity: 1; transition: opacity .3s ease;
+}
+.smm-auth .visual[data-state="idle"] .vault__cutRing { opacity: 0; }
+.smm-auth .vault__seam {
+  position: absolute; left: calc(50% - 1px); top: 3%; bottom: 50%; width: 2px; z-index: 7;
+  border-radius: 99px; pointer-events: none; transform-origin: 50% 100%;
+  transform: scaleY(var(--p, 0)); opacity: .95;
+  background: linear-gradient(to top, var(--laser), var(--laser-soft));
+  box-shadow: 0 0 10px var(--laser), 0 0 2px var(--laser);
+  transition: opacity .35s ease;
+}
+.smm-auth .is-open .vault__seam { opacity: 0; }
+.smm-auth .visual[data-state="denied"] .vault__seam { background: var(--error); box-shadow: 0 0 10px var(--error); }
+
+/* Keyhole hub */
+.smm-auth .vault__hub {
+  position: absolute; left: 50%; top: 50%; z-index: 8; width: 21%; aspect-ratio: 1;
+  display: grid; place-items: center; border-radius: 50%; color: var(--hub-key);
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 35% 28%, var(--hub-a), var(--hub-b) 58%, var(--hub-c));
+  border: 1px solid var(--hub-edge);
+  box-shadow: 0 8px 18px -8px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .35), 0 0 0 5px var(--hub-ring);
+  transition: transform .45s var(--ease), opacity .3s ease, border-color .25s ease, box-shadow .25s ease;
+}
+.smm-auth .vault__hub svg { width: 42%; height: 42%; display: block; }
+.smm-auth .is-key .vault__hub {
+  border-color: var(--laser);
+  box-shadow: 0 8px 18px -8px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .4), 0 0 0 5px var(--laser-glow), 0 0 24px var(--laser-glow);
+}
+.smm-auth .visual[data-state="ready"] .vault__hub { animation: smm-readyPulse 1.2s ease-in-out infinite; }
+.smm-auth .is-open .vault__hub { opacity: 0; transform: translate(-50%, -50%) scale(.2) rotate(45deg); }
+
+/* Doors part in 3D on success */
+.smm-auth .is-open .vault__door--left { transform: translateX(-22%) translateZ(24px) rotateY(-42deg); }
+.smm-auth .is-open .vault__door--right { transform: translateX(22%) translateZ(24px) rotateY(42deg); }
+
+/* Status HUD */
+.smm-auth .vault__hud {
+  position: absolute; left: 50%; bottom: 1%; z-index: 12; transform: translateX(-50%);
+  width: min(76%, 292px); padding: 8px 12px 9px; border-radius: 14px;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+  column-gap: 8px; row-gap: 6px;
+  border: 1px solid var(--line-soft); background: var(--hud-bg); box-shadow: var(--float-shadow);
+  transition: border-color .3s ease;
+}
+.smm-auth .vault__hudDot {
+  width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+  box-shadow: 0 0 0 3px rgba(14, 147, 112, .14); transition: background-color .2s ease, box-shadow .2s ease;
+}
+[data-theme="dark"] .smm-auth .vault__hudDot { box-shadow: 0 0 0 3px rgba(30, 201, 138, .16); }
+.smm-auth .vault__hudLabel {
+  overflow: hidden; color: var(--ink); font-size: 11.5px; font-weight: 700;
+  letter-spacing: .01em; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap;
+}
+.smm-auth .vault__hudPct { color: var(--accent-2); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.smm-auth .vault__hudBar { grid-column: 1 / -1; height: 3px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.smm-auth .vault__hudBar i {
+  display: block; height: 100%; border-radius: inherit; background: var(--accent-2);
+  transform-origin: 0 50%; transition: transform .22s ease;
+}
+.smm-auth .visual[data-state="denied"] .vault__hud { border-color: var(--error-line); }
+.smm-auth .visual[data-state="denied"] .vault__hudDot { background: var(--error); box-shadow: 0 0 0 3px var(--error-soft); }
+.smm-auth .visual[data-state="denied"] .vault__hudPct { color: var(--error); }
+.smm-auth .visual[data-state="denied"] .vault__hudBar i { background: var(--error); }
+.smm-auth .visual[data-state="open"] .vault__hud { border-color: rgba(14, 147, 112, .4); }
+[data-theme="dark"] .smm-auth .visual[data-state="open"] .vault__hud { border-color: rgba(30, 201, 138, .45); }
+.smm-auth .visual[data-state="open"] .vault__hudDot { box-shadow: 0 0 0 4px rgba(14, 147, 112, .2), 0 0 12px var(--laser); }
+[data-theme="dark"] .smm-auth .visual[data-state="open"] .vault__hudDot { box-shadow: 0 0 0 4px rgba(30, 201, 138, .2), 0 0 12px var(--laser); }
 
 /* ---------- Auth card ---------- */
 .smm-auth .auth { position: relative; width: 100%; max-width: 480px; animation: smm-riseIn .55s var(--ease) both .1s; }
@@ -450,7 +769,34 @@
 
 /* ---------- Keyframes (transform / opacity only) ---------- */
 @keyframes smm-spin { to { transform: rotate(360deg); } }
-@keyframes smm-floatY { from { transform: translateY(-5px); } to { transform: translateY(5px); } }
+@keyframes smm-floor { to { transform: translate3d(0, 74px, 0); } }
+@keyframes smm-orbitA {
+  from { transform: rotateX(70deg) rotateY(8deg) rotateZ(0deg); }
+  to { transform: rotateX(70deg) rotateY(8deg) rotateZ(360deg); }
+}
+@keyframes smm-orbitB {
+  from { transform: rotateY(68deg) rotateX(10deg) rotateZ(0deg); }
+  to { transform: rotateY(68deg) rotateX(10deg) rotateZ(-360deg); }
+}
+@keyframes smm-orbitC {
+  from { transform: rotateX(58deg) rotateY(-22deg) rotateZ(0deg); }
+  to { transform: rotateX(58deg) rotateY(-22deg) rotateZ(360deg); }
+}
+@keyframes smm-spark {
+  0%, 100% { opacity: .25; transform: translate3d(0, 0, 0) scale(.8); }
+  50% { opacity: .8; transform: translate3d(0, -10px, 0) scale(1.15); }
+}
+@keyframes smm-readyPulse {
+  0%, 100% { box-shadow: 0 8px 18px -8px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .4), 0 0 0 5px var(--laser-glow), 0 0 18px var(--laser-glow); }
+  50% { box-shadow: 0 8px 18px -8px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .4), 0 0 0 8px var(--laser-soft), 0 0 32px var(--laser-glow); }
+}
+@keyframes smm-vaultDeny {
+  0%, 100% { transform: translateX(0) rotateX(7deg) rotateY(-9deg); }
+  20% { transform: translateX(-6px) rotateX(7deg) rotateY(-9deg); }
+  40% { transform: translateX(6px) rotateX(7deg) rotateY(-9deg); }
+  60% { transform: translateX(-4px) rotateX(7deg) rotateY(-9deg); }
+  80% { transform: translateX(4px) rotateX(7deg) rotateY(-9deg); }
+}
 @keyframes smm-riseIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes smm-fadeDown { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes smm-fadeIn { from { opacity: 0; } to { opacity: 1; } }
@@ -461,26 +807,31 @@
 @media (max-width: 1240px) {
   .smm-auth .layout { grid-template-columns: minmax(0, 455px) minmax(0, 1fr); column-gap: 24px; }
   .smm-auth h1 { font-size: clamp(40px, 4.1vw, 52px); }
-  .smm-auth .float-card { gap: 9px; padding: 10px 12px; }
-  .smm-auth .float-card--live { left: -1%; }
-  .smm-auth .float-card--wallet { right: -1%; }
+  .smm-auth .stage { width: min(100%, 475px); }
 }
 @media (max-width: 980px) {
   .smm-auth .topbar { height: 64px; padding: 0 20px; }
-  .smm-auth .layout { display: block; max-width: 620px; padding: 10px 20px 20px; }
-  .smm-auth .intro { max-width: 560px; margin: 0 auto; }
-  .smm-auth .intro__copy { margin-bottom: 18px; }
+  /* Copy, vault, then form: the vault stays visible on phones and tables. */
+  .smm-auth .layout {
+    display: flex; flex-direction: column; align-items: center; max-width: 620px;
+    padding: 8px 20px 18px;
+  }
+  .smm-auth .intro { display: contents; }
+  .smm-auth .intro__copy { order: 1; width: 100%; max-width: 560px; margin: 0 auto 2px; }
+  .smm-auth .visual {
+    order: 2; position: relative; inset: auto; width: 100%; height: auto;
+    opacity: 1; margin: 0 auto 24px; animation: smm-fadeIn .6s ease both .08s;
+  }
+  .smm-auth .stage { width: min(100%, 310px); }
+  /* Sits just below the vault so the two never overlap on small screens. */
+  .smm-auth .vault__hud { bottom: -6%; width: min(82%, 264px); padding: 7px 10px 8px; }
+  .smm-auth .auth { order: 3; width: 100%; max-width: 480px; margin: 0 auto; }
   .smm-auth h1 { font-size: clamp(40px, 8.4vw, 54px); }
   .smm-auth .lede { max-width: 445px; margin-top: 10px; font-size: 14.5px; line-height: 1.6; }
-  .smm-auth .auth { max-width: 480px; margin: 0 auto; }
-  .smm-auth .visual { position: absolute; top: -26px; right: -120px; z-index: 0; width: 320px; height: 320px; opacity: .5; animation: none; pointer-events: none; }
-  .smm-auth .visual, .smm-auth .visual * { animation: none !important; }
-  .smm-auth .stage { width: 100%; }
-  .smm-auth .float-card { display: none; }
   .smm-auth .footer { max-width: 620px; min-height: 40px; margin-top: 4px; padding: 0 20px 16px; }
   .smm-auth .footer__mid { display: none; }
+  .smm-auth .bg__spiral { right: -34vmin; top: -8vmin; width: 96vmin; opacity: .7; }
 }
-[data-theme="dark"] .smm-auth .visual { opacity: .42; }
 @media (max-width: 600px) {
   .smm-auth .topbar { height: 62px; padding: 0 18px; }
   .smm-auth .brand { gap: 9px; }
@@ -491,12 +842,23 @@
   .smm-auth .status-pill { height: 36px; padding: 0 12px 0 10px; }
   .smm-auth .status-pill__long { display: none; }
   .smm-auth .status-pill__short { display: inline; }
-  .smm-auth .layout { padding: 8px 16px 18px; }
-  .smm-auth .intro__copy { margin-bottom: 16px; }
+  .smm-auth .layout { padding: 6px 16px 16px; }
+  .smm-auth .intro__copy { margin-bottom: 0; }
   .smm-auth .eyebrow { margin-bottom: 12px; padding: 6px 11px 6px 9px; font-size: 10.5px; }
   .smm-auth h1 { font-size: clamp(38px, 10.8vw, 46px); line-height: 1.04; }
   .smm-auth .lede { margin-top: 10px; font-size: 14px; line-height: 1.58; }
-  .smm-auth .visual { top: -20px; right: -112px; width: 280px; height: 280px; opacity: .46; }
+  .smm-auth .visual { margin-bottom: 24px; }
+  .smm-auth .stage { width: min(100%, 272px); }
+  .smm-auth .rig__ring--c { display: none; }
+  .smm-auth .rig__spark:nth-of-type(n + 5) { display: none; }
+  .smm-auth .beam { height: 40%; width: 42%; }
+  .smm-auth .vault__clamp--t, .smm-auth .vault__clamp--b { top: -8.2%; bottom: auto; height: 5%; }
+  .smm-auth .vault__clamp--b { top: auto; bottom: -8.2%; }
+  .smm-auth .vault__clamp--l, .smm-auth .vault__clamp--r { left: -8.2%; right: auto; width: 5%; }
+  .smm-auth .vault__clamp--r { left: auto; right: -8.2%; }
+  .smm-auth .vault__hud { width: min(86%, 244px); padding: 7px 10px 8px; row-gap: 5px; }
+  .smm-auth .vault__hudLabel { font-size: 11px; }
+  .smm-auth .vault__hudPct { font-size: 10.5px; }
   .smm-auth .auth__card { padding: 18px; border-radius: 20px; }
   .smm-auth .auth__head { margin-top: 16px; }
   .smm-auth .auth__head h2 { font-size: 26px; }
@@ -507,11 +869,13 @@
   .smm-auth .auth .auth__note { justify-content: center; margin: 10px 4px 0; text-align: center; }
   .smm-auth .auth .auth__switch { margin-top: 12px; font-size: 12.5px; }
   .smm-auth .footer { min-height: 38px; margin-top: 2px; padding: 0 18px 14px; font-size: 10.5px; }
+  .smm-auth .bg__floor { height: 42%; opacity: .6; }
 }
 @media (max-width: 350px) {
   .smm-auth .topbar { padding: 0 14px; }
   .smm-auth .status-pill { display: none; }
   .smm-auth .layout { padding-left: 14px; padding-right: 14px; }
+  .smm-auth .stage { width: min(100%, 252px); }
 }
 @media (min-width: 981px) and (max-height: 860px) {
   .smm-auth .topbar { height: 62px; }
@@ -520,11 +884,12 @@
   .smm-auth .eyebrow { margin-bottom: 10px; }
   .smm-auth h1 { font-size: clamp(40px, 3.3vw, 50px); }
   .smm-auth .lede { margin-top: 8px; font-size: 14px; line-height: 1.55; }
-  .smm-auth .stage { width: min(100%, 490px); }
+  .smm-auth .stage { width: min(100%, 455px); }
+  .smm-auth .vault__hud { bottom: 0; padding: 7px 11px 8px; }
   .smm-auth .auth__card { padding-top: 18px; padding-bottom: 16px; }
   .smm-auth .auth__head { margin-top: 14px; }
   .smm-auth .auth .form { margin-top: 14px; }
-  .smm-auth .auth .auth__note { display: none; }
+  .smm-auth .auth__note { display: none; }
   .smm-auth .footer { min-height: 32px; padding-bottom: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
