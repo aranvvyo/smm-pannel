@@ -300,6 +300,32 @@ function VaultOverlay({ run, onDone }) {
     skipRef.current = true;
   }, []);
 
+  /* ---------- keyboard + viewport: the sequence always starts clean ---------- */
+
+  useEffect(() => {
+    // Close the on-screen keyboard and return the page to the top so the vault
+    // is framed by the real viewport, never by the keyboard-shrunk one.
+    const el = document.activeElement;
+    if (el && el !== document.body && typeof el.blur === 'function') {
+      try { el.blur(); } catch { /* noop */ }
+    }
+    try { window.scrollTo(0, 0); } catch { /* noop */ }
+
+    // The keyboard animates away over ~300ms; re-fit the canvas as the
+    // visual viewport settles so no stage is cut off.
+    const vv = window.visualViewport;
+    const refit = () => {
+      try { window.scrollTo(0, 0); } catch { /* noop */ }
+      window.dispatchEvent(new Event('resize'));
+    };
+    vv?.addEventListener('resize', refit);
+    const timers = [120, 360, 720].map((ms) => setTimeout(refit, ms));
+    return () => {
+      vv?.removeEventListener('resize', refit);
+      timers.forEach(clearTimeout);
+    };
+  }, []);
+
   /* ---------- WebGL scene (normal motion only) ---------- */
 
   useEffect(() => {

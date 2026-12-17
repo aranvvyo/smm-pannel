@@ -12,7 +12,7 @@ import './auth.css';
 
 export function AuthField({
   id, label, type = 'text', value, onChange, error, icon = 'mail',
-  autoComplete, inputMode, maxLength, right, describedBy, footer,
+  autoComplete, inputMode, maxLength, right, describedBy, footer, enterKeyHint,
 }) {
   const described = error
     ? `${id}Error`
@@ -42,6 +42,7 @@ export function AuthField({
         placeholder=" "
         autoComplete={autoComplete}
         inputMode={inputMode}
+        enterKeyHint={enterKeyHint}
         maxLength={maxLength}
         aria-invalid={error ? 'true' : undefined}
         aria-describedby={described}
@@ -89,6 +90,22 @@ export function FormAlert({ message }) {
       <span>{message}</span>
     </div>
   );
+}
+
+// Enter / Done / Next on a field moves to the next field; on the last field it
+// falls through to the normal form submit. Works for hardware and soft keyboards.
+export function advanceOnEnter(e) {
+  if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.nativeEvent?.isComposing) return;
+  const target = e.target;
+  if (!target || target.tagName !== 'INPUT') return;
+  const inputs = Array.from(e.currentTarget.querySelectorAll('.field input'));
+  const i = inputs.indexOf(target);
+  if (i === -1 || i >= inputs.length - 1) return;   // last field: let submit run
+  e.preventDefault();
+  const next = inputs[i + 1];
+  next.focus();
+  try { const n = next.value.length; next.setSelectionRange(n, n); } catch { /* password/email types */ }
 }
 
 export function focusFirstInvalid(form) {

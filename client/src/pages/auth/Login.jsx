@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../ui.jsx';
 import AuthLayout, {
-  AuthField, FormAlert, PasswordToggle, focusFirstInvalid,
+  AuthField, FormAlert, PasswordToggle, advanceOnEnter, focusFirstInvalid,
 } from './AuthLayout.jsx';
 import { sfx } from './authSfx.js';
 import { playVaultCinematic, prefetchVaultScene } from './VaultCinematic.jsx';
@@ -132,9 +132,10 @@ export default function Login({ admin = false }) {
         <p>Sign in to your InstaSMM account to manage orders and your wallet.</p>
       </header>
 
-      <form className="form" ref={formRef} onSubmit={submit} noValidate>
+      <form className="form" ref={formRef} onSubmit={submit} onKeyDown={advanceOnEnter} noValidate>
         <AuthField
           id="loginEmail"
+          enterKeyHint="next"
           label="Email address"
           type="email"
           value={email}
@@ -147,6 +148,7 @@ export default function Login({ admin = false }) {
 
         <AuthField
           id="loginPassword"
+          enterKeyHint="go"
           label="Password"
           type={showPw ? 'text' : 'password'}
           value={password}

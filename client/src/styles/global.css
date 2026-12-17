@@ -2726,3 +2726,47 @@ td.mono, .card-value, .su-total b { font-variant-numeric: tabular-nums; }
     var(--bg-elev);
 }
 [data-theme="light"] .auth-3d-card { box-shadow: 0 24px 40px -22px rgba(15,23,42,0.28); }
+
+
+/* ---------- Signed-in client background ----------
+   One fixed, static layer behind every post-login page. Pure CSS gradients
+   (no blur filters, no animation, no JS) so it costs one paint on phones and
+   never flickers on route changes. It follows the theme tokens, stays low
+   contrast so cards and text always lead, and sits under the content. */
+.client-shell { position: relative; isolation: isolate; min-height: 100vh; min-height: 100dvh; }
+.client-bg {
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(60vmax 42vmax at 12% -6%, rgba(16, 185, 129, 0.13), transparent 62%),
+    radial-gradient(52vmax 40vmax at 92% 8%, rgba(56, 189, 248, 0.08), transparent 60%),
+    radial-gradient(70vmax 46vmax at 50% 112%, rgba(16, 185, 129, 0.09), transparent 64%),
+    var(--bg);
+}
+/* Fine dot grid that fades out toward the edges. */
+.client-bg::before {
+  content: ""; position: absolute; inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.075) 1px, transparent 1.2px);
+  background-size: 26px 26px;
+  -webkit-mask-image: radial-gradient(ellipse 78% 62% at 50% 34%, #000 18%, transparent 78%);
+  mask-image: radial-gradient(ellipse 78% 62% at 50% 34%, #000 18%, transparent 78%);
+}
+/* Soft vignette keeps the corners calm. */
+.client-bg::after {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(ellipse 120% 90% at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.34) 100%);
+}
+[data-theme="light"] .client-bg {
+  background:
+    radial-gradient(60vmax 42vmax at 12% -6%, rgba(18, 169, 125, 0.16), transparent 62%),
+    radial-gradient(52vmax 40vmax at 92% 8%, rgba(79, 70, 229, 0.08), transparent 60%),
+    radial-gradient(70vmax 46vmax at 50% 112%, rgba(18, 169, 125, 0.10), transparent 64%),
+    var(--bg);
+}
+[data-theme="light"] .client-bg::before { background-image: radial-gradient(rgba(23, 26, 29, 0.10) 1px, transparent 1.2px); }
+[data-theme="light"] .client-bg::after { background: radial-gradient(ellipse 120% 90% at 50% 40%, transparent 60%, rgba(60, 54, 40, 0.10) 100%); }
+@media (max-width: 640px) {
+  .client-bg::before { background-size: 22px 22px; }
+}
+/* Cards get a faint top highlight so they read as layers over the backdrop. */
+.client-main .card { box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.04); }
+[data-theme="light"] .client-main .card { box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.7); }

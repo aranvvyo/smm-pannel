@@ -145,10 +145,13 @@ function ClientShell() {
     return () => setCurrencyActive(false);
   }, []);
   return (
-    <Layout>
-      <Navbar links={links} wallet={user?.wallet_inr} />
-      <main className="container page client-main" key={currency}><Outlet /></main>
-      <DiscordSupportFab />
-    </Layout>
+    <div className="client-shell">
+      <div className="client-bg" aria-hidden="true" />
+      <Layout>
+        <Navbar links={links} wallet={user?.wallet_inr} />
+        <main className="container page client-main" key={currency}><Outlet /></main>
+        <DiscordSupportFab />
+      </Layout>
+    </div>
   );
 }
