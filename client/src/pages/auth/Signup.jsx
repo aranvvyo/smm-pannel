@@ -1,13 +1,16 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../ui.jsx';
 import AuthLayout, {
   AuthField, FormAlert, PasswordToggle, focusFirstInvalid,
 } from './AuthLayout.jsx';
+import { sfx } from './authSfx.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const STRENGTH_WORDS = ['Minimum 6 characters', 'Weak', 'Fair', 'Good', 'Strong'];
+const KEY_LENGTH = 10;
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function scorePassword(value) {
   if (!value) return 0;
@@ -23,11 +26,16 @@ function scorePassword(value) {
   return 4;
 }
 
+const keyLengthFor = (password, confirm) => (
+  password.length + (confirm && confirm === password ? Math.min(confirm.length, 4) * 0.5 : 0)
+);
+
 export default function Signup() {
   const { register } = useAuth();
   const nav = useNavigate();
   const toast = useToast();
   const formRef = useRef(null);
+  const deniedTimer = useRef(null);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -37,12 +45,51 @@ export default function Signup() {
   const [errors, setErrors] = useState({});
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [vaultState, setVaultState] = useState('idle');
 
   const strengthLevel = scorePassword(password);
+  const keyLength = keyLengthFor(password, confirm);
+  const keyProgress = Math.min(keyLength / KEY_LENGTH, 1);
+
+  useEffect(() => () => clearTimeout(deniedTimer.current), []);
 
   const clear = (key) => {
     setErrors((prev) => (prev[key] ? { ...prev, [key]: '' } : prev));
     setErr('');
+  };
+
+  const rejectVault = (hasKey) => {
+    clearTimeout(deniedTimer.current);
+    setVaultState('denied');
+    sfx.denied();
+    deniedTimer.current = setTimeout(() => {
+      setVaultState((s) => (s === 'denied' ? (hasKey ? 'cutting' : 'idle') : s));
+    }, 900);
+  };
+
+  const changePassword = (e) => {
+    const value = e.target.value;
+    const grew = value.length > password.length;
+    const nextKey = keyLengthFor(value, confirm);
+    clearTimeout(deniedTimer.current);
+    setPassword(value);
+    clear('password');
+    if (errors.confirm) clear('confirm');
+    setVaultState(!value && !confirm ? 'idle' : nextKey >= KEY_LENGTH ? 'ready' : 'cutting');
+    if (grew) {
+      if (!password) sfx.seek();
+      sfx.keyStep(Math.ceil(nextKey), nextKey >= KEY_LENGTH);
+    }
+  };
+
+  const changeConfirm = (e) => {
+    const value = e.target.value;
+    const nextKey = keyLengthFor(password, value);
+    clearTimeout(deniedTimer.current);
+    setConfirm(value);
+    clear('confirm');
+    setVaultState(!password && !value ? 'idle' : nextKey >= KEY_LENGTH ? 'ready' : 'cutting');
+    if (value && value === password) sfx.keyStep(KEY_LENGTH, nextKey >= KEY_LENGTH);
   };
 
   const submit = async (e) => {
@@ -62,25 +109,32 @@ export default function Signup() {
     setErrors(next);
     if (Object.keys(next).some((key) => next[key])) {
       setErr('');
+      if (password || confirm) rejectVault(true); else sfx.denied();
       focusFirstInvalid(formRef.current);
       return;
     }
 
+    clearTimeout(deniedTimer.current);
     setErr('');
     setBusy(true);
+    setVaultState('ready');
+    sfx.unlock();
     try {
       await register({ email: cleanEmail, password, confirm, terms: true });
+      setVaultState('open');
+      sfx.open();
+      await wait(950);
       toast('Account created. Welcome to InstaSMM!', 'success');
       nav('/dashboard');
     } catch (x) {
       setErr(x?.message || 'Could not create your account. Check your connection and try again.');
-    } finally {
       setBusy(false);
+      rejectVault(true);
     }
   };
 
   return (
-    <AuthLayout mode="signup">
+    <AuthLayout mode="signup" vault={{ progress: keyProgress, state: vaultState }}>
       <header className="auth__head">
         <h2>Create your account.</h2>
         <p>Join InstaSMM and start growing your social presence today.</p>
@@ -104,7 +158,7 @@ export default function Signup() {
           label="Password"
           type={showPw ? 'text' : 'password'}
           value={password}
-          onChange={(e) => { setPassword(e.target.value); clear('password'); if (errors.confirm) clear('confirm'); }}
+          onChange={changePassword}
           error={errors.password}
           icon="lock"
           autoComplete="new-password"
@@ -124,7 +178,7 @@ export default function Signup() {
           label="Confirm password"
           type={showPw ? 'text' : 'password'}
           value={confirm}
-          onChange={(e) => { setConfirm(e.target.value); clear('confirm'); }}
+          onChange={changeConfirm}
           error={errors.confirm}
           icon="lock"
           autoComplete="new-password"
@@ -165,7 +219,7 @@ export default function Signup() {
           disabled={busy}
           aria-busy={busy}
         >
-          <span className="btn-primary__label">{busy ? 'Creating your account…' : 'Create my account'}</span>
+          <span className="btn-primary__label">{busy ? 'Opening the vault…' : 'Create my account'}</span>
           <span className="btn-primary__spinner" aria-hidden="true" />
           {!busy && (
             <svg className="btn-primary__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
