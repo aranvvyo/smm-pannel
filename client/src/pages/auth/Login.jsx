@@ -1,18 +1,22 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast } from '../../ui.jsx';
 import AuthLayout, {
   AuthField, FormAlert, PasswordToggle, focusFirstInvalid,
 } from './AuthLayout.jsx';
+import { sfx } from './authSfx.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const KEY_LENGTH = 8;
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export default function Login({ admin = false }) {
   const { login } = useAuth();
   const nav = useNavigate();
   const toast = useToast();
   const formRef = useRef(null);
+  const deniedTimer = useRef(null);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -20,10 +24,37 @@ export default function Login({ admin = false }) {
   const [errors, setErrors] = useState({});
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [vaultState, setVaultState] = useState('idle');
+
+  const keyProgress = Math.min(password.length / KEY_LENGTH, 1);
+
+  useEffect(() => () => clearTimeout(deniedTimer.current), []);
 
   const clear = (key) => {
     setErrors((prev) => (prev[key] ? { ...prev, [key]: '' } : prev));
     setErr('');
+  };
+
+  const rejectVault = (hasKey) => {
+    clearTimeout(deniedTimer.current);
+    setVaultState('denied');
+    sfx.denied();
+    deniedTimer.current = setTimeout(() => {
+      setVaultState((s) => (s === 'denied' ? (hasKey ? 'cutting' : 'idle') : s));
+    }, 900);
+  };
+
+  const changePassword = (e) => {
+    const value = e.target.value;
+    const grew = value.length > password.length;
+    clearTimeout(deniedTimer.current);
+    setPassword(value);
+    clear('password');
+    setVaultState(!value ? 'idle' : value.length >= KEY_LENGTH ? 'ready' : 'cutting');
+    if (grew) {
+      if (!password) sfx.seek();
+      sfx.keyStep(value.length, value.length >= KEY_LENGTH);
+    }
   };
 
   const submit = async (e) => {
@@ -39,25 +70,32 @@ export default function Login({ admin = false }) {
     setErrors(next);
     if (Object.keys(next).some((key) => next[key])) {
       setErr('');
+      if (password) rejectVault(true); else sfx.denied();
       focusFirstInvalid(formRef.current);
       return;
     }
 
+    clearTimeout(deniedTimer.current);
     setErr('');
     setBusy(true);
+    setVaultState('ready');
+    sfx.unlock();
     try {
       const user = await login(cleanEmail, password);
+      setVaultState('open');
+      sfx.open();
+      await wait(950);
       toast('Signed in successfully.', 'success');
       nav(admin || user?.role === 'admin' ? '/admin' : '/dashboard');
     } catch (x) {
       setErr(x?.message || 'Could not sign in. Check your connection and try again.');
-    } finally {
       setBusy(false);
+      rejectVault(true);
     }
   };
 
   return (
-    <AuthLayout mode="login">
+    <AuthLayout mode="login" vault={{ progress: keyProgress, state: vaultState }}>
       <header className="auth__head">
         <h2>Welcome back.</h2>
         <p>Sign in to your InstaSMM account to manage orders and your wallet.</p>
@@ -81,7 +119,7 @@ export default function Login({ admin = false }) {
           label="Password"
           type={showPw ? 'text' : 'password'}
           value={password}
-          onChange={(e) => { setPassword(e.target.value); clear('password'); }}
+          onChange={changePassword}
           error={errors.password}
           icon="lock"
           autoComplete="current-password"
@@ -96,7 +134,7 @@ export default function Login({ admin = false }) {
           disabled={busy}
           aria-busy={busy}
         >
-          <span className="btn-primary__label">{busy ? 'Signing in…' : 'Sign in to dashboard'}</span>
+          <span className="btn-primary__label">{busy ? 'Opening the vault…' : 'Sign in to dashboard'}</span>
           <span className="btn-primary__spinner" aria-hidden="true" />
           {!busy && (
             <svg className="btn-primary__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
