@@ -1,6 +1,11 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LogoMark } from '../../components/Logo.jsx';
-import { Icon, ThemeToggle } from '../../ui.jsx';
+import { ThemeToggle } from '../../ui.jsx';
+import VaultStage from './VaultStage.jsx';
+import {
+  holdAmbient, isSoundEnabled, setSoundEnabled, unlockAudio,
+} from './authSfx.js';
 import './auth.css';
 
 /* ---------- Small shared pieces for the login + signup forms ---------- */
@@ -97,16 +102,61 @@ export function focusFirstInvalid(form) {
   });
 }
 
-/* ---------- Page frame: brand, theme-aware background, growth emblem and footer ---------- */
+function SoundToggle({ on, onToggle }) {
+  return (
+    <button
+      type="button"
+      className="sound-toggle"
+      data-on={on ? 'true' : 'false'}
+      onClick={onToggle}
+      aria-label={on ? 'Mute sound effects' : 'Enable sound effects'}
+      aria-pressed={on}
+      title={on ? 'Sound on' : 'Sound off'}
+    >
+      {on ? (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 9.6h3.2L11.4 6v12l-4.2-3.6H4z" />
+          <path d="M15 9.2a4.1 4.1 0 0 1 0 5.6" />
+          <path d="M17.8 6.6a8 8 0 0 1 0 10.8" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 9.6h3.2L11.4 6v12l-4.2-3.6H4z" />
+          <path d="m15.5 9.5 5 5" />
+          <path d="m20.5 9.5-5 5" />
+        </svg>
+      )}
+    </button>
+  );
+}
 
-export default function AuthLayout({ mode, children }) {
+/* ---------- Page frame: brand, theme-aware background, 3D vault and footer ---------- */
+
+export default function AuthLayout({ mode, vault, children }) {
   const isSignup = mode === 'signup';
+  const [soundOn, setSoundOn] = useState(isSoundEnabled);
+
+  useEffect(() => {
+    const release = holdAmbient();
+    const onGesture = () => unlockAudio();
+    document.addEventListener('pointerdown', onGesture, { passive: true });
+    document.addEventListener('keydown', onGesture);
+    return () => {
+      release();
+      document.removeEventListener('pointerdown', onGesture);
+      document.removeEventListener('keydown', onGesture);
+    };
+  }, []);
+
+  const toggleSound = () => setSoundOn(setSoundEnabled(!soundOn));
 
   return (
     <div className="smm-auth">
       <div className="bg" aria-hidden="true">
         <div className="bg__wash" />
         <div className="bg__grid" />
+        <div className="bg__spiral" />
+        <div className="bg__floor"><div className="bg__floorTrack" /></div>
       </div>
 
       <header className="topbar">
@@ -116,6 +166,7 @@ export default function AuthLayout({ mode, children }) {
           <span className="brand__tag">SMM Panel</span>
         </Link>
         <div className="topbar__actions">
+          <SoundToggle on={soundOn} onToggle={toggleSound} />
           <ThemeToggle />
           <span className="status-pill">
             <span className="status-pill__dot" aria-hidden="true" />
@@ -170,42 +221,12 @@ export default function AuthLayout({ mode, children }) {
                 <path d="M12 3 5 6v5c0 4.6 2.9 8 7 10 4.1-2 7-5.4 7-10V6l-7-3Z" />
                 <path d="m9 12 2.1 2.1L15 10" />
               </svg>
-              Encrypted sessions · Passwords are never stored in plain text.
+              Your password is the key — watch the vault open as you type.
             </p>
           </section>
         </section>
 
-        <section className="visual" aria-hidden="true">
-          <div className="stage">
-            <div className="stage__glow" />
-            <div className="orb">
-              <span className="orb__ring orb__ring--outer" />
-              <span className="orb__ring orb__ring--inner" />
-              <span className="orb__orbit"><i /></span>
-              <div className="orb__core">
-                <LogoMark size={88} title="InstaSMM" />
-              </div>
-            </div>
-
-            <div className="float-card float-card--live">
-              <span className="card-ico"><Icon name="zap" size={18} stroke={1.9} /></span>
-              <div>
-                <span className="float-card__eyebrow">Example order</span>
-                <strong>Instagram Followers</strong>
-                <small><i />62% delivered · live tracking</small>
-              </div>
-            </div>
-
-            <div className="float-card float-card--wallet">
-              <span className="card-ico card-ico--cyan"><Icon name="wallet" size={18} stroke={1.9} /></span>
-              <div>
-                <span className="float-card__eyebrow">Wallet</span>
-                <strong>LTC &amp; USDT top-ups</strong>
-                <small><i />Credited to your INR wallet</small>
-              </div>
-            </div>
-          </div>
-        </section>
+        <VaultStage progress={vault?.progress ?? 0} state={vault?.state ?? 'idle'} />
       </main>
 
       <footer className="footer">
