@@ -146,7 +146,7 @@ function ClientShell() {
   }, []);
   return (
     <div className="client-shell">
-      <div className="client-bg" aria-hidden="true" />
+      <div className="client-bg" aria-hidden="true"><i className="client-bg__orb client-bg__orb--a" /><i className="client-bg__orb client-bg__orb--b" /></div>
       <Layout>
         <Navbar links={links} wallet={user?.wallet_inr} />
         <main className="container page client-main" key={currency}><Outlet /></main>

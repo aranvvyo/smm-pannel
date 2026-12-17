@@ -2770,3 +2770,61 @@ td.mono, .card-value, .su-total b { font-variant-numeric: tabular-nums; }
 /* Cards get a faint top highlight so they read as layers over the backdrop. */
 .client-main .card { box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.04); }
 [data-theme="light"] .client-main .card { box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.7); }
+
+
+/* ---------- Client GFX layer: aurora orbs, glass hero, polish ----------
+   Orbs are plain radial gradients animated with transform only (compositor,
+   no repaint). They drift on desktop; phones and reduced-motion users get the
+   same look held still, so there is nothing to lag or drain battery. */
+.client-bg { contain: paint; }
+.client-bg__orb {
+  position: absolute; display: block; border-radius: 50%;
+  width: 58vmax; height: 58vmax; opacity: 0.9;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+}
+.client-bg__orb--a {
+  left: -14vmax; top: -22vmax;
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.20) 0%, rgba(16, 185, 129, 0.07) 42%, transparent 68%);
+}
+.client-bg__orb--b {
+  right: -20vmax; bottom: -26vmax;
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.16) 0%, rgba(56, 189, 248, 0.07) 42%, transparent 68%);
+}
+[data-theme="light"] .client-bg__orb--a {
+  background: radial-gradient(circle, rgba(18, 169, 125, 0.22) 0%, rgba(18, 169, 125, 0.08) 42%, transparent 68%);
+}
+[data-theme="light"] .client-bg__orb--b {
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.15) 0%, rgba(56, 189, 248, 0.07) 42%, transparent 68%);
+}
+@media (min-width: 900px) and (prefers-reduced-motion: no-preference) {
+  .client-bg__orb--a { animation: clientOrbA 38s ease-in-out infinite alternate; will-change: transform; }
+  .client-bg__orb--b { animation: clientOrbB 46s ease-in-out infinite alternate; will-change: transform; }
+}
+@keyframes clientOrbA { to { transform: translate3d(9vmax, 7vmax, 0); } }
+@keyframes clientOrbB { to { transform: translate3d(-8vmax, -6vmax, 0); } }
+@media (max-width: 640px) { .client-bg__orb { width: 80vmax; height: 80vmax; } }
+
+/* Hero (balance) card: soft glass sheen and an accent hairline. */
+.client-main .card.card-gradient {
+  background:
+    linear-gradient(135deg, rgba(16, 185, 129, 0.12), transparent 55%),
+    var(--surface);
+  border-color: rgba(16, 185, 129, 0.38);
+}
+[data-theme="light"] .client-main .card.card-gradient {
+  background:
+    linear-gradient(135deg, rgba(18, 169, 125, 0.13), transparent 58%),
+    var(--surface);
+  border-color: rgba(14, 147, 112, 0.34);
+}
+/* Cards lift slightly on hover-capable devices only; transform/opacity only. */
+@media (hover: hover) and (pointer: fine) {
+  .client-main .stat-card { transition: transform 0.22s ease, border-color 0.22s ease; }
+  .client-main .stat-card:hover { transform: translateY(-2px); border-color: rgba(16, 185, 129, 0.4); }
+}
+/* Sticky navbar floats over the backdrop with a soft glass edge. */
+.client-shell .nav { -webkit-backdrop-filter: blur(12px) saturate(1.15); backdrop-filter: blur(12px) saturate(1.15); }
+[data-theme="light"] .client-shell .nav { background: var(--nav-bg); }
+.client-shell .nav { background: rgba(10, 10, 10, 0.78); }
+[data-theme="light"] .client-shell .nav { background: var(--nav-bg); }
