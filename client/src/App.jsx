@@ -14,6 +14,7 @@ import Landing from './pages/landing/Landing.jsx';
 import Login from './pages/auth/Login.jsx';
 import Signup from './pages/auth/Signup.jsx';
 import AdminLogin from './pages/auth/AdminLogin.jsx';
+import { VaultCinematicHost } from './pages/auth/VaultCinematic.jsx';
 import ClientDashboard from './pages/client/Dashboard.jsx';
 import OrderPage from './pages/client/OrderPage.jsx';
 import OrdersList from './pages/client/Orders.jsx';
@@ -112,6 +113,7 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       {!bareAuth && <RocketCursor />}
+      <VaultCinematicHost />
     </ToastProvider>
   );
 }
