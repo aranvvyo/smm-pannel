@@ -31,7 +31,7 @@ const keyLengthFor = (password, confirm) => (
 );
 
 export default function Signup() {
-  const { register } = useAuth();
+  const { register, setUser } = useAuth();
   const nav = useNavigate();
   const toast = useToast();
   const formRef = useRef(null);
@@ -120,10 +120,13 @@ export default function Signup() {
     setVaultState('ready');
     sfx.unlock();
     try {
-      await register({ email: cleanEmail, password, confirm, terms: true });
+      // Hold the session briefly so the vault can open on screen before
+      // PublicOnly redirects to the dashboard.
+      const user = await register({ email: cleanEmail, password, confirm, terms: true }, { deferUser: true });
       setVaultState('open');
       sfx.open();
       await wait(950);
+      setUser(user);
       toast('Account created. Welcome to InstaSMM!', 'success');
       nav('/dashboard');
     } catch (x) {
