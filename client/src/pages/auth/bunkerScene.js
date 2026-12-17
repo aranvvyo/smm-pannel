@@ -75,7 +75,6 @@ const easeInOutCubic = (x) => {
   const v = clamp01(x);
   return v < 0.5 ? 4 * v * v * v : 1 - ((-2 * v + 2) ** 3) / 2;
 };
-const easeInCubic = (x) => clamp01(x) ** 3;
 
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -825,7 +824,7 @@ export function createBunkerScene(canvas, {
   /* ---------- animation: pure function of the shared timeline ---------- */
 
   const tl = timeline || {
-    insertStart: 1.2, unlockStart: 2.05, openStart: 3.95, flashStart: 5.0, enterAt: 5.4,
+    insertStart: 1.2, unlockStart: 2.05, openStart: 3.95, flashStart: 5.0, enterAt: 5.95,
   };
 
   function update(t) {
@@ -837,7 +836,7 @@ export function createBunkerScene(canvas, {
     const pre = easeInOutCubic(clamp01(t / Math.max(0.01, tl.insertStart * 0.92)));
     const unE = easeInOutCubic(unlockP);
     const opE = easeInOutCubic(openP);
-    const flE = easeInCubic(flashP);
+    const flE = easeInOutCubic(flashP);
 
     /* camera: slow arc in -> push during unlock -> dolly into the light */
     let camX = -0.62 * (1 - pre);
@@ -898,10 +897,10 @@ export function createBunkerScene(canvas, {
     glowMat.opacity = Math.min(0.95, 0.88 * openLight + 0.1 * flE);
     const gs = 2.8 + 10.5 * openLight + 5.5 * flE;
     interiorGlow.scale.set(gs, gs, 1);
-    logoMat.opacity = smooth(clamp01((openP - 0.42) / 0.42)) * (1 - 0.75 * flE);
+    logoMat.opacity = smooth(clamp01((openP - 0.42) / 0.42)) * (1 - 0.3 * flE);
     haloMat.opacity = pal.haloOpacity * (0.88 + 0.12 * Math.sin(t * 1.6) + 0.1 * unE);
 
-    renderer.toneMappingExposure = pal.exposure + 0.16 * unE + 0.34 * openLight + 0.75 * flE;
+    renderer.toneMappingExposure = pal.exposure + 0.16 * unE + 0.34 * openLight + 0.32 * flE;
 
     /* gentle atmosphere */
     dust.rotation.z = t * 0.014;

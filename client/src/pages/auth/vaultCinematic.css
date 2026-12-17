@@ -94,6 +94,19 @@ html.vault-cine-lock body {
     linear-gradient(180deg, rgba(10, 36, 28, 0.2) 0%, transparent 20%, transparent 76%, rgba(10, 36, 28, 0.22) 100%);
 }
 
+/* Page-background layer: fades in during the exit so the overlay ends on the
+   exact colour of the dashboard behind it (var(--bg) follows light/dark). */
+.vault-cine__settle {
+  position: absolute;
+  inset: 0;
+  z-index: 19;
+  pointer-events: none;
+  opacity: 0;
+  background: var(--bg, #0a0a0a);
+  will-change: opacity;
+}
+
+/* Soft bloom behind the logo; never a hard white disc. */
 .vault-cine__flash {
   position: absolute;
   left: 50%;
@@ -106,9 +119,12 @@ html.vault-cine-lock body {
   pointer-events: none;
   opacity: 0;
   transform-origin: 50% 50%;
-  transform: scale(0.5);
+  transform: scale(0.55);
   will-change: transform, opacity;
-  background: radial-gradient(circle, #ffffff 0%, #ffffff 34%, rgba(255, 255, 255, 0.94) 54%, rgba(248, 255, 252, 0.55) 74%, rgba(255, 255, 255, 0) 100%);
+  background: radial-gradient(circle, rgba(244, 255, 250, 0.96) 0%, rgba(214, 250, 235, 0.7) 26%, rgba(150, 236, 205, 0.32) 52%, rgba(120, 220, 190, 0.1) 74%, rgba(120, 220, 190, 0) 100%);
+}
+.vault-cine[data-theme="light"] .vault-cine__flash {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.96) 0%, rgba(250, 253, 251, 0.74) 28%, rgba(226, 244, 236, 0.34) 54%, rgba(226, 244, 236, 0.1) 76%, rgba(226, 244, 236, 0) 100%);
 }
 
 /* ---------- top strip ---------- */

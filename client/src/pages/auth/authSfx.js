@@ -17,12 +17,12 @@ const VOICE_URLS = {
 
 const VOICE_TEXT = {
   granted: 'Access granted. Welcome back.',
+  welcome: 'Access granted. Welcome to InstaSMM.',
   denied: 'Access denied. Invalid credentials.',
 };
 
 let ctx = null;
 let master = null;
-let ambient = null;
 let noiseBuf = null;
 let hosts = 0;
 let stopTimer = null;
@@ -165,6 +165,14 @@ function playVoice(kind, fallbackText) {
   const token = ++voiceToken;
   stopActiveVoices();
   cancelSpeech();
+
+  // New accounts hear "Welcome to InstaSMM" through the speech engine; the
+  // bundled recording only says "Welcome back" and must not play for them.
+  if (kind === 'welcome') {
+    ensure();
+    speakFallback(kind, token);
+    return;
+  }
 
   const c = ensure();
   if (!c || !master) {
@@ -313,99 +321,15 @@ function tickAt(t, { gain = 0.028, freq = 1900, dest = master } = {}) {
   noiseAt(t, 0.03, { gain: gain * 0.6, freq: freq * 1.5, q: 1.2, dest });
 }
 
-/* ---------- ambient bed ---------- */
+/* ---------- ambient bed ----------
+   Removed on purpose: the old low drone sounded like a constant buzz. The auth
+   pages and the site are silent unless a cue is deliberately triggered (typing
+   tick, access granted/denied, vault foley). These stay as no-ops so existing
+   callers keep working. */
 
-export function startAmbient() {
-  if (!enabled || ambient) return;
-  const c = ensure();
-  if (!c || !master) return;
+export function startAmbient() { /* intentionally silent */ }
 
-  const bus = c.createGain();
-  bus.gain.setValueAtTime(0.0001, c.currentTime);
-  bus.gain.linearRampToValueAtTime(0.04, c.currentTime + 2.6);
-
-  const filter = c.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.frequency.value = 185;
-  filter.Q.value = 1.1;
-  filter.connect(bus);
-  bus.connect(master);
-
-  const o1 = c.createOscillator();
-  o1.type = 'sine';
-  o1.frequency.value = 55;
-  const g1 = c.createGain();
-  g1.gain.value = 0.9;
-  o1.connect(g1);
-  g1.connect(filter);
-
-  const o2 = c.createOscillator();
-  o2.type = 'triangle';
-  o2.frequency.value = 82.41;
-  const g2 = c.createGain();
-  g2.gain.value = 0.2;
-  o2.connect(g2);
-  g2.connect(filter);
-
-  const o3 = c.createOscillator();
-  o3.type = 'sine';
-  o3.frequency.value = 110;
-  const g3 = c.createGain();
-  g3.gain.value = 0.2;
-  o3.connect(g3);
-  g3.connect(filter);
-
-  const lfo = c.createOscillator();
-  lfo.type = 'sine';
-  lfo.frequency.value = 0.09;
-  const lfoGain = c.createGain();
-  lfoGain.gain.value = 52;
-  lfo.connect(lfoGain);
-  lfoGain.connect(filter.frequency);
-
-  // Faint filtered air so the room does not feel dead between cues.
-  const air = c.createBufferSource();
-  air.buffer = getNoise(c);
-  air.loop = true;
-  const airFilter = c.createBiquadFilter();
-  airFilter.type = 'bandpass';
-  airFilter.frequency.value = 420;
-  airFilter.Q.value = 0.6;
-  const airGain = c.createGain();
-  airGain.gain.value = 0.05;
-  air.connect(airFilter);
-  airFilter.connect(airGain);
-  airGain.connect(bus);
-
-  o1.start();
-  o2.start();
-  o3.start();
-  lfo.start();
-  air.start();
-
-  ambient = {
-    bus,
-    filter,
-    airFilter,
-    oscs: [o1, o2, o3, lfo, air],
-    gains: [g1, g2, g3, lfoGain, airGain],
-  };
-}
-
-export function stopAmbient() {
-  if (!ambient || !ctx) return;
-  const a = ambient;
-  ambient = null;
-  try {
-    const t = ctx.currentTime;
-    a.bus.gain.cancelScheduledValues(t);
-    a.bus.gain.setTargetAtTime(0.0001, t, 0.12);
-    a.oscs.forEach((o) => { try { o.stop(t + 0.9); } catch { /* noop */ } });
-    setTimeout(() => {
-      [...a.oscs, ...a.gains, a.filter, a.airFilter, a.bus].forEach((n) => { try { n.disconnect(); } catch { /* noop */ } });
-    }, 1300);
-  } catch { /* noop */ }
-}
+export function stopAmbient() { /* intentionally silent */ }
 
 /* ---------- public controls ---------- */
 
@@ -422,7 +346,6 @@ export function setSoundEnabled(next) {
       try { master.gain.cancelScheduledValues(c.currentTime); } catch { /* noop */ }
       try { master.gain.setTargetAtTime(1, c.currentTime, 0.03); } catch { /* noop */ }
     }
-    startAmbient();
     preloadVoices();
   } else {
     stopVoice();
@@ -431,7 +354,6 @@ export function setSoundEnabled(next) {
       try { master.gain.cancelScheduledValues(ctx.currentTime); } catch { /* noop */ }
       try { master.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.025); } catch { /* noop */ }
     }
-    stopAmbient();
   }
   return enabled;
 }
@@ -456,7 +378,6 @@ export function holdAmbient() {
 export function unlockAudio() {
   if (!enabled) return;
   ensure();
-  startAmbient();
 }
 
 function beginCinematic() {
@@ -467,9 +388,6 @@ function beginCinematic() {
   bus.gain.value = 1;
   bus.connect(master);
   cineBus = bus;
-  if (ambient) {
-    try { ambient.bus.gain.setTargetAtTime(0.012, c.currentTime, 0.25); } catch { /* noop */ }
-  }
   return bus;
 }
 
@@ -482,9 +400,6 @@ function stopCinematic(fade = 0.16) {
     bus.gain.cancelScheduledValues(t);
     bus.gain.setTargetAtTime(0.0001, t, Math.max(0.01, fade / 3));
     setTimeout(() => { try { bus.disconnect(); } catch { /* noop */ } }, (fade + 0.6) * 1000);
-    if (ambient && enabled) {
-      try { ambient.bus.gain.setTargetAtTime(0.04, t, 0.3); } catch { /* noop */ }
-    }
   } catch { /* noop */ }
 }
 
@@ -503,11 +418,14 @@ export const sfx = {
   },
 
   // Call ONLY after the server confirmed the credentials.
-  accessGranted() {
+  // `isNewAccount` picks the voice line: "Welcome to InstaSMM" after signup,
+  // "Welcome back" after login.
+  accessGranted(isNewAccount = false) {
+    const voice = isNewAccount ? 'welcome' : 'granted';
     if (!enabled) return;
     const c = ensure();
-    if (!c) { playVoice('granted'); return; }
-    playVoice('granted');
+    if (!c) { playVoice(voice); return; }
+    playVoice(voice);
     const bus = beginCinematic();
     if (!bus) return;
     const t = c.currentTime + 0.03;

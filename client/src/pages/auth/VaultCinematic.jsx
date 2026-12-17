@@ -18,8 +18,8 @@ export const VAULT_TIMELINE = {
   unlockStart: 2.05,
   openStart: 3.95,
   flashStart: 5.0,
-  enterAt: 5.4,
-  end: 6.12,
+  enterAt: 5.95,
+  end: 6.95,
 };
 
 const REDUCED_TIMELINE = {
@@ -30,6 +30,9 @@ const REDUCED_TIMELINE = {
   enterAt: 0.46,
   end: 1.12,
 };
+
+// Peak brightness of the exit bloom (1 would be a full white-out).
+const BLOOM_PEAK = 0.82;
 
 const clamp = (x, min = 0, max = 1) => Math.max(min, Math.min(max, x));
 const smooth = (x) => { const v = clamp(x); return v * v * (3 - 2 * v); };
@@ -256,6 +259,7 @@ function VaultOverlay({ run, onDone }) {
 
   const overlayRef = useRef(null);
   const flashRef = useRef(null);
+  const settleRef = useRef(null);
   const canvasRef = useRef(null);
   const sceneRef = useRef(null);
   const labelRef = useRef(null);
@@ -360,6 +364,7 @@ function VaultOverlay({ run, onDone }) {
     const total = timeline.end;
     const overlay = overlayRef.current;
     const flashEl = flashRef.current;
+    const settleEl = settleRef.current;
     if (!overlay || !flashEl) return undefined;
 
     let raf = 0;
@@ -427,25 +432,29 @@ function VaultOverlay({ run, onDone }) {
       const fp = clamp((t - timeline.flashStart) / flashDur);
       let flashOpacity;
       let flashScale;
+      let settleOpacity;
       let overlayOpacity = Math.min(1, t / (reduce ? 0.16 : 0.24));
 
       if (t < timeline.enterAt) {
-        if (reduce) {
-          flashOpacity = fp ** 1.6;
-          flashScale = 0.6 + 2.5 * (fp ** 1.25);
-        } else {
-          const openP = clamp((t - timeline.openStart) / Math.max(0.01, timeline.flashStart - timeline.openStart));
-          flashOpacity = Math.min(1, (fp ** 2.2) + 0.05 * smooth(clamp((openP - 0.55) / 0.45)) * (1 - fp));
-          flashScale = 0.5 + 2.8 * (fp ** 1.65);
-        }
+        // Cinematic exit: a soft bloom swells around the logo, then decays
+        // while the page background (the real theme colour) settles in. By
+        // enterAt the screen IS the dashboard background, so there is no
+        // white-out and no colour jump in dark or light mode.
+        const rise = smooth(clamp(fp / 0.5));
+        const decay = smooth(clamp((fp - 0.5) / 0.5));
+        flashOpacity = BLOOM_PEAK * rise * (1 - decay);
+        flashScale = 0.55 + 2.6 * smooth(fp);
+        settleOpacity = smooth(clamp((fp - 0.38) / 0.62));
       } else {
-        flashOpacity = 1;
-        flashScale = 3.5;
+        flashOpacity = 0;
+        flashScale = 3.15;
+        settleOpacity = 1;
         const outP = clamp((t - timeline.enterAt) / Math.max(0.01, total - timeline.enterAt));
         overlayOpacity = 1 - smooth(outP);
       }
       flashEl.style.opacity = flashOpacity.toFixed(3);
       flashEl.style.transform = `scale(${flashScale.toFixed(3)})`;
+      if (settleEl) settleEl.style.opacity = settleOpacity.toFixed(3);
       overlay.style.opacity = overlayOpacity.toFixed(3);
 
       /* ----- HUD text ---- */
@@ -584,6 +593,7 @@ function VaultOverlay({ run, onDone }) {
         </div>
       </div>
 
+      <div ref={settleRef} className="vault-cine__settle" aria-hidden="true" />
       <div ref={flashRef} className="vault-cine__flash" aria-hidden="true" />
     </div>
   );

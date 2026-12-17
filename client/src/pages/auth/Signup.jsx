@@ -152,7 +152,7 @@ export default function Signup() {
 
     // Account is confirmed. Play the success voice exactly once and run the
     // key -> vault -> flash sequence. No failure branch runs after this.
-    sfx.accessGranted();
+    sfx.accessGranted(true);
 
     let entered = false;
     await playVaultCinematic({
