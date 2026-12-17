@@ -12,7 +12,7 @@ const KEY_LENGTH = 8;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export default function Login({ admin = false }) {
-  const { login } = useAuth();
+  const { login, setUser } = useAuth();
   const nav = useNavigate();
   const toast = useToast();
   const formRef = useRef(null);
@@ -81,10 +81,13 @@ export default function Login({ admin = false }) {
     setVaultState('ready');
     sfx.unlock();
     try {
-      const user = await login(cleanEmail, password);
+      // Hold the session briefly so the vault can open on screen before
+      // PublicOnly redirects to the dashboard.
+      const user = await login(cleanEmail, password, { deferUser: true });
       setVaultState('open');
       sfx.open();
       await wait(950);
+      setUser(user);
       toast('Signed in successfully.', 'success');
       nav(admin || user?.role === 'admin' ? '/admin' : '/dashboard');
     } catch (x) {
