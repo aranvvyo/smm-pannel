@@ -20,10 +20,11 @@ const BURST = [
 
 const LABELS = {
   idle: 'Vault sealed',
-  cutting: 'Cutting open…',
-  ready: 'Ready to unlock',
+  cutting: 'Forging key…',
+  ready: 'Key ready',
+  verifying: 'Verifying key…',
   open: 'Access granted',
-  denied: 'Key rejected',
+  denied: 'Access denied',
 };
 
 export default function VaultStage({ progress = 0, state = 'idle' }) {
