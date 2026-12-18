@@ -22,6 +22,12 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  const updateAvatar = useCallback(async (avatar) => {
+    const data = await post('/api/auth/avatar', { avatar });
+    setUser(data.user);
+    return data.user;
+  }, []);
+
   useEffect(() => { refresh(); }, [refresh]);
 
   // `opts.deferUser` lets the login/signup screens finish their vault opening
@@ -64,6 +70,7 @@ export function AuthProvider({ children }) {
     logout,
     adminLogout,
     refresh,
+    updateAvatar,
     setUser,
   };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

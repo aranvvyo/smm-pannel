@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash  TEXT NOT NULL,
   role           TEXT NOT NULL DEFAULT 'client',          -- 'admin' | 'client'
   name           TEXT,
+  avatar         TEXT,                                    -- selected profile avatar id (null = initials)
   wallet_balance BIGINT NOT NULL DEFAULT 0,               -- INR in paise
   total_spent_inr BIGINT NOT NULL DEFAULT 0,              -- INR in paise
   status         TEXT NOT NULL DEFAULT 'active',           -- 'active' | 'banned'
@@ -540,6 +541,20 @@ CREATE INDEX IF NOT EXISTS idx_pricing_events_created ON pricing_events(created_
 
 -- Orders the supplier could not fund yet. The customer's order stays Pending;
 -- a worker resubmits each one once the supplier balance is topped up.
+-- Verified purchase conversions (Google Ads). One row per order: the UNIQUE
+-- order_id and transaction_id guarantees a purchase is sent at most once.
+CREATE TABLE IF NOT EXISTS purchase_conversions (
+  id             BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  order_id       BIGINT NOT NULL UNIQUE REFERENCES orders(id),
+  order_ref      TEXT NOT NULL,
+  user_id        BIGINT NOT NULL REFERENCES users(id),
+  transaction_id TEXT NOT NULL UNIQUE,
+  value          TEXT NOT NULL,
+  currency       TEXT NOT NULL,
+  created_at     BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_purchase_conversions_user ON purchase_conversions(user_id, created_at);
+
 CREATE TABLE IF NOT EXISTS supplier_queue (
   order_id            BIGINT PRIMARY KEY REFERENCES orders(id),
   provider_id         BIGINT NOT NULL REFERENCES providers(id),

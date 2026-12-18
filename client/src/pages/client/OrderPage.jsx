@@ -276,17 +276,17 @@ export default function OrderPage() {
         serviceId: Number(serviceId), link, quantity: Number(qty), coupon_code: coupon.trim() || null,
         ...extrasPayload,
       });
-      setPlaced(d.order);
+      // A supplier outcome still being verified (HTTP 202) is never a success.
+      if (!d.order) {
+        setErr(d.error || 'Your order is being verified. Check your order history before trying again.');
+        return;
+      }
       playChime('success');
       toast('Order placed', 'success');
-      // Short, honest reminder about refills. Shown once per order.
-      setPopup({
-        kind: 'info',
-        title: 'Order placed. Please read',
-        message: 'Instagram followers can be unstable. To avoid issues, buy a service with Refill. A non-refill order is your own choice, and we are not responsible if it drops. The order will be completed, but the count may drop afterwards.',
-      });
       // Pull the new wallet balance so the navbar and the next form show it.
       refresh?.().catch(() => {});
+      nav(`/order/success?order=${encodeURIComponent(d.order.order_ref)}`);
+      return;
     } catch (x) {
       if (x.status === 402) {
         toast('Insufficient balance — deposit to continue.', 'warn');
@@ -551,9 +551,8 @@ export default function OrderPage() {
           <div className="order-summary-title">Order summary</div>
           <div className="su-row">
             <span>Price</span>
-            <b>{q ? fmtInr(preCoupon) : (svc && qty ? `≈ ${fmtInr(Math.round(Number(qty) * svc.price_per_1k * 100 / 1000))}` : '—')}</b>
+            <b>{q ? fmtInr(preCoupon) : (svc && qty ? `≈ ${fmtInr(Math.round(Number((Number(qty) * svc.price_per_1k / 10).toFixed(6))))}` : '—')}</b>
           </div>
-          <p className="su-note">Average estimate. The final amount can vary by about 20%.</p>
           {discount > 0 && (
             <div className="su-row is-discount">
               <span>Coupon discount</span>

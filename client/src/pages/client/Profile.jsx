@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast, fmtInr, fmtInrAbs, Icon } from '../../ui.jsx';
 import { api } from '../../api.js';
+import { AVATARS, AvatarArt, UserAvatar } from '../../components/Avatar.jsx';
 
 export default function ProfilePage() {
-  const { user, refresh } = useAuth();
+  const { user, updateAvatar } = useAuth();
   const toast = useToast();
   const [todaySpent, setTodaySpent] = useState(null);
   const [pw, setPw] = useState({ new_password: '', confirm: '' });
   const [busy, setBusy] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState('');
 
   // Real ledger aggregate (server-side), shown once — never a fabricated number.
   useEffect(() => {
@@ -23,6 +25,20 @@ export default function ProfilePage() {
   }, []);
 
   if (!user) return null;
+
+  const chooseAvatar = async (id) => {
+    if (avatarBusy) return;
+    if (id === user.avatar) return;
+    setAvatarBusy(id);
+    try {
+      await updateAvatar(id);
+      toast('Avatar updated. It is saved to your account.', 'success');
+    } catch (err) {
+      toast(err.message || 'Could not update your avatar.', 'error');
+    } finally {
+      setAvatarBusy('');
+    }
+  };
 
   const changePassword = async (e) => {
     e.preventDefault();
@@ -46,10 +62,46 @@ export default function ProfilePage() {
       <header className="cx-page-head">
         <span className="cx-kicker">Account settings</span>
         <h1 className="page-title">My Account</h1>
-        <p className="page-sub">Your profile and account settings.</p>
+        <p className="page-sub">Your profile, avatar and account settings.</p>
       </header>
 
-      <div className="card" style={{ maxWidth: 520, marginBottom: 20 }}>
+      <div className="card cx-avatar-card" style={{ maxWidth: 560, marginBottom: 20 }}>
+        <div className="cx-avatar-head">
+          <div>
+            <span className="card-label">Profile avatar</span>
+            <h2 className="card-title">Choose your look</h2>
+            <p className="cx-avatar-hint">
+              Pick one of five avatars. Your choice is saved to your account and appears across your workspace.
+            </p>
+          </div>
+          <UserAvatar avatar={user.avatar} name={user.name} email={user.email} className="xl" />
+        </div>
+        <div className="cx-avatar-grid" role="group" aria-label="Choose your avatar">
+          {AVATARS.map((a) => {
+            const active = user.avatar === a.id;
+            return (
+              <button
+                key={a.id}
+                type="button"
+                className={`cx-avatar-option${active ? ' is-active' : ''}`}
+                aria-pressed={active}
+                aria-label={`${a.label} ${a.kind === 'girl' ? 'girl' : 'boy'} avatar`}
+                onClick={() => chooseAvatar(a.id)}
+                disabled={!!avatarBusy}
+              >
+                <span className="cx-avatar-option-art"><AvatarArt id={a.id} /></span>
+                <span className="cx-avatar-option-name">{a.label}</span>
+                <span className="cx-avatar-option-kind">{a.kind === 'girl' ? 'Girl' : 'Boy'}</span>
+                {active && <span className="cx-avatar-check" aria-hidden="true"><Icon name="check" size={11} stroke={2.8} /></span>}
+              </button>
+            );
+          })}
+        </div>
+        {avatarBusy && <p className="faint cx-avatar-saving" role="status">Saving avatar…</p>}
+        {!user.avatar && !avatarBusy && <p className="faint cx-avatar-saving">Your initials are shown until you choose an avatar.</p>}
+      </div>
+
+      <div className="card" style={{ maxWidth: 560, marginBottom: 20 }}>
         <div className="flex between" style={{ marginBottom: 14 }}>
           <span className="row-label">Email</span>
           <span className="row-value">{user.email}</span>
@@ -74,7 +126,7 @@ export default function ProfilePage() {
       {/* Password change — does NOT require the old password (account recovery
           flow). scrypt-hashed server-side; all sessions are revoked so the user
           signs in again with the new password. */}
-      <div className="card" style={{ maxWidth: 520 }}>
+      <div className="card" style={{ maxWidth: 560 }}>
         <h2 className="card-title"><Icon name="lock" size={16} stroke={2} /> Change password</h2>
         <form onSubmit={changePassword} className="stack">
           <label className="field">

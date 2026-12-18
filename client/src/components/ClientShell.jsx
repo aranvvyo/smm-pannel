@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext.jsx';
 import { usePoll, useToast, fmtInr, Icon, ThemeToggle, ThemeMenuItem } from '../ui.jsx';
 import { get } from '../api.js';
 import { LogoMark } from './Logo.jsx';
+import { UserAvatar } from './Avatar.jsx';
 import DiscordSupportFab from './DiscordSupportFab.jsx';
 import { setCurrency, setCurrencyActive, setRates, CURRENCIES } from '../lib/currency.js';
 import { useCurrency } from '../lib/useCurrency.js';
@@ -18,7 +19,7 @@ const NAV_GROUPS = [
   {
     label: 'Services & orders',
     items: [
-      ['/order', 'order', 'New Order'],
+      ['/order', 'order', 'New Order', true],
       ['/orders', 'list', 'My Orders'],
     ],
   },
@@ -50,6 +51,7 @@ const TABS = [
 
 const PAGE_META = [
   [/^\/dashboard/, 'Overview', 'Dashboard'],
+  [/^\/order\/success/, 'Services & orders', 'Order Success'],
   [/^\/orders/, 'Services & orders', 'My Orders'],
   [/^\/order(\/|$)/, 'Services & orders', 'New Order'],
   [/^\/wallet/, 'Funds', 'Wallet'],
@@ -155,7 +157,6 @@ export default function ClientShell() {
     nav('/');
   };
 
-  const avatarChar = (user?.name || user?.email || 'U').charAt(0).toUpperCase();
   const meta = PAGE_META.find(([re]) => re.test(pathname)) || [null, 'Client workspace', 'InstaSMM'];
   const [, section, title] = meta;
 
@@ -184,6 +185,11 @@ export default function ClientShell() {
 
       {/* Decorative atmosphere: CSS gradients and type only, fixed behind content. */}
       <div className="cx-atmos" aria-hidden="true">
+        <span className="cx-atmos-sun" />
+        <span className="cx-atmos-slash" />
+        <span className="cx-atmos-ridge ridge-far" />
+        <span className="cx-atmos-ridge ridge-near" />
+        <span className="cx-atmos-embers" />
         <span className="cx-atmos-grid" />
         <span className="cx-atmos-arc" />
         <span className="cx-atmos-beam" />
@@ -203,7 +209,7 @@ export default function ClientShell() {
             </div>
           )}
           <div className="cx-side-user">
-            <span className="cx-avatar" aria-hidden="true">{avatarChar}</span>
+            <UserAvatar avatar={user?.avatar} name={user?.name} email={user?.email} />
             <div className="cx-side-user-txt">
               <div className="cx-side-user-name">{user?.name || 'Account'}</div>
               <div className="cx-side-user-mail">{user?.email}</div>
@@ -236,7 +242,7 @@ export default function ClientShell() {
             </label>
 
             {wallet != null && (
-              <Link to="/wallet" className="cx-wallet-chip" title="Available balance (INR)">
+              <Link to="/wallet" className="cx-wallet-chip" title="Available balance">
                 <span className="dot" style={{ background: 'var(--success)' }} /> {fmtInr(wallet)}
               </Link>
             )}
@@ -262,7 +268,7 @@ export default function ClientShell() {
                 aria-expanded={profileOpen}
                 title="Account menu"
               >
-                <span className="cx-avatar" aria-hidden="true">{avatarChar}</span>
+                <UserAvatar avatar={user?.avatar} name={user?.name} email={user?.email} />
                 <span className="cx-account-name">{user?.name || 'Account'}</span>
                 <Icon name="chevronDown" size={14} stroke={2} />
               </button>
@@ -300,7 +306,7 @@ export default function ClientShell() {
         </header>
 
         <main id="cx-main" className="cx-main">
-          <div className="cx-page-stage" key={`${pathname}|${currency}`}>
+          <div className="cx-page-stage" key={pathname}>
             <Outlet />
           </div>
         </main>
@@ -356,7 +362,7 @@ export default function ClientShell() {
             </div>
 
             <div className="cx-sheet-user">
-              <span className="cx-avatar lg" aria-hidden="true">{avatarChar}</span>
+              <UserAvatar avatar={user?.avatar} name={user?.name} email={user?.email} className="lg" />
               <div className="cx-side-user-txt">
                 <div className="cx-side-user-name">{user?.name || 'Account'}</div>
                 <div className="cx-side-user-mail">{user?.email}</div>

@@ -80,6 +80,7 @@ function ensureColumns() {
   const have = (table, col) => db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col);
   const add = (table, col, ddl) => { if (!have(table, col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${ddl}`); };
 
+  add('users', 'avatar', 'TEXT');
   add('providers', 'currency', 'TEXT NOT NULL DEFAULT \'USD\'');
   add('providers', 'markup_type', 'TEXT NOT NULL DEFAULT \'percent\'');
   add('providers', 'markup_value', 'REAL NOT NULL DEFAULT 0');
@@ -156,6 +157,7 @@ function ensureColumnsPg() {
     if (!have(table, col)) db.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${ddl}`);
   };
 
+  add('users', 'avatar', 'TEXT');
   add('providers', 'currency', 'TEXT NOT NULL DEFAULT \'USD\'');
   add('providers', 'markup_type', 'TEXT NOT NULL DEFAULT \'percent\'');
   add('providers', 'markup_value', 'DOUBLE PRECISION NOT NULL DEFAULT 0');

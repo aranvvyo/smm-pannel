@@ -1,7 +1,8 @@
 import { requestRefill, requestRecoveredRefill, recoveredNumericId, recoveredRefillView, RefillError } from '../lib/refills.js';
 import { publicRecovery } from '../lib/orderRecovery.js';
 import { Router } from 'express';
-import { getDb } from '../db.js';
+import { getDb, getExchangeRate, isUniqueViolation } from '../db.js';
+import { eurInrRate } from './currencyRates.js';
 import { requireAuth } from '../middleware/auth.js';
 import {
   placeOrder, quoteOrder, userOrders, orderWithService,
@@ -93,6 +94,120 @@ r.post('/:id/refill', requireAuth, ah(async (req,res) => {
   try { return res.json(await requestRefill({db:getDb(),user:req.user,orderId:Number(req.params.id)})); }
   catch(e){if(e instanceof RefillError)return sendErr(res,e.status,e.message,e.code);throw e;}
 }));
+
+// ---------------------------------------------------------------------------
+// Purchase success + Google Ads conversion verification.
+//
+// A conversion is never reported from the client's word alone. The backend
+// checks that the order belongs to the signed-in customer, that the wallet
+// debit exists and matches the order total, and that the order is not failed,
+// pending, cancelled, refunded, rejected or unverified. A conversion row is
+// claimed once per order (UNIQUE order_id + transaction_id), so a refresh,
+// revisit or another device cannot report the same purchase twice.
+// Wallet deposits are never part of this flow.
+// ---------------------------------------------------------------------------
+const PAID_OK_STATUSES = new Set(['IN_PROGRESS', 'PARTIAL', 'COMPLETED']);
+const PAYMENT_BLOCKED_STATUSES = new Set(['SUBMITTING', 'AMBIGUOUS', 'REJECTED', 'FAILED', 'CANCELED', 'CANCELLED', 'REFUNDED']);
+const CONVERSION_CURRENCIES = new Set(['INR', 'USD', 'EUR']);
+
+function conversionValue(paise, currency) {
+  const rate = currency === 'USD' ? getExchangeRate() : currency === 'EUR' ? eurInrRate() : 1;
+  const value = (paise / 100) / (rate > 0 ? rate : 1);
+  if (currency === 'INR') return value.toFixed(2);
+  if (value >= 0.01) return value.toFixed(2);
+  // Tiny USD/EUR totals keep their real value instead of rounding to zero.
+  return value.toFixed(6).replace(/0+$/, '').replace(/\.$/, '');
+}
+
+function loadPurchase(req) {
+  const db = getDb();
+  const orderRef = String(req.body?.order_ref || '').trim();
+  const currency = String(req.body?.currency || 'INR').toUpperCase();
+  if (!orderRef || orderRef.length > 64 || !CONVERSION_CURRENCIES.has(currency)) return { error: 'Invalid request.' };
+  const order = db.prepare(
+    `SELECT o.id, o.order_ref, o.user_id, o.quantity, o.price_inr, o.discount_inr, o.status, o.created_at,
+            s.name AS service_name, c.name AS category_name
+       FROM orders o
+       LEFT JOIN services s ON s.id = o.service_id
+       LEFT JOIN categories c ON c.id = s.category_id
+      WHERE o.order_ref=? AND o.user_id=?`
+  ).get(orderRef, req.user.id);
+  if (!order) return { notFound: true };
+  const payable = Math.max(0, Number(order.price_inr) - Number(order.discount_inr || 0));
+  const debit = db.prepare(
+    "SELECT amount_inr FROM transactions WHERE user_id=? AND type='order' AND ref_id=? ORDER BY id DESC LIMIT 1"
+  ).get(req.user.id, order.id);
+  const ledgerOk = !!debit && -Number(debit.amount_inr) === payable && payable > 0;
+  const status = String(order.status || '').toUpperCase();
+  const verified = ledgerOk && !PAYMENT_BLOCKED_STATUSES.has(status);
+  const eligible = verified && PAID_OK_STATUSES.has(status);
+  const value = conversionValue(payable, currency);
+  const transactionId = `SMM-${order.order_ref}`;
+  const existing = db.prepare(
+    'SELECT transaction_id, value, currency FROM purchase_conversions WHERE order_id=?'
+  ).get(order.id);
+  return { db, order, payable, currency, verified, eligible, value, transactionId, existing };
+}
+
+// POST /api/orders/success/verify — verify a purchase for the success page.
+r.post('/success/verify', requireAuth, (req, res) => {
+  const out = loadPurchase(req);
+  if (out.error) return sendErr(res, 400, out.error);
+  if (out.notFound) return sendErr(res, 404, 'Order not found.');
+  const { order, existing } = out;
+  const shownValue = existing ? existing.value : out.value;
+  const shownCurrency = existing ? existing.currency : out.currency;
+  const conversion = existing
+    ? { eligible: true, tracked: true, transaction_id: existing.transaction_id, value: existing.value, currency: existing.currency }
+    : { eligible: out.eligible, tracked: false, transaction_id: out.transactionId, value: out.value, currency: out.currency };
+  return res.json({
+    ok: true,
+    verified: out.verified,
+    order: {
+      order_ref: order.order_ref,
+      service_name: order.service_name || 'Service removed',
+      category_name: order.category_name || '',
+      quantity: Number(order.quantity) || 0,
+      status: String(order.status || '').toUpperCase(),
+      created_at: Number(order.created_at) || null,
+      value: shownValue,
+      currency: shownCurrency,
+    },
+    conversion,
+  });
+});
+
+// POST /api/orders/success/claim — reserve the one-time conversion for this purchase.
+r.post('/success/claim', requireAuth, (req, res) => {
+  const out = loadPurchase(req);
+  if (out.error) return sendErr(res, 400, out.error);
+  if (out.notFound) return sendErr(res, 404, 'Order not found.');
+  if (!out.eligible) {
+    return res.status(409).json({ error: 'This purchase is not confirmed yet.', claimed: false, verified: out.verified });
+  }
+  if (out.existing) {
+    return res.json({
+      claimed: false, tracked: true, transaction_id: out.existing.transaction_id,
+      value: out.existing.value, currency: out.existing.currency,
+    });
+  }
+  try {
+    out.db.prepare(
+      `INSERT INTO purchase_conversions (order_id, order_ref, user_id, transaction_id, value, currency, created_at)
+       VALUES (?,?,?,?,?,?,?)`
+    ).run(out.order.id, out.order.order_ref, req.user.id, out.transactionId, out.value, out.currency, Date.now());
+    return res.json({
+      claimed: true, tracked: true, transaction_id: out.transactionId, value: out.value, currency: out.currency,
+    });
+  } catch (e) {
+    if (isUniqueViolation(e)) {
+      const ex = out.db.prepare('SELECT transaction_id, value, currency FROM purchase_conversions WHERE order_id=?').get(out.order.id);
+      if (ex) return res.json({ claimed: false, tracked: true, transaction_id: ex.transaction_id, value: ex.value, currency: ex.currency });
+      return res.json({ claimed: false, tracked: true });
+    }
+    throw e;
+  }
+});
 
 // GET /api/orders/:id
 r.get('/:id', requireAuth, (req, res) => {

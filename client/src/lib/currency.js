@@ -30,6 +30,21 @@ export function setRates(r) {
   if (next.USD !== rates.USD || next.EUR !== rates.EUR) { rates = next; emit(); }
 }
 
+// Format a numeric value in a currency. Normal amounts use 2 decimals; a
+// positive value below 0.01 keeps 4 significant digits, so a small USD/EUR
+// total (for example ₹0.45 → $0.0054) never collapses to $0.00.
+export function formatMoneyValue(value, code = current, digits = 2) {
+  const { symbol, locale } = CURRENCIES[code] || CURRENCIES.INR;
+  const n = Number(value);
+  const safe = Number.isFinite(n) ? n : 0;
+  const abs = Math.abs(safe);
+  const tiny = abs > 0 && abs < 0.01;
+  const text = abs.toLocaleString(locale, tiny
+    ? { maximumSignificantDigits: 4, maximumFractionDigits: 8 }
+    : { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return (safe < 0 ? '-' : '') + symbol + text;
+}
+
 // Returns a formatted string in the chosen currency, or null when the amount should stay in INR.
 export function convertPaise(paise, digits = 2) {
   if (!active || current === 'INR') return null;
@@ -37,10 +52,8 @@ export function convertPaise(paise, digits = 2) {
   if (!rate) return null; // rate not loaded yet: keep showing INR rather than a wrong number
   const n = Number(paise);
   const value = (Number.isFinite(n) ? n / 100 : 0) / rate;
-  const { symbol, locale } = CURRENCIES[current];
-  return (value < 0 ? '-' : '') + symbol + Math.abs(value).toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return formatMoneyValue(value, current, digits);
 }
-
 
 // Like convertPaise, but for per-1000 rates: a tiny positive rate is never rounded to zero.
 // At 0.01 and above it shows 2-4 decimals; below that it keeps 4 significant digits.
@@ -54,5 +67,5 @@ export function convertRate(rupees) {
   const opts = value >= 0.01
     ? { minimumFractionDigits: 2, maximumFractionDigits: 4 }
     : { maximumSignificantDigits: 4, maximumFractionDigits: 8 };
-  return symbol + value.toLocaleString(locale, opts);
+  return (value < 0 ? '-' : '') + symbol + value.toLocaleString(locale, opts);
 }

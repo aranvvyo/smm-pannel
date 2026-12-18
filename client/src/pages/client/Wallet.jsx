@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { get } from '../../api.js';
-import { usePoll, fmtInr, fmtInrAbs, fmtUsdAbs, timeAgo, Empty, Icon } from '../../ui.jsx';
+import { usePoll, fmtInr, fmtInrAbs, timeAgo, Empty, Icon } from '../../ui.jsx';
 
 const TX_META = {
   deposit: ['Deposit', 'deposit', 'var(--success)'],
@@ -25,7 +25,7 @@ export default function Wallet() {
       <header className="cx-page-head">
         <span className="cx-kicker">Funds &amp; ledger</span>
         <h1 className="page-title">Wallet</h1>
-        <p className="page-sub">Your INR balance. Top up in crypto (USD, credited at the panel rate) or in INR via Deposit → Deposit INR (manual verification).</p>
+        <p className="page-sub">Your wallet balance in your selected display currency. Top up in crypto (USD, credited at the panel rate) or in INR via Deposit → Deposit INR. Charges always settle in INR.</p>
       </header>
 
       <div className="grid grid-3 wallet-stats" style={{ marginBottom: 24 }}>
@@ -41,14 +41,14 @@ export default function Wallet() {
           </div>
         </div>
         <div className="card stat-card">
-          <div className="card-label">Total spent (USD)</div>
-          <div className="stat-num">{w ? fmtUsdAbs(w.total_spent_usd) : '…'}</div>
+          <div className="card-label">Total spent</div>
+          <div className="stat-num">{w ? fmtInrAbs(w.total_spent_inr) : '…'}</div>
           <div className="stat-foot">Lifetime spend</div>
         </div>
         <div className="card stat-card">
-          <div className="card-label">Total spent (INR)</div>
-          <div className="stat-num">{w ? fmtInrAbs(w.total_spent_inr) : '…'}</div>
-          <div className="stat-foot">{w ? `rate: 1 USD = ${w.exchange_rate} INR` : ''}</div>
+          <div className="card-label">Today&apos;s spend</div>
+          <div className="stat-num">{w ? fmtInrAbs(w.today_spent_inr) : '…'}</div>
+          <div className="stat-foot">{w ? `Panel rate: 1 USD = ${w.exchange_rate} INR` : ''}</div>
         </div>
       </div>
 

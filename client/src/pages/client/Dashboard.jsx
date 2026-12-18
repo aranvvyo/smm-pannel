@@ -57,7 +57,7 @@ export default function ClientDashboard() {
         <article className="card card-gradient cx-balance-card">
           <div className="cx-balance-top">
             <div>
-              <div className="card-label">Available balance (INR)</div>
+              <div className="card-label">Available balance</div>
               <div className="cx-balance-value">{wallet ? fmtInr(wallet.balance_inr) : '…'}</div>
             </div>
             <span className="cx-ico-chip" aria-hidden="true"><Icon name="wallet" size={19} stroke={1.8} /></span>
@@ -85,7 +85,6 @@ export default function ClientDashboard() {
           <div className="stat-num">{wallet ? fmtInrAbs(wallet.today_spent_inr) : '…'}</div>
           <div className="cx-stat-note">
             Lifetime: {wallet ? fmtInrAbs(wallet.total_spent_inr) : '…'}
-            {wallet ? ` · $${Math.abs(Number(wallet.total_spent_usd) || 0).toFixed(2)}` : ''}
           </div>
         </article>
 

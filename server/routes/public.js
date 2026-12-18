@@ -6,6 +6,15 @@ import { noticeSettings } from '../lib/orderNotice.js';
 
 const r = Router();
 
+// GET /api/ads-config — public Google Ads tag settings (never a secret).
+// Server environment wins so the tag can be enabled without a rebuild.
+r.get('/ads-config', (req, res) => {
+  const id = String(process.env.GOOGLE_ADS_ID || process.env.VITE_GOOGLE_ADS_ID || '').trim();
+  const label = String(process.env.GOOGLE_ADS_PURCHASE_LABEL || process.env.VITE_GOOGLE_ADS_PURCHASE_LABEL || '').trim();
+  res.set('Cache-Control', 'no-store');
+  return res.json({ id, label, configured: Boolean(id && label) });
+});
+
 // GET /api/order-notice — the customer popup text and the temporary refill block. Public, read-only.
 r.get('/order-notice', (req, res) => {
   try { return res.json(noticeSettings(getDb())); }

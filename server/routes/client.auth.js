@@ -61,9 +61,14 @@ function publicUser(user, role) {
     role: role || user.role,
     status: user.status,
     no_profit: user.no_profit,
+    avatar: user.avatar || null,
     wallet_inr: user.wallet_balance,
   };
 }
+
+// Selectable client avatars: 4 boy-style and 1 girl-style. The ids are shared
+// with client/src/components/Avatar.jsx; any other value is rejected.
+const AVATAR_IDS = ['boy-1', 'boy-2', 'boy-3', 'boy-4', 'girl-1'];
 
 // POST /api/auth/register
 r.post('/register', (req, res) => {
@@ -116,6 +121,17 @@ r.post('/logout', (req, res) => {
 // GET /api/auth/me
 r.get('/me', requireAuth, (req, res) => {
   return res.json({ user: publicUser(req.user) });
+});
+
+// POST /api/auth/avatar — save the customer's avatar choice. Stored on the
+// user row, so it follows the account across sessions and devices.
+r.post('/avatar', requireAuth, (req, res) => {
+  const avatar = String(req.body?.avatar ?? '').trim();
+  if (!AVATAR_IDS.includes(avatar)) {
+    return sendErr(res, 400, 'Choose one of the available avatars.');
+  }
+  getDb().prepare('UPDATE users SET avatar=? WHERE id=?').run(avatar, req.user.id);
+  return res.json({ user: publicUser({ ...req.user, avatar }, req.user.role) });
 });
 
 // POST /api/auth/password — change password WITHOUT the old one (account

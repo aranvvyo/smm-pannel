@@ -1,3 +1,4 @@
+import { cloneElement } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext.jsx';
 import { ToastProvider, Spinner } from './ui.jsx';
@@ -5,6 +6,16 @@ import ClientShell from './components/ClientShell.jsx';
 import RocketCursor from './components/RocketCursor.jsx';
 import ScrollToTop from './components/ScrollToTop.jsx';
 import { SeoManager } from './lib/seo.js';
+import { useCurrency } from './lib/useCurrency.js';
+
+// Re-render the active client page in place when the display currency changes.
+// State (a half-filled order form, scroll position) is preserved.
+function CurrencyPage({ children }) {
+  useCurrency();
+  // cloneElement gives the page a fresh element, so it re-renders in place
+  // (returning the same children reference would let React bail out).
+  return cloneElement(children);
+}
 
 import Landing from './pages/landing/Landing.jsx';
 import Login from './pages/auth/Login.jsx';
@@ -13,6 +24,7 @@ import AdminLogin from './pages/auth/AdminLogin.jsx';
 import { VaultCinematicHost } from './pages/auth/VaultCinematic.jsx';
 import ClientDashboard from './pages/client/Dashboard.jsx';
 import OrderPage from './pages/client/OrderPage.jsx';
+import OrderSuccess from './pages/client/OrderSuccess.jsx';
 import OrdersList from './pages/client/Orders.jsx';
 import WalletPage from './pages/client/Wallet.jsx';
 import DepositPage from './pages/client/Deposit.jsx';
@@ -74,15 +86,16 @@ export default function App() {
 
         {/* Client area */}
         <Route element={<RequireClient><ClientShell /></RequireClient>}>
-          <Route path="/dashboard" element={<ClientDashboard />} />
-          <Route path="/order" element={<OrderPage />} />
-          <Route path="/orders" element={<OrdersList />} />
-          <Route path="/wallet" element={<WalletPage />} />
-          <Route path="/deposit" element={<DepositPage />} />
-          <Route path="/deposit/inr" element={<VcDepositPage />} />
-          <Route path="/tickets" element={<TicketsPage />} />
-          <Route path="/notifications" element={<NotificationsPage />} />
-          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/dashboard" element={<CurrencyPage><ClientDashboard /></CurrencyPage>} />
+          <Route path="/order" element={<CurrencyPage><OrderPage /></CurrencyPage>} />
+          <Route path="/order/success" element={<CurrencyPage><OrderSuccess /></CurrencyPage>} />
+          <Route path="/orders" element={<CurrencyPage><OrdersList /></CurrencyPage>} />
+          <Route path="/wallet" element={<CurrencyPage><WalletPage /></CurrencyPage>} />
+          <Route path="/deposit" element={<CurrencyPage><DepositPage /></CurrencyPage>} />
+          <Route path="/deposit/inr" element={<CurrencyPage><VcDepositPage /></CurrencyPage>} />
+          <Route path="/tickets" element={<CurrencyPage><TicketsPage /></CurrencyPage>} />
+          <Route path="/notifications" element={<CurrencyPage><NotificationsPage /></CurrencyPage>} />
+          <Route path="/profile" element={<CurrencyPage><ProfilePage /></CurrencyPage>} />
         </Route>
 
         {/* Admin area */}
