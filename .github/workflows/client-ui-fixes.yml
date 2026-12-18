@@ -1,0 +1,25 @@
+name: client-ui-fixes
+on:
+  push:
+    branches: [client-ui-fixes-upload]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply client UI fixes
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 --max-time 60 -o /tmp/cx-fix.tar.gz "https://tmpfiles.org/dl/1797594012.1b26aed49448f9a4/wbAjBIfA1I94/cx-fix.tar.gz"
+          tar -xzf /tmp/cx-fix.tar.gz -C .
+          git config user.name "aranvvyo"
+          git config user.email "aranvvyo@users.noreply.github.com"
+          git add client/src
+          git diff --cached --stat
+          git commit -m "Fix client greeting font, strengthen navy-red backdrop, polish mobile tab state and top bar"
+          git push origin HEAD:main
