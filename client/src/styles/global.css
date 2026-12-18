@@ -2862,3 +2862,19 @@ td.mono, .card-value, .su-total b { font-variant-numeric: tabular-nums; }
 /* Bottom tab bar: solid enough that cards never show through it. */
 .client-shell .bottom-tabs { background: rgba(12, 14, 13, 0.97); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 [data-theme="light"] .client-shell .bottom-tabs { background: rgba(240, 242, 238, 0.97); }
+
+/* ---------- Small-phone fit (≤400px) ----------
+   At 360px the navbar actions were shrunk by flexbox until the bell and menu
+   icons were clipped to empty pills. Keep the buttons full size and trim the
+   currency select and gaps instead. */
+.bell-wrap, .theme-toggle, .hamburger { flex-shrink: 0; }
+@media (max-width: 400px) {
+  .nav-inner { gap: 8px; }
+  .nav-actions { gap: 6px; }
+  .nav-actions > select.input { max-width: 74px; padding-left: 6px !important; padding-right: 2px !important; }
+  .nav .logo { font-size: 1rem; gap: 6px; }
+}
+/* Three stat cards on a two-column phone grid: the last, unpaired one spans the row. */
+@media (max-width: 899px) {
+  .client-main .grid-3 > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
