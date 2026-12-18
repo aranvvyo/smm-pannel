@@ -19,7 +19,7 @@ export default function ClientDashboard() {
 
   const recent = orders;
   const stats = wallet?.stats || {};
-  const firstName = (user?.name || '').trim().split(/\s+/)[0] || 'there';
+  const firstName = (user?.name || '').trim().split(/\s+/)[0] || '';
 
   return (
     <div className="anime-page cx-page cx-dash">
@@ -28,7 +28,7 @@ export default function ClientDashboard() {
         <div className="cx-hero-ghost" aria-hidden="true"><span>Insta</span><span>SMM</span></div>
         <div className="cx-hero-copy">
           <div className="cx-hero-kicker"><span className="cx-pulse" aria-hidden="true" /> Client command center</div>
-          <h1 id="cx-hero-title">Welcome back, <em>{firstName}</em>.</h1>
+          <h1 id="cx-hero-title">{firstName ? <>Welcome back, <em>{firstName}</em>.</> : 'Welcome back.'}</h1>
           <p>Run every order, top-up and update from one focused workspace. Pick a service, fund your wallet and track delivery in real time.</p>
           <div className="cx-hero-actions">
             <Link to="/order" className="cx-btn cx-btn-primary"><Icon name="zap" size={16} stroke={2.2} /> Start a new order</Link>

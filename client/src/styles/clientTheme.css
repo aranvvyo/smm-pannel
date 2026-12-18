@@ -50,8 +50,9 @@
   --cx-panel: #fbf7f1;
   --cx-panel-2: #f6f0e7;
   background:
-    radial-gradient(900px 560px at 92% -8%, rgba(207, 46, 65, 0.13), transparent 64%),
+    radial-gradient(900px 560px at 92% -8%, rgba(207, 46, 65, 0.15), transparent 64%),
     radial-gradient(760px 560px at -5% 105%, rgba(32, 62, 120, 0.08), transparent 66%),
+    radial-gradient(900px 580px at 50% 112%, rgba(196, 31, 54, 0.1), transparent 68%),
     linear-gradient(180deg, #f6f3ee 0%, #f1ede6 52%, #ece7df 100%);
   color: var(--text);
   font-family: var(--font);
@@ -95,9 +96,10 @@
   --cx-panel: #0b152b;
   --cx-panel-2: #101c36;
   background:
-    radial-gradient(1000px 680px at 82% 108%, rgba(226, 30, 56, 0.34), transparent 66%),
-    radial-gradient(820px 560px at 4% -12%, rgba(34, 72, 158, 0.3), transparent 68%),
-    linear-gradient(180deg, #070c1b 0%, #050a17 50%, #080611 100%);
+    radial-gradient(1100px 720px at 50% 114%, rgba(226, 28, 56, 0.36), transparent 66%),
+    radial-gradient(980px 660px at 94% -10%, rgba(226, 30, 56, 0.3), transparent 64%),
+    radial-gradient(860px 560px at 0% -10%, rgba(34, 72, 158, 0.3), transparent 68%),
+    linear-gradient(180deg, #070d1f 0%, #050a18 48%, #0c0613 100%);
 }
 
 .client-shell ::selection { background: rgba(196, 31, 54, 0.22); color: var(--text); }
@@ -109,6 +111,23 @@
 /* ---------- Atmosphere ---------- */
 .cx-atmos { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
 .cx-atmos > span { position: absolute; display: block; }
+/* Crimson backlight rising from the lower edge and a soft red rim around the
+   viewport: the reference image's lit-frame depth, built from CSS gradients. */
+.cx-atmos::before {
+  content: ''; position: absolute; left: 50%; bottom: -34vh; width: min(1180px, 120vw); height: 76vh;
+  transform: translateX(-50%); border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(196, 31, 54, 0.11), transparent 72%);
+}
+[data-theme="dark"] .cx-atmos::before {
+  background: radial-gradient(closest-side, rgba(232, 30, 58, 0.34), rgba(232, 30, 58, 0.08) 46%, transparent 72%);
+}
+.cx-atmos::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse 100% 94% at 50% 44%, transparent 60%, rgba(196, 31, 54, 0.07) 84%, rgba(196, 31, 54, 0.15) 100%);
+}
+[data-theme="dark"] .cx-atmos::after {
+  background: radial-gradient(ellipse 100% 94% at 50% 44%, transparent 55%, rgba(100, 8, 22, 0.2) 86%, rgba(232, 30, 58, 0.24) 100%);
+}
 .cx-atmos-grid {
   inset: 0;
   background-image:
@@ -134,11 +153,11 @@
     inset 0 0 120px rgba(196, 31, 54, 0.08);
 }
 [data-theme="dark"] .cx-atmos-arc {
-  border-color: rgba(238, 58, 80, 0.28);
+  border-color: rgba(238, 58, 80, 0.34);
   box-shadow:
-    0 0 0 70px rgba(238, 58, 80, 0.04),
-    0 0 0 150px rgba(238, 58, 80, 0.022),
-    inset 0 0 140px rgba(238, 58, 80, 0.14);
+    0 0 0 70px rgba(238, 58, 80, 0.05),
+    0 0 0 150px rgba(238, 58, 80, 0.03),
+    inset 0 0 140px rgba(238, 58, 80, 0.2);
 }
 .cx-atmos-beam {
   top: -20%; right: 9%; width: 1px; height: 130%;
@@ -153,7 +172,7 @@
   color: rgba(21, 28, 46, 0.04);
   user-select: none; white-space: nowrap;
 }
-[data-theme="dark"] .cx-atmos-word { color: rgba(207, 222, 250, 0.034); }
+[data-theme="dark"] .cx-atmos-word { color: rgba(220, 234, 255, 0.05); }
 
 /* ---------- Frame ---------- */
 .cx-frame { position: relative; z-index: 1; display: flex; flex-direction: column; min-height: 100vh; min-width: 0; }
@@ -704,7 +723,8 @@
 [data-theme="dark"] .cx-hero {
   border-color: rgba(160, 182, 222, 0.16);
   background:
-    radial-gradient(560px 320px at 84% 96%, rgba(232, 36, 62, 0.36), transparent 68%),
+    radial-gradient(620px 360px at 84% 96%, rgba(232, 36, 62, 0.44), transparent 68%),
+    radial-gradient(520px 320px at 40% 120%, rgba(196, 22, 48, 0.22), transparent 72%),
     radial-gradient(420px 280px at 0% 0%, rgba(35, 76, 168, 0.24), transparent 70%),
     linear-gradient(135deg, #0b1733 0%, #070e20 58%, #130a16 100%);
   box-shadow: 0 34px 80px -40px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.06);
@@ -747,12 +767,17 @@
 [data-theme="dark"] .cx-pulse { box-shadow: 0 0 12px rgba(255, 82, 104, 0.9); }
 @keyframes cxPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 .cx-hero h1 {
-  margin: 0 0 12px; max-width: 14ch;
+  margin: 0 0 12px; max-width: 16ch;
   font-size: clamp(1.85rem, 7vw, 3rem); font-weight: 800; line-height: 1.03; letter-spacing: -0.045em;
-  color: #131a2a; text-wrap: balance;
+  color: #131a2a; text-wrap: balance; overflow-wrap: anywhere;
 }
 [data-theme="dark"] .cx-hero h1 { color: #f6f8fd; }
-.cx-hero h1 em { font-family: 'Instrument Serif', Georgia, serif; font-style: italic; font-weight: 400; letter-spacing: -0.02em; color: #b91c2c; font-size: 1.06em; }
+/* Keep the customer's name in the same typeface, weight and style as the rest of
+   the greeting. Only the brand colour changes. */
+.cx-hero h1 em {
+  font-family: inherit; font-style: inherit; font-weight: inherit; font-size: inherit;
+  line-height: inherit; letter-spacing: inherit; color: #b91c2c;
+}
 [data-theme="dark"] .cx-hero h1 em { color: #ff7b85; }
 .cx-hero p { margin: 0 0 18px; max-width: 52ch; color: #525a6c; font-size: 0.93rem; line-height: 1.65; }
 [data-theme="dark"] .cx-hero p { color: #b4c0d6; }
@@ -1094,17 +1119,23 @@ body:has(.client-shell) .toast.warn { border-left-color: #e0a143; }
   .client-shell {
     --cx-side-w: 0px;
     background:
-      radial-gradient(440px 340px at 106% -4%, rgba(207, 46, 65, 0.13), transparent 68%),
+      radial-gradient(440px 340px at 106% -4%, rgba(207, 46, 65, 0.15), transparent 68%),
       radial-gradient(360px 320px at -12% 32%, rgba(32, 62, 120, 0.07), transparent 70%),
+      radial-gradient(420px 300px at 50% 106%, rgba(196, 31, 54, 0.09), transparent 70%),
       linear-gradient(180deg, #f7f4ee 0%, #f1ede6 46%, #ece7df 100%);
   }
   [data-theme="dark"] .client-shell {
     background:
-      radial-gradient(520px 380px at 108% -4%, rgba(232, 36, 62, 0.3), transparent 68%),
+      radial-gradient(520px 380px at 108% -4%, rgba(232, 36, 62, 0.32), transparent 68%),
       radial-gradient(420px 360px at -14% 30%, rgba(32, 70, 156, 0.24), transparent 70%),
+      radial-gradient(520px 400px at 50% 108%, rgba(226, 28, 56, 0.24), transparent 68%),
       linear-gradient(180deg, #080e20 0%, #050a18 46%, #070611 100%);
   }
   .cx-atmos-grid, .cx-atmos-beam, .cx-atmos-word { display: none; }
+  .cx-atmos::before { bottom: -30vh; width: 120vw; height: 64vh; }
+  [data-theme="dark"] .cx-atmos::before { background: radial-gradient(closest-side, rgba(232, 30, 58, 0.22), rgba(232, 30, 58, 0.05) 48%, transparent 72%); }
+  .cx-atmos::after { background: radial-gradient(ellipse 100% 94% at 50% 44%, transparent 66%, rgba(196, 31, 54, 0.05) 88%, rgba(196, 31, 54, 0.12) 100%); }
+  [data-theme="dark"] .cx-atmos::after { background: radial-gradient(ellipse 100% 94% at 50% 44%, transparent 62%, rgba(100, 8, 22, 0.16) 88%, rgba(232, 30, 58, 0.2) 100%); }
   .cx-atmos-arc {
     width: 430px; height: 430px; right: -176px; top: -158px; bottom: auto;
     border-color: rgba(196, 31, 54, 0.17);
@@ -1115,6 +1146,16 @@ body:has(.client-shell) .toast.warn { border-left-color: #e0a143; }
     box-shadow: 0 0 0 36px rgba(238, 58, 80, 0.045), 0 0 0 78px rgba(238, 58, 80, 0.024), inset 0 0 80px rgba(238, 58, 80, 0.13);
   }
   .cx-hero-ghost { font-size: 94px; top: 6px; right: -8px; line-height: 0.68; }
+}
+
+@media (max-width: 359px) {
+  /* Very small phones: keep the brand and all three top-bar actions on one row. */
+  .cx-topbar { padding: 0 10px; gap: 6px; }
+  .cx-topbar-tag { display: none; }
+  .cx-topbar-brand { gap: 6px; }
+  .cx-topbar-brand-name { font-size: 0.92rem; }
+  .cx-topbar-actions { gap: 5px; }
+  .cx-topbar-actions .cx-top-action, .cx-topbar-actions .theme-toggle { width: 38px; height: 38px; }
 }
 
 @media (max-width: 420px) {

@@ -325,12 +325,22 @@ export default function ClientShell() {
 
       {/* Mobile quick navigation */}
       <nav className="cx-tabs" aria-label="Quick navigation">
-        {TABS.map(([to, icon, label, end]) => (
-          <NavLink key={to} to={to} end={!!end} className={({ isActive }) => 'cx-tab' + (isActive ? ' active' : '')}>
-            <span className="cx-tab-ico" aria-hidden="true"><Icon name={icon} size={20} stroke={1.9} /></span>
-            <span>{label}</span>
-          </NavLink>
-        ))}
+        {TABS.map(([to, icon, label, end]) => {
+          // Deposit pages belong to the Wallet tab, so keep that tab highlighted there.
+          const fundsAlias = to === '/wallet' && pathname.startsWith('/deposit');
+          return (
+            <NavLink
+              key={to}
+              to={to}
+              end={!!end}
+              aria-current={fundsAlias ? 'page' : undefined}
+              className={({ isActive }) => 'cx-tab' + (isActive || fundsAlias ? ' active' : '')}
+            >
+              <span className="cx-tab-ico" aria-hidden="true"><Icon name={icon} size={20} stroke={1.9} /></span>
+              <span>{label}</span>
+            </NavLink>
+          );
+        })}
       </nav>
 
       {/* Mobile menu sheet */}
