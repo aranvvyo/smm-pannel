@@ -43,8 +43,11 @@ export default function ProfilePage() {
 
   return (
     <>
-      <h1 className="page-title">My Account</h1>
-      <p className="page-sub">Your profile and account settings.</p>
+      <header className="cx-page-head">
+        <span className="cx-kicker">Account settings</span>
+        <h1 className="page-title">My Account</h1>
+        <p className="page-sub">Your profile and account settings.</p>
+      </header>
 
       <div className="card" style={{ maxWidth: 520, marginBottom: 20 }}>
         <div className="flex between" style={{ marginBottom: 14 }}>

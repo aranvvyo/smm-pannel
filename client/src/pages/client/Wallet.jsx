@@ -22,8 +22,11 @@ export default function Wallet() {
 
   return (
     <>
-      <h1 className="page-title">Wallet</h1>
-      <p className="page-sub">Your INR balance. Top up in crypto (USD, credited at the panel rate) or in INR via Deposit → Deposit INR (manual verification).</p>
+      <header className="cx-page-head">
+        <span className="cx-kicker">Funds &amp; ledger</span>
+        <h1 className="page-title">Wallet</h1>
+        <p className="page-sub">Your INR balance. Top up in crypto (USD, credited at the panel rate) or in INR via Deposit → Deposit INR (manual verification).</p>
+      </header>
 
       <div className="grid grid-3 wallet-stats" style={{ marginBottom: 24 }}>
         <div className="card card-gradient">
@@ -55,7 +58,7 @@ export default function Wallet() {
           <Empty icon="wallet" text="No transactions yet." />
         ) : (
           <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
-            <table>
+            <table className="resp-table">
               <thead><tr><th>Type</th><th>Amount</th><th>Balance after</th><th>Details</th><th>When</th></tr></thead>
               <tbody>
                 {tx.map((t) => {
@@ -63,18 +66,18 @@ export default function Wallet() {
                   const meta = (() => { try { return JSON.parse(t.meta_json); } catch { return {}; } })();
                   return (
                     <tr key={t.id}>
-                      <td>
+                      <td data-label="Type">
                         <span style={{ color, verticalAlign: 'middle', display: 'inline-flex', marginRight: 6 }}>
                           <Icon name={icon} size={16} stroke={1.9} style={{ display: 'flex' }} />
                         </span>
                         {label}
                       </td>
-                      <td style={{ color: t.amount_inr >= 0 ? 'var(--success)' : 'var(--text)', fontWeight: 700 }}>
+                      <td data-label="Amount" style={{ color: t.amount_inr >= 0 ? 'var(--success)' : 'var(--text)', fontWeight: 700 }}>
                         {t.amount_inr >= 0 ? '+' : ''}{fmtInrAbs(t.amount_inr)}
                       </td>
-                      <td className="faint mono">{fmtInr(t.balance_after)}</td>
-                      <td className="faint">{meta.order ? `Order #${meta.order}${meta.service ? ` · ${meta.service}` : ''}` : (meta.service ? `Service: ${meta.service}` : (meta.email || '—'))}</td>
-                      <td className="faint">{timeAgo(t.created_at)}</td>
+                      <td data-label="Balance after" className="faint mono">{fmtInr(t.balance_after)}</td>
+                      <td data-label="Details" className="faint">{meta.order ? `Order #${meta.order}${meta.service ? ` · ${meta.service}` : ''}` : (meta.service ? `Service: ${meta.service}` : (meta.email || '—'))}</td>
+                      <td data-label="When" className="faint">{timeAgo(t.created_at)}</td>
                     </tr>
                   );
                 })}

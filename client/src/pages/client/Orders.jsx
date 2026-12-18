@@ -71,8 +71,11 @@ export default function Orders() {
 
   return (
     <>
-      <h1 className="page-title">My Orders</h1>
-      <p className="page-sub">Live status of every order — updates automatically.</p>
+      <header className="cx-page-head">
+        <span className="cx-kicker">Order history</span>
+        <h1 className="page-title">My Orders</h1>
+        <p className="page-sub">Live status of every order — updates automatically.</p>
+      </header>
       {refillError&&<div className="field-error" role="alert">{refillError}</div>}
 
       <div className="filter-bar">

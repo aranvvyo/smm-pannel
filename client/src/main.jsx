@@ -3,6 +3,7 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App.jsx';
 import { AuthProvider } from './contexts/AuthContext.jsx';
 import './styles/global.css';
+import './styles/clientTheme.css';
 
 createRoot(document.getElementById('root')).render(
   <BrowserRouter>

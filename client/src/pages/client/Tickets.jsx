@@ -59,8 +59,11 @@ export default function Tickets() {
 
   return (
     <>
-      <h1 className="page-title">Support</h1>
-      <p className="page-sub">Need help? Open a ticket and attach the order ID — we’ll respond here.</p>
+      <header className="cx-page-head">
+        <span className="cx-kicker">Client care</span>
+        <h1 className="page-title">Support</h1>
+        <p className="page-sub">Need help? Open a ticket and attach the order ID — we’ll respond here.</p>
+      </header>
 
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 20 }}>
         <div className="card" style={{ alignSelf: 'start' }}>

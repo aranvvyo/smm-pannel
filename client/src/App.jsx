@@ -1,14 +1,10 @@
-import { useEffect } from 'react';
-import { Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext.jsx';
 import { ToastProvider, Spinner } from './ui.jsx';
-import { Layout, Navbar } from './components/Layout.jsx';
+import ClientShell from './components/ClientShell.jsx';
 import RocketCursor from './components/RocketCursor.jsx';
 import ScrollToTop from './components/ScrollToTop.jsx';
 import { SeoManager } from './lib/seo.js';
-import { setCurrencyActive, setRates } from './lib/currency.js';
-import { useCurrency } from './lib/useCurrency.js';
-import { get } from './api.js';
 
 import Landing from './pages/landing/Landing.jsx';
 import Login from './pages/auth/Login.jsx';
@@ -44,7 +40,6 @@ import AdminTickets from './pages/admin/Tickets.jsx';
 import AdminLogs from './pages/admin/Logs.jsx';
 import AdminSettings from './pages/admin/Settings.jsx';
 import DiscordIntegration from './pages/admin/DiscordIntegration.jsx';
-import DiscordSupportFab from './components/DiscordSupportFab.jsx';
 
 function RequireClient({ children }) {
   const { user, loading } = useAuth();
@@ -123,35 +118,4 @@ function PublicOnly({ children }) {
   if (loading) return <Spinner />;
   if (user) return <Navigate to={user.role === 'admin' ? '/admin' : '/dashboard'} replace />;
   return children;
-}
-
-function ClientShell() {
-  const { user } = useAuth();
-  const links = [
-    ['/dashboard', 'Dashboard'],
-    ['/order', 'New Order'],
-    ['/orders', 'My Orders'],
-    ['/wallet', 'Wallet'],
-    ['/deposit', 'Deposit'],
-    ['/deposit/inr', 'Deposit INR'],
-    ['/tickets', 'Support'],
-    ['/notifications', 'Notifications'],
-    ['/profile', 'Profile'],
-  ];
-  const currency = useCurrency();
-  useEffect(() => {
-    setCurrencyActive(true);
-    get('/api/currency-rates').then((d) => setRates(d.inr_per)).catch(() => { /* stay in INR */ });
-    return () => setCurrencyActive(false);
-  }, []);
-  return (
-    <div className="client-shell">
-      <div className="client-bg" aria-hidden="true"><i className="client-bg__orb client-bg__orb--a" /><i className="client-bg__orb client-bg__orb--b" /></div>
-      <Layout>
-        <Navbar links={links} wallet={user?.wallet_inr} />
-        <main className="container page client-main" key={currency}><Outlet /></main>
-        <DiscordSupportFab />
-      </Layout>
-    </div>
-  );
 }

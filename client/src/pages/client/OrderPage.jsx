@@ -341,6 +341,7 @@ export default function OrderPage() {
       <div className="anime-page">
         <div className="card" style={{ maxWidth: 560, margin: '0 auto', textAlign: 'center', padding: 28 }}>
           <div className="success-hero"><Icon name="checkCircle" size={44} stroke={1.3} /></div>
+          <span className="cx-kicker" style={{ justifyContent: 'center', marginBottom: 8 }}>Order confirmed</span>
           <h2 className="page-title" style={{ justifyContent: 'center' }}>Order placed!</h2>
           <p className="muted">Your order <span className="code">{placed.order_ref}</span> is <StatusBadge status={placed.status} />.
             The system is already working on it.</p>
@@ -377,8 +378,11 @@ export default function OrderPage() {
   return (
     <div className="anime-page">
       {popup && <OrderPopup popup={popup} onClose={() => setPopup(null)} onContinue={continueAfterNotice} />}
-      <h1 className="page-title">New Order</h1>
-      <p className="page-sub">Pick a service, drop your target link, and let the machine do the rest.</p>
+      <header className="cx-page-head">
+        <span className="cx-kicker">Services &amp; categories</span>
+        <h1 className="page-title">New Order</h1>
+        <p className="page-sub">Pick a service, drop your target link, and let the machine do the rest.</p>
+      </header>
 
       {/* No provider configured — the catalog is empty and ordering is disabled.
           We never fabricate a demo/fake provider for production users. */}

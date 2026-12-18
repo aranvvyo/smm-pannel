@@ -44,8 +44,11 @@ export default function Notifications() {
 
   return (
     <>
-      <h1 className="page-title">Notifications</h1>
-      <p className="page-sub">Order updates, deposits, offers and account alerts.</p>
+      <header className="cx-page-head">
+        <span className="cx-kicker">Inbox</span>
+        <h1 className="page-title">Notifications</h1>
+        <p className="page-sub">Order updates, deposits, offers and account alerts.</p>
+      </header>
 
       {!loaded ? (
         <div className="card"><div className="faint">Loading notifications…</div></div>
@@ -54,21 +57,16 @@ export default function Notifications() {
       ) : (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           {items.map((n) => (
-            <div key={n.id} className="flex" style={{
-              padding: '14px 18px',
-              borderBottom: '1px solid var(--border-soft)',
-              background: n.read ? 'transparent' : 'rgba(16,185,129,0.06)',
-              cursor: n.read ? 'default' : 'pointer',
-            }} onClick={() => !n.read && markOne(n.id)}>
+            <div key={n.id} className={'cx-notif-row' + (n.read ? '' : ' is-unread')} onClick={() => !n.read && markOne(n.id)}>
               <span className="notif-icon"><Icon name={ICON[n.type] || 'bell'} size={19} stroke={1.8} /></span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="flex between">
+              <div className="cx-notif-main">
+                <div className="cx-notif-head">
                   <b>{n.title}</b>
-                  <span className="faint" style={{ fontSize: '0.8rem', whiteSpace: 'nowrap' }}>{timeAgo(n.created_at)}</span>
+                  <span className="cx-notif-time">{timeAgo(n.created_at)}</span>
                 </div>
-                <div className="muted" style={{ fontSize: '0.9rem' }}>{n.body}</div>
+                <div className="cx-notif-body">{n.body}</div>
               </div>
-              {!n.read && <span className="dot" style={{ background: 'var(--accent)', minWidth: 8, minHeight: 8 }} />}
+              {!n.read && <span className="dot" style={{ background: 'var(--accent)', minWidth: 8, minHeight: 8, marginTop: 7 }} />}
             </div>
           ))}
         </div>

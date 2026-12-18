@@ -183,11 +183,14 @@ export default function Deposit() {
 
   return (
     <>
-      <h1 className="page-title">Deposit</h1>
-      <p className="page-sub">
-        Pay in USD with crypto — credited to your wallet in INR at {fmtRateINR(rate)} per 1 USD.
-        {sim && <span className="badge badge-warn" style={{ marginLeft: 10 }}>Simulated</span>}
-      </p>
+      <header className="cx-page-head">
+        <span className="cx-kicker">Add funds · Crypto</span>
+        <h1 className="page-title">Deposit</h1>
+        <p className="page-sub">
+          Pay in USD with crypto — credited to your wallet in INR at {fmtRateINR(rate)} per 1 USD.
+          {sim && <span className="badge badge-warn" style={{ marginLeft: 10 }}>Simulated</span>}
+        </p>
+      </header>
       <p className="faint" style={{ fontSize: '0.85rem', marginTop: -8 }}>
         Deposits are generally non-withdrawable. Read the <Link to="/refund-policy" className="muted">Refund &amp; Payment Policy</Link> before paying.
       </p>
@@ -408,7 +411,7 @@ export default function Deposit() {
                 <p className="faint" style={{ fontSize: '0.9rem' }}>No deposits yet.</p>
               ) : (
                 <div className="table-wrap" style={{ border: 'none' }}>
-                  <table>
+                  <table className="resp-table">
                     <thead><tr><th>Amount</th><th>Coin</th><th>Status</th><th>When</th></tr></thead>
                     <tbody>
                       {hist.map((d) => {
@@ -419,7 +422,7 @@ export default function Deposit() {
                             onClick={() => openInvoice(d.id)}
                             style={{ cursor: 'pointer' }}
                             title={reopenable ? 'Open this invoice' : 'View details'}>
-                            <td>
+                            <td data-label="Amount">
                               {d.status === 'in_progress' || d.status === 'confirmed'
                                 ? (d.received_minor > 0
                                   ? `${fmtCrypto(d.currency, d.received_minor)} ${dr.short}`
@@ -429,7 +432,7 @@ export default function Deposit() {
                                 {d.status === 'confirmed' ? `≈ ${fmtInr(d.amount_inr)} credited` : `≈ ${fmtInr(Math.round((d.amount_usd || 0) * rate))} expected`}
                               </div>
                             </td>
-                            <td>
+                            <td data-label="Coin">
                               <span className="flex" style={{ gap: 4, flexWrap: 'wrap' }}>
                                 {dr.short}
                                 {invoice?.id === d.id && <span className={`badge ${awaiting ? 'badge-info' : 'badge-muted'}`}>open</span>}
@@ -437,13 +440,13 @@ export default function Deposit() {
                               </span>
                               {d.tx_hash && <div className="mono faint" style={{ fontSize: '0.7rem', maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={d.tx_hash}>{d.tx_hash}</div>}
                             </td>
-                            <td>
+                            <td data-label="Status">
                               <span className={`badge ${d.status === 'confirmed' ? 'badge-success' : d.status === 'pending' ? 'badge-warn' : d.status === 'in_progress' ? 'badge-info' : 'badge-muted'}`}>
                                 <span className="dot" style={{ background: d.status === 'confirmed' ? 'var(--success)' : d.status === 'pending' ? 'var(--warn)' : d.status === 'in_progress' ? 'var(--info)' : 'var(--faint)' }} />
                                 {d.status === 'in_progress' ? 'partial' : d.status}
                               </span>
                             </td>
-                            <td className="faint">{timeAgo(d.created_at)}</td>
+                            <td data-label="When" className="faint">{timeAgo(d.created_at)}</td>
                           </tr>
                         );
                       })}
