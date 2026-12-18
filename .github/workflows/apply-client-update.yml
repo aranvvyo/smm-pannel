@@ -1,0 +1,31 @@
+name: Apply client UI update
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/apply-client-update.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download and apply update archive
+        run: |
+          set -e
+          curl -fsSL -o /tmp/update.tar.gz 'https://tmpfiles.org/dl/1797601340.de1340da14bba0d2/w1AEB6KbER9o/instasmm-client-update.tar.gz'
+          tar -xzf /tmp/update.tar.gz -C .
+          if git diff --quiet && [ -z "$(git status --porcelain)" ]; then
+            echo 'No changes'; exit 0
+          fi
+          git config user.name 'InstaSMM update bot'
+          git config user.email 'actions@users.noreply.github.com'
+          git add -A
+          git commit -m 'Client UI: currency precision, avatars, samurai background, typography and purchase success page'
+          git push origin HEAD:main
