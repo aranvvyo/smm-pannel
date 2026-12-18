@@ -35,18 +35,18 @@ function OrderPreview({ service }) {
 }
 
 const CAT_COLORS = {
-  Instagram: '#e1306c', YouTube: '#ff0000', TikTok: '#25f4ee', Telegram: '#229ED9',
-  Twitter: '#1d9bf0', Facebook: '#1877f2', default: '#10b981',
+  Instagram: 'var(--accent)', YouTube: 'var(--accent-2)', TikTok: 'var(--accent)', Telegram: 'var(--info)',
+  Twitter: 'var(--info)', Facebook: 'var(--info)', default: 'var(--accent)',
 };
 
 // Platform chips shown in the hero. Each carries its brand tint via --c.
 const PLATFORMS = [
-  { name: 'Instagram', icon: 'camera', c: '#e1306c' },
-  { name: 'YouTube', icon: 'play', c: '#ff4d4d' },
-  { name: 'TikTok', icon: 'music', c: '#25f4ee' },
-  { name: 'Telegram', icon: 'send', c: '#229ED9' },
-  { name: 'Twitter', icon: 'birds', c: '#1d9bf0' },
-  { name: 'Facebook', icon: 'thumbsUp', c: '#1877f2' },
+  { name: 'Instagram', icon: 'camera', c: 'var(--accent)' },
+  { name: 'YouTube', icon: 'play', c: 'var(--accent-2)' },
+  { name: 'TikTok', icon: 'music', c: 'var(--accent)' },
+  { name: 'Telegram', icon: 'send', c: 'var(--info)' },
+  { name: 'Twitter', icon: 'birds', c: 'var(--info)' },
+  { name: 'Facebook', icon: 'thumbsUp', c: 'var(--info)' },
 ];
 
 const BENEFITS = [
@@ -249,7 +249,7 @@ export default function Landing() {
         <div className="grid grid-3 home-grid" style={{ marginTop: 24 }}>
           {BENEFITS.map(({ icon, title, body }) => (
             <div key={title} className="card">
-              <div className="svc-icon" style={{ marginBottom: 10, color: 'var(--accent-2)', background: 'rgba(16,185,129,0.09)', border: '1px solid rgba(16,185,129,0.26)' }}>
+              <div className="svc-icon" style={{ marginBottom: 10, color: 'var(--accent-2)', background: 'rgba(var(--accent-rgb), 0.09)', border: '1px solid rgba(var(--accent-rgb), 0.26)' }}>
                 <Icon name={icon} size={19} stroke={1.7} />
               </div>
               <b>{title}</b>

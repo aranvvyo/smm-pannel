@@ -50,8 +50,8 @@ export const dateStr = (ms) => new Date(Number(ms)).toLocaleString('en-IN', { da
 
 export const ORDER_STATUSES = {
   PENDING: { label: 'Pending', cls: 'badge-warn', dot: '#fbbf24' },
-  IN_PROGRESS: { label: 'In Progress', cls: 'badge-b', dot: '#34d399' },
-  COMPLETED: { label: 'Completed', cls: 'badge-success', dot: '#34d399' },
+  IN_PROGRESS: { label: 'In Progress', cls: 'badge-b', dot: 'var(--accent-2)' },
+  COMPLETED: { label: 'Completed', cls: 'badge-success', dot: 'var(--accent-2)' },
   PARTIAL: { label: 'Partial', cls: 'badge-info', dot: '#38bdf8' },
   CANCELED: { label: 'Canceled', cls: 'badge-danger', dot: '#f87171' },
   CANCELLED: { label: 'Canceled', cls: 'badge-danger', dot: '#f87171' },
@@ -334,7 +334,7 @@ export function useCountUp(target, duration = 900) {
 }
 
 /* ---- Tiny SVG line/bar charts ---- */
-export function LineChart({ data, labelKey = 'day', valueKey = 'profitInr', height = 180, color = '#10b981', formatValue = (v) => String(v), ariaLabel = 'Line chart' }) {
+export function LineChart({ data, labelKey = 'day', valueKey = 'profitInr', height = 180, color = 'var(--accent)', formatValue = (v) => String(v), ariaLabel = 'Line chart' }) {
   const W = 600, H = height, P = 28;
   const gradientId = `line-fill-${useId().replace(/:/g, '')}`;
   if (!data.length) return <div className="chart-empty faint" role="img" aria-label={`${ariaLabel} — no data yet`}>No data yet.</div>;
@@ -371,7 +371,7 @@ export function LineChart({ data, labelKey = 'day', valueKey = 'profitInr', heig
   );
 }
 
-export function BarChart({ data, labelKey = 'day', valueKey = 'depositsInr', height = 180, color = '#34d399', formatValue = (v) => String(v), ariaLabel = 'Bar chart' }) {
+export function BarChart({ data, labelKey = 'day', valueKey = 'depositsInr', height = 180, color = 'var(--accent-2)', formatValue = (v) => String(v), ariaLabel = 'Bar chart' }) {
   if (!data.length) return <div className="chart-empty faint" role="img" aria-label={`${ariaLabel} — no data yet`}>No data yet.</div>;
   const W = 600, H = height, P = 28;
   const vals = data.map((d) => Number(d[valueKey]) || 0);

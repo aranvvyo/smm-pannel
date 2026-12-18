@@ -14,27 +14,27 @@ const TWO_PI = Math.PI * 2;
 
 const PALETTES = {
   dark: {
-    bg: 0x040807,
-    wall: 0x0b1210,
-    wallRim: 0x18221f,
-    drum: 0x232c29,
+    bg: 0x030508,
+    wall: 0x0a0c12,
+    wallRim: 0x151922,
+    drum: 0x1f232c,
     brushed: 0x7a8782,
     chrome: 0xdce5e1,
     rim: 0x8e9b96,
-    dark: 0x111715,
-    accent: 0x4df0b8,
-    accentCss: '#4df0b8',
-    tunnel: 0x17231f,
-    keyLight: 0xdff6ff,
-    fill: 0x49e3b0,
-    hemiSky: 0xa8d8cc,
-    hemiGround: 0x050807,
+    dark: 0x0f1117,
+    accent: 0xe64a5f,
+    accentCss: '#e64a5f',
+    tunnel: 0x141923,
+    keyLight: 0xffecee,
+    fill: 0xda465a,
+    hemiSky: 0xcf5d6d,
+    hemiGround: 0x040508,
     keyIntensity: 2.7,
     fillIntensity: 1.15,
     hemiIntensity: 0.35,
     envIntensity: 0.95,
     exposure: 1.04,
-    dustColor: 0x9ff3d2,
+    dustColor: 0xe9697a,
     dustOpacity: 0.55,
     dustBlending: THREE.AdditiveBlending,
     haloOpacity: 0.46,
@@ -43,26 +43,26 @@ const PALETTES = {
     // Pale chamber, heavy gunmetal door: the steel stays dark and readable
     // against the light backdrop instead of washing out to white.
     bg: 0xc4d1cb,
-    wall: 0x8d9d97,
+    wall: 0x97444f,
     wallRim: 0xcdd9d4,
-    drum: 0x3d4844,
+    drum: 0x363c48,
     brushed: 0x8b9893,
     chrome: 0xeef4f1,
-    rim: 0x6a7772,
-    dark: 0x2a3431,
-    accent: 0x0e8f6c,
-    accentCss: '#0e8f6c',
+    rim: 0x77363e,
+    dark: 0x252a34,
+    accent: 0x8f1122,
+    accentCss: '#8f1122',
     tunnel: 0x94a39d,
     keyLight: 0xf4fbff,
-    fill: 0x58cfa9,
+    fill: 0xc75464,
     hemiSky: 0xf0f7f4,
-    hemiGround: 0x56645e,
+    hemiGround: 0x642d34,
     keyIntensity: 1.78,
     fillIntensity: 0.66,
     hemiIntensity: 0.42,
     envIntensity: 0.8,
     exposure: 0.92,
-    dustColor: 0x2f6f5c,
+    dustColor: 0x6f2f38,
     dustOpacity: 0.22,
     dustBlending: THREE.NormalBlending,
     haloOpacity: 0.26,
@@ -113,15 +113,15 @@ function makeFaceTexture(theme, size) {
   // Base steel disc with a soft directional sheen.
   const base = g.createRadialGradient(s * 0.36, s * 0.3, s * 0.04, s * 0.5, s * 0.5, s * 0.55);
   if (dark) {
-    base.addColorStop(0, '#4b5854');
-    base.addColorStop(0.32, '#2a3431');
-    base.addColorStop(0.68, '#1b2321');
-    base.addColorStop(1, '#0e1412');
+    base.addColorStop(0, '#58282e');
+    base.addColorStop(0.32, '#252a34');
+    base.addColorStop(0.68, '#181b23');
+    base.addColorStop(1, '#0c0f14');
   } else {
     base.addColorStop(0, '#c3cec9');
     base.addColorStop(0.28, '#9ba8a3');
-    base.addColorStop(0.66, '#687570');
-    base.addColorStop(1, '#434e4a');
+    base.addColorStop(0.66, '#75353d');
+    base.addColorStop(1, '#4e2329');
   }
   g.fillStyle = base;
   g.fillRect(0, 0, s, s);
@@ -131,8 +131,8 @@ function makeFaceTexture(theme, size) {
     const r = (0.06 + Math.random() * 0.44) * s;
     const bright = Math.random() > 0.5;
     g.strokeStyle = dark
-      ? (bright ? `rgba(210,235,225,${0.015 + Math.random() * 0.035})` : `rgba(0,0,0,${0.03 + Math.random() * 0.06})`)
-      : (bright ? `rgba(255,255,255,${0.05 + Math.random() * 0.1})` : `rgba(40,70,60,${0.015 + Math.random() * 0.035})`);
+      ? (bright ? `rgba(235, 220, 222,${0.015 + Math.random() * 0.035})` : `rgba(0,0,0,${0.03 + Math.random() * 0.06})`)
+      : (bright ? `rgba(255,255,255,${0.05 + Math.random() * 0.1})` : `rgba(35, 45, 70,${0.015 + Math.random() * 0.035})`);
     g.lineWidth = 1 + Math.random() * 2.2;
     const a0 = Math.random() * TWO_PI;
     g.beginPath();
@@ -162,7 +162,7 @@ function makeFaceTexture(theme, size) {
     g.lineWidth = width;
     g.strokeStyle = light
       ? (dark ? `rgba(220,242,234,${alpha})` : `rgba(255,255,255,${alpha})`)
-      : (dark ? `rgba(0,0,0,${alpha})` : `rgba(28,52,44,${alpha})`);
+      : (dark ? `rgba(0,0,0,${alpha})` : `rgba(24, 32, 52,${alpha})`);
     g.stroke();
   };
   groove(0.487, 4, 0.55);
@@ -180,9 +180,9 @@ function makeFaceTexture(theme, size) {
     g.save();
     g.translate(x, y);
     if (flip) g.scale(-1, 1);
-    g.fillStyle = dark ? 'rgba(77,240,184,0.12)' : 'rgba(15,157,119,0.14)';
+    g.fillStyle = dark ? 'rgba(230, 74, 95,0.12)' : 'rgba(151, 18, 36,0.14)';
     g.fillRect(-blockW / 2, -blockH / 2, blockW, blockH);
-    g.strokeStyle = dark ? 'rgba(77,240,184,0.58)' : 'rgba(15,157,119,0.62)';
+    g.strokeStyle = dark ? 'rgba(230, 74, 95,0.58)' : 'rgba(151, 18, 36,0.62)';
     g.lineWidth = Math.max(2, s * 0.005);
     g.strokeRect(-blockW / 2, -blockH / 2, blockW, blockH);
     g.lineWidth = Math.max(3, s * 0.009);
@@ -201,7 +201,7 @@ function makeFaceTexture(theme, size) {
 
   // Stencilled rim text.
   const rimFont = `700 ${Math.round(s * 0.026)}px Inter, system-ui, -apple-system, "Segoe UI", sans-serif`;
-  const rimInk = dark ? 'rgba(208,236,226,0.66)' : 'rgba(22,52,43,0.66)';
+  const rimInk = dark ? 'rgba(236, 219, 221,0.66)' : 'rgba(18, 28, 52,0.66)';
   arcText(g, 'INSTASMM  //  SECURE VAULT  //  UNIT 01  //  ', cx, cy, s * 0.437, -Math.PI / 2, rimFont, rimInk, s * 0.0205);
   arcText(g, 'AUTHORISED ACCESS ONLY  //  ENCRYPTED LOCK  //  ', cx, cy, s * 0.437, Math.PI / 2, rimFont, rimInk, s * 0.0205, true);
 
@@ -211,7 +211,7 @@ function makeFaceTexture(theme, size) {
     const major = i % 6 === 0;
     const r0 = s * 0.452;
     const r1 = s * (major ? 0.474 : 0.463);
-    g.strokeStyle = dark ? `rgba(210,238,230,${major ? 0.52 : 0.26})` : `rgba(20,50,42,${major ? 0.55 : 0.28})`;
+    g.strokeStyle = dark ? `rgba(238, 221, 223,${major ? 0.52 : 0.26})` : `rgba(17, 27, 50,${major ? 0.55 : 0.28})`;
     g.lineWidth = major ? Math.max(2, s * 0.004) : Math.max(1, s * 0.002);
     g.beginPath();
     g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
@@ -227,8 +227,8 @@ function makeFaceTexture(theme, size) {
     const rr = s * 0.0055;
     const gr = g.createRadialGradient(px - rr * 0.4, py - rr * 0.4, rr * 0.1, px, py, rr);
     gr.addColorStop(0, dark ? 'rgba(235,248,244,0.85)' : 'rgba(255,255,255,0.95)');
-    gr.addColorStop(0.6, dark ? 'rgba(92,108,103,0.9)' : 'rgba(126,142,136,0.95)');
-    gr.addColorStop(1, dark ? 'rgba(6,10,9,0.95)' : 'rgba(42,60,54,0.95)');
+    gr.addColorStop(0.6, dark ? 'rgba(108, 49, 57,0.9)' : 'rgba(142, 64, 74,0.95)');
+    gr.addColorStop(1, dark ? 'rgba(5, 7, 10,0.95)' : 'rgba(37, 44, 60,0.95)');
     g.fillStyle = gr;
     g.beginPath();
     g.arc(px, py, rr, 0, TWO_PI);
@@ -239,13 +239,13 @@ function makeFaceTexture(theme, size) {
   g.beginPath();
   g.arc(cx, cy, s * 0.301, 0, TWO_PI);
   g.lineWidth = Math.max(3, s * 0.008);
-  g.strokeStyle = dark ? 'rgba(0,0,0,0.62)' : 'rgba(24,48,40,0.42)';
+  g.strokeStyle = dark ? 'rgba(0,0,0,0.62)' : 'rgba(20, 29, 48,0.42)';
   g.stroke();
 
   // Centre recess behind the hub.
   const inner = g.createRadialGradient(cx, cy - s * 0.03, s * 0.01, cx, cy, s * 0.2);
-  inner.addColorStop(0, dark ? 'rgba(8,13,11,0.3)' : 'rgba(30,56,47,0.18)');
-  inner.addColorStop(1, dark ? 'rgba(8,13,11,0.82)' : 'rgba(30,56,47,0.5)');
+  inner.addColorStop(0, dark ? 'rgba(7, 9, 13,0.3)' : 'rgba(26, 35, 56,0.18)');
+  inner.addColorStop(1, dark ? 'rgba(7, 9, 13,0.82)' : 'rgba(26, 35, 56,0.5)');
   g.fillStyle = inner;
   g.beginPath();
   g.arc(cx, cy, s * 0.2, 0, TWO_PI);
@@ -259,15 +259,15 @@ function makeBackTexture(theme, size = 512) {
   const g = c.getContext('2d');
   const cx = size / 2;
   const dark = theme === 'dark';
-  g.fillStyle = dark ? '#0d1211' : '#3e4a46';
+  g.fillStyle = dark ? '#0b0d12' : '#373d4a';
   g.fillRect(0, 0, size, size);
   const grd = g.createRadialGradient(cx, cx, size * 0.05, cx, cx, size * 0.52);
-  grd.addColorStop(0, dark ? '#2c3633' : '#8d9a95');
-  grd.addColorStop(0.7, dark ? '#141b19' : '#5e6b66');
-  grd.addColorStop(1, dark ? '#070a09' : '#333f3b');
+  grd.addColorStop(0, dark ? '#272c36' : '#8d9a95');
+  grd.addColorStop(0.7, dark ? '#12141b' : '#6b3038');
+  grd.addColorStop(1, dark ? '#06070a' : '#2d333f');
   g.fillStyle = grd;
   g.fillRect(0, 0, size, size);
-  g.strokeStyle = dark ? 'rgba(210,235,226,0.14)' : 'rgba(255,255,255,0.2)';
+  g.strokeStyle = dark ? 'rgba(235, 220, 222,0.14)' : 'rgba(255,255,255,0.2)';
   g.lineWidth = 2;
   for (let r = 0.08; r < 0.5; r += 0.06) {
     g.beginPath();
@@ -285,17 +285,17 @@ function makeInteriorTexture(theme, size = 512) {
   if (theme === 'dark') {
     grd.addColorStop(0, '#ffffff');
     grd.addColorStop(0.14, '#e8fff6');
-    grd.addColorStop(0.3, '#93f4d1');
-    grd.addColorStop(0.52, '#2fbf92');
-    grd.addColorStop(0.76, '#0c4a39');
-    grd.addColorStop(1, '#03100c');
+    grd.addColorStop(0.3, '#ea697b');
+    grd.addColorStop(0.52, '#b72d40');
+    grd.addColorStop(0.76, '#12234a');
+    grd.addColorStop(1, '#040810');
   } else {
     grd.addColorStop(0, '#ffffff');
     grd.addColorStop(0.2, '#f7fffb');
-    grd.addColorStop(0.42, '#c5f2e1');
-    grd.addColorStop(0.68, '#7acbb1');
-    grd.addColorStop(0.88, '#3c8773');
-    grd.addColorStop(1, '#214f42');
+    grd.addColorStop(0.42, '#f2d7db');
+    grd.addColorStop(0.68, '#c35866');
+    grd.addColorStop(0.88, '#873c46');
+    grd.addColorStop(1, '#4f2127');
   }
   g.fillStyle = grd;
   g.fillRect(0, 0, size, size);
@@ -324,15 +324,15 @@ function makeLogoTexture() {
   const h = 512;
   const c = makeCanvas(w, h);
   const g = c.getContext('2d');
-  const ink = '#064333';
+  const ink = '#112043';
 
   // Brand mark at the left of the wordmark.
   const mx = 120;
   const my = 128;
   const ms = 196;
   const grad = g.createLinearGradient(mx, my, mx + ms, my + ms);
-  grad.addColorStop(0, '#19b587');
-  grad.addColorStop(1, '#075a67');
+  grad.addColorStop(0, '#ae182c');
+  grad.addColorStop(1, '#671f29');
   g.fillStyle = grad;
   g.beginPath();
   const rr = 58;
@@ -363,14 +363,14 @@ function makeLogoTexture() {
   g.textAlign = 'left';
   g.fillText('InstaSMM', 360, 210);
   g.font = '700 34px Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
-  g.fillStyle = 'rgba(6,67,51,0.82)';
+  g.fillStyle = 'rgba(17, 32, 67,0.82)';
   let x = 366;
   const sub = 'SECURE CLIENT VAULT';
   for (const ch of sub) {
     g.fillText(ch, x, 328);
     x += g.measureText(ch).width + 9;
   }
-  g.fillStyle = 'rgba(6,67,51,0.5)';
+  g.fillStyle = 'rgba(17, 32, 67,0.5)';
   g.fillRect(366, 362, 470, 3);
   g.font = '600 24px Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
   x = 366;
@@ -516,7 +516,7 @@ export function createBunkerScene(canvas, {
     metalness: 0.4,
     roughness: 0.25,
   });
-  const holeMat = new THREE.MeshStandardMaterial({ color: 0x030504, metalness: 0.3, roughness: 0.5 });
+  const holeMat = new THREE.MeshStandardMaterial({ color: 0x030305, metalness: 0.3, roughness: 0.5 });
   const stripMat = new THREE.MeshBasicMaterial({ color: pal.accent, fog: false });
   const coreMat = new THREE.MeshBasicMaterial({ map: interiorTex, fog: false, depthWrite: false });
   const logoMat = new THREE.MeshBasicMaterial({
@@ -604,7 +604,7 @@ export function createBunkerScene(canvas, {
   scene.add(logo);
 
   const glowMat = new THREE.SpriteMaterial({
-    map: glowTex, color: isDark ? 0xd9fff1 : 0xffffff, transparent: true, opacity: 0,
+    map: glowTex, color: isDark ? 0xffe8eb : 0xffffff, transparent: true, opacity: 0,
     blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true,
   });
   const interiorGlow = new THREE.Sprite(glowMat);

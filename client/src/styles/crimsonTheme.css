@@ -1,0 +1,102 @@
+/* ============================================================================
+   InstaSMM unified palette — the client dashboard's navy + crimson identity,
+   exposed as global tokens so the homepage, login/signup and admin panel share
+   it. Values are copied from .client-shell in clientTheme.css (do not invent
+   new colours here; change them there first). Semantic status colours
+   (success/warn/danger/info) keep the dashboard's own values.
+   ========================================================================== */
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #050a16;
+  --bg-elev: #070e1e;
+  --surface: #0c162b;
+  --surface-2: #111e38;
+  --border: rgba(148, 172, 214, 0.2);
+  --border-soft: rgba(148, 172, 214, 0.11);
+  --border-strong: rgba(160, 185, 230, 0.34);
+  --text: #f3f6fc;
+  --muted: #a8b4ca;
+  --faint: #8593ae;
+  --accent: #ee3a52;
+  --accent-2: #ff7b85;
+  --grad: linear-gradient(135deg, #f04a60, #c41f36 55%, #96122a);
+  --success: #3ad6a4;
+  --warn: #f2b65a;
+  --danger: #ff7078;
+  --info: #72bcff;
+  --ring: rgba(238, 58, 80, 0.6);
+  --shadow: 0 26px 60px -38px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --shadow-lg: 0 34px 80px -36px rgba(0, 0, 0, 0.95);
+  --glow: 0 0 0 1px rgba(238, 58, 80, 0.2);
+  --chart-grid: rgba(160, 185, 230, 0.12);
+  --nav-bg: rgba(6, 12, 26, 0.74);
+  --tabs-bg: rgba(7, 13, 28, 0.97);
+  --overlay: rgba(2, 5, 14, 0.72);
+  --sheen: rgba(255, 255, 255, 0.04);
+  --grid-line: rgba(170, 195, 235, 0.055);
+  --logo-a: #ff425c;
+  --logo-b: #8f1027;
+  /* rgb triplets so translucent glows/borders follow the palette */
+  --accent-rgb: 238, 58, 80;
+  --accent-2-rgb: 255, 123, 133;
+  --navy-rgb: 34, 72, 158;
+  --on-accent: #ffffff;
+  --grad-text: linear-gradient(115deg, #ff9aa3 0%, #ee3a52 48%, #c41f36 100%);
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f2eee8;
+  --bg-elev: #f8f4ee;
+  --surface: #fffdf9;
+  --surface-2: #efe9e0;
+  --border: #d9cfc2;
+  --border-soft: #e8dfd4;
+  --border-strong: #c9bcad;
+  --text: #131a2a;
+  --muted: #3f485c;
+  --faint: #535b6c;
+  --accent: #c41f36;
+  --accent-2: #a3152a;
+  --grad: linear-gradient(135deg, #d52a42, #9c142a);
+  --success: #0a6b52;
+  --warn: #7e4f05;
+  --danger: #b32636;
+  --info: #1b639b;
+  --ring: rgba(196, 31, 54, 0.55);
+  --shadow: 0 20px 44px -32px rgba(50, 32, 20, 0.35), 0 1px 2px rgba(50, 32, 20, 0.05);
+  --shadow-lg: 0 30px 70px -34px rgba(50, 32, 20, 0.38);
+  --glow: 0 0 0 1px rgba(196, 31, 54, 0.14);
+  --chart-grid: rgba(25, 35, 60, 0.1);
+  --nav-bg: rgba(248, 245, 239, 0.9);
+  --tabs-bg: rgba(253, 250, 246, 0.98);
+  --overlay: rgba(18, 22, 34, 0.48);
+  --sheen: rgba(24, 26, 29, 0.035);
+  --grid-line: rgba(24, 26, 29, 0.065);
+  --logo-a: #e0334a;
+  --logo-b: #7f0f22;
+  --accent-rgb: 196, 31, 54;
+  --accent-2-rgb: 163, 21, 42;
+  --navy-rgb: 32, 62, 120;
+  --on-accent: #ffffff;
+  --grad-text: linear-gradient(115deg, #e0334a 0%, #c41f36 48%, #8f1027 100%);
+}
+
+/* Page background: the dashboard's navy/crimson (dark) and cream/rose (light)
+   washes, drawn on body so landing, auth and admin all inherit it. */
+html body, [data-theme="dark"] body {
+  background:
+    radial-gradient(1100px 720px at 50% 114%, rgba(226, 28, 56, 0.30), transparent 66%),
+    radial-gradient(980px 660px at 94% -10%, rgba(226, 30, 56, 0.24), transparent 64%),
+    radial-gradient(860px 560px at 0% -10%, rgba(34, 72, 158, 0.26), transparent 68%),
+    linear-gradient(180deg, #070d1f 0%, #050a18 48%, #0c0613 100%);
+  background-attachment: fixed;
+}
+[data-theme="light"] body {
+  background:
+    radial-gradient(900px 560px at 92% -8%, rgba(207, 46, 65, 0.15), transparent 64%),
+    radial-gradient(760px 560px at -5% 105%, rgba(32, 62, 120, 0.08), transparent 66%),
+    radial-gradient(900px 580px at 50% 112%, rgba(196, 31, 54, 0.1), transparent 68%),
+    linear-gradient(180deg, #f6f3ee 0%, #f1ede6 52%, #ece7df 100%);
+  background-attachment: fixed;
+}
+::selection { background: rgba(var(--accent-rgb), 0.28); }
