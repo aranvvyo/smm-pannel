@@ -293,6 +293,44 @@ await t('customer view: tracking object, unknown stays null, no secrets, ownersh
   assert.strictEqual(v.tracking.eta_at, null, 'no ETA without snapshot history');
 });
 
+// ---- public count (YouTube official API; MOCKED http here) ------------------------
+const PC = await import(path.join(ROOT, 'server/lib/publicCounts.js'));
+await t('public count: URL parsing (video, shorts, youtu.be, channel); junk/other sites rejected', () => {
+  assert.deepStrictEqual(PC.parseYouTubeTarget('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), { kind: 'video', id: 'dQw4w9WgXcQ' });
+  assert.deepStrictEqual(PC.parseYouTubeTarget('https://youtu.be/dQw4w9WgXcQ?t=5'), { kind: 'video', id: 'dQw4w9WgXcQ' });
+  assert.deepStrictEqual(PC.parseYouTubeTarget('https://youtube.com/shorts/dQw4w9WgXcQ'), { kind: 'video', id: 'dQw4w9WgXcQ' });
+  assert.strictEqual(PC.parseYouTubeTarget('https://instagram.com/p/abc'), null);
+  assert.strictEqual(PC.parseYouTubeTarget('https://youtube.com/@name'), null);
+  assert.strictEqual(PC.parseYouTubeTarget('not a url'), null);
+});
+await t('public count: metric from service name; unknown services show nothing', () => {
+  assert.strictEqual(PC.metricForService('YouTube Views HQ', 'video'), 'viewCount');
+  assert.strictEqual(PC.metricForService('YouTube Likes', 'video'), 'likeCount');
+  assert.strictEqual(PC.metricForService('YouTube Subscribers', 'channel'), 'subscriberCount');
+  assert.strictEqual(PC.metricForService('YouTube Watch Time', 'video'), null);
+});
+await t('public count: no key -> no request; with key -> stored only when the number is real', async () => {
+  const o = mkOrder(uA, { status: 'IN_PROGRESS' });
+  db.prepare("UPDATE orders SET link='https://youtu.be/dQw4w9WgXcQ' WHERE id=?").run(o.id);
+  db.prepare("UPDATE services SET name='YouTube Views' WHERE id=?").run(svcId);
+  let n = 0; const f = async (url) => { n++; return jres({ items: [{ id: 'dQw4w9WgXcQ', statistics: { viewCount: '12345' } }] }); };
+  assert.strictEqual(await PC.refreshPublicCounts(db, { key: '', fetchImpl: f }), 0); assert.strictEqual(n, 0);
+  await PC.refreshPublicCounts(db, { key: 'K', fetchImpl: f });
+  assert.strictEqual(row(o.id).public_count, 12345); assert.ok(n >= 1);
+  const before = n; await PC.refreshPublicCounts(db, { key: 'K', fetchImpl: f });
+  assert.strictEqual(n, before, 'throttled: no second request within 5 minutes');
+  const view = R.userOrders(db, uA).find((x) => x.id === o.id);
+  assert.strictEqual(view.tracking.current_count, 12345); assert.strictEqual(view.tracking.current_count_source, 'public');
+});
+await t('public count: API failure or hidden count stores nothing', async () => {
+  const o = mkOrder(uA, { status: 'IN_PROGRESS' });
+  db.prepare("UPDATE orders SET link='https://youtu.be/aaaaaaaaaaa' WHERE id=?").run(o.id);
+  await PC.refreshPublicCounts(db, { key: 'K', fetchImpl: async () => jres({ error: 'quota' }, 403) });
+  assert.strictEqual(row(o.id).public_count, null);
+  await PC.refreshPublicCounts(db, { key: 'K', fetchImpl: async () => jres({ items: [{ id: 'aaaaaaaaaaa', statistics: { hiddenSubscriberCount: true } }] }) });
+  assert.strictEqual(row(o.id).public_count, null);
+});
+
 globalThis.fetch = realFetch;
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

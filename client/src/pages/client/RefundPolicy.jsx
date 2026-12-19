@@ -17,7 +17,7 @@ const SECTIONS = [
   },
   {
     title: '5. Order Cancellation & Failed Services',
-    body: 'If a supplier refuses an order when it is placed, the exact amount debited is returned to your wallet automatically, once. Cancellation is limited. Once an order has been submitted to the supplier, we may be unable to cancel it, and cancellation depends on what the supplier allows. Where we cancel an order and the service supports cancellation, the undelivered portion is returned to your wallet. If a service fails or is not delivered, we verify the outcome with the supplier before deciding on any compensation. Eligible compensation may take the form of a refill, a replacement, or a partial refund, as described in Sections 2 to 4. Automatic refunds are not given for failed or partial orders.',
+    body: 'If an order is refused when it is placed, the exact amount debited is returned to your wallet automatically, once. Cancellation is limited. Once an order has been started, we may be unable to cancel it, and cancellation depends on the service. Where we cancel an order and the service supports cancellation, the undelivered portion is returned to your wallet. If a service fails or is not delivered, we verify the delivery outcome before deciding on any compensation. Eligible compensation may take the form of a refill, a replacement, or a partial refund, as described in Sections 2 to 4. Automatic refunds are not given for failed or partial orders.',
   },
   {
     title: '6. Incorrect Payments & Duplicate Deposits',

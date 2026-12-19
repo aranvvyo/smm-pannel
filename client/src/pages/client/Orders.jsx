@@ -31,7 +31,7 @@ function ProgressCell({ o }) {
   return (
     <div style={{ minWidth: 150 }}>
       <div className="flex between" style={{ fontSize: '0.78rem', marginBottom: 4 }}>
-        <span className="faint">{known ? `${t.delivered.toLocaleString()} / ${qty.toLocaleString()}` : 'Awaiting supplier data'}</span>
+        <span className="faint">{known ? `${t.delivered.toLocaleString()} / ${qty.toLocaleString()}` : 'Awaiting first update'}</span>
         <span className="faint">{known ? `${pct}%` : '—'}</span>
       </div>
       <div style={{ height: 5, borderRadius: 99, background: 'rgba(148,163,184,0.15)', overflow: 'hidden' }}
@@ -40,7 +40,7 @@ function ProgressCell({ o }) {
       </div>
       {t && (
         <div className="faint" style={{ fontSize: '0.72rem', marginTop: 5, display: 'flex', flexWrap: 'wrap', gap: '2px 8px', alignItems: 'center' }}>
-          {showState && <span className={`badge ${STATE_CLASS[t.state]}`} title="Freshness of the supplier data">{STATE_LABEL[t.state]}</span>}
+          {showState && <span className={`badge ${STATE_CLASS[t.state]}`} title="How recent the verified delivery data is">{STATE_LABEL[t.state]}</span>}
           {t.last_verified_at && t.state !== 'final' && <span>updated {timeAgo(t.last_verified_at)}</span>}
           {t.start_count != null && <span>start {Number(t.start_count).toLocaleString()}</span>}
           {t.current_count != null && <span>now {Number(t.current_count).toLocaleString()}</span>}

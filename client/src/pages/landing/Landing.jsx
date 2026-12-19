@@ -50,10 +50,10 @@ const PLATFORMS = [
 ];
 
 const BENEFITS = [
-  { icon: 'zap', title: 'Instant Delivery', body: 'Automated orders run 24/7 through multiple provider APIs with zero manual work.' },
+  { icon: 'zap', title: 'Instant Delivery', body: 'Automated orders run 24/7 around the clock with zero manual work.' },
   { icon: 'wallet', title: 'Secure Wallet', body: 'Pay with Litecoin or USDT (BEP20 / ERC20). Deposits are credited safely and tracked in a transparent ledger.' },
-  { icon: 'trendUp', title: 'Best Prices', body: 'Direct provider rates with transparent per-1000 pricing and smart coupon discounts.' },
-  { icon: 'shield', title: 'No-Loss Guarantee', body: 'Coupons are engineered so every sale still protects our provider costs.' },
+  { icon: 'trendUp', title: 'Best Prices', body: 'Transparent per-1000 pricing and smart coupon discounts.' },
+  { icon: 'shield', title: 'No-Loss Guarantee', body: 'Coupons are engineered so every sale stays sustainable.' },
   { icon: 'chart', title: 'Live Tracking', body: 'Watch your order start count, remains and status update in real time.' },
   { icon: 'support', title: 'Super Support', body: 'Built-in ticket system — attach your order ID and talk directly with the team.' },
 ];
@@ -62,7 +62,7 @@ const STEPS = [
   { n: '01', icon: 'user', title: 'Create your account', body: 'Sign up with any email — basic format check, agree to Terms, ready in seconds.' },
   { n: '02', icon: 'deposit', title: 'Top up your wallet', body: 'Pick LTC, USDT BEP20 or USDT ERC20, enter USD, and pay to a generated deposit address.' },
   { n: '03', icon: 'order', title: 'Place an order', body: 'Choose a service, paste your target link, set the quantity and apply a coupon.' },
-  { n: '04', icon: 'rocket', title: 'Track delivery live', body: 'Watch start count and remains climb as the provider fulfills your order.' },
+  { n: '04', icon: 'rocket', title: 'Track delivery live', body: 'Watch start count and remains climb as your order is delivered.' },
 ];
 
 const PAYMENT_METHODS = [
@@ -73,18 +73,18 @@ const PAYMENT_METHODS = [
 
 const SECURITY = [
   { icon: 'lock', title: 'Encrypted sessions', body: 'HttpOnly cookie sessions with hashed tokens — credentials never touch the browser.' },
-  { icon: 'shield', title: 'No price leakage', body: 'Provider costs and API keys stay server-side. Clients only ever see the sale price.' },
+  { icon: 'shield', title: 'No price leakage', body: 'Our costs and API keys stay private. You only ever see the sale price.' },
   { icon: 'checkCircle', title: 'Verified crypto', body: 'Every Apirone webhook is token-checked and server-verified against the gateway before any credit; duplicate payments are rejected safely.' },
   { icon: 'eyeOff', title: 'Zero secrets exposed', body: 'No secrets on the frontend, server-side payment routing only.' },
 ];
 
 const FAQS = [
-  { q: 'What is InstaSMM?', a: 'A fully automated SMM panel. You buy followers, likes and views for your profiles, and our system delivers them automatically through multiple provider APIs.' },
-  { q: 'How long does delivery take?', a: 'Delivery times are estimates that depend on the service and the supplier, and they are not guaranteed. You can track progress on the My Orders page.' },
+  { q: 'What is InstaSMM?', a: 'A fully automated SMM panel. You buy followers, likes and views for your profiles, and our system delivers them automatically.' },
+  { q: 'How long does delivery take?', a: 'Delivery times are estimates that depend on the service, and they are not guaranteed. You can track progress on the My Orders page.' },
   { q: 'Which payments do you accept?', a: 'We accept Litecoin (LTC) and USDT on BEP20 and ERC20. Deposits are made in USD and credited to your wallet in INR.' },
-  { q: 'Do you offer refunds?', a: 'If a supplier refuses an order when it is placed, the amount is refunded to your wallet automatically. Other refunds, refills and replacements depend on the service and on review, and are not guaranteed. See the Refund, Deposit & Payment Policy.' },
-  { q: 'Is my data safe?', a: 'Passwords are hashed with scrypt. Sessions use HttpOnly cookies, and provider API keys are never sent to your browser.' },
-  { q: 'Can I cancel an order?', a: 'Cancellation is handled through support and depends on what the service and supplier allow. Where cancellation is allowed, the undelivered portion is credited to your wallet. See the Refund, Deposit & Payment Policy.' },
+  { q: 'Do you offer refunds?', a: 'If an order is refused when it is placed, the amount is refunded to your wallet automatically. Other refunds, refills and replacements depend on the service and on review, and are not guaranteed. See the Refund, Deposit & Payment Policy.' },
+  { q: 'Is my data safe?', a: 'Passwords are hashed with scrypt. Sessions use HttpOnly cookies, and our API keys are never sent to your browser.' },
+  { q: 'Can I cancel an order?', a: 'Cancellation is handled through support and depends on what the service allows. Where cancellation is allowed, the undelivered portion is credited to your wallet. See the Refund, Deposit & Payment Policy.' },
 ];
 
 function Stat({ n, label }) {
@@ -321,7 +321,7 @@ export default function Landing() {
             and recorded in a transparent ledger.
           </p>
           <p>
-            Orders run automatically through multiple provider APIs, 24 hours a day. Choose a service,
+            Orders run automatically, 24 hours a day. Choose a service,
             paste your link, set the quantity and apply a coupon at checkout — then watch the start count
             and remaining quantity update live on your orders page. Each service shows its rate, minimum
             and estimated speed before you order, so the price you see is the price you pay.

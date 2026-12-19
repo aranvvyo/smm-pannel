@@ -14,6 +14,7 @@ import { refundableAfterPaid } from './orderRefund.js';
 import { enqueueOrderCreated, recordOrderClosed, CLOSED_STATUSES, fxForCharge } from './discordLogs.js';
 import { expireStaleDeposits } from './apirone.js';
 import { logSecurity } from '../middleware/auth.js';
+import { refreshPublicCounts } from './publicCounts.js';
 import { ACTIVE_STATUSES, computeRate, computeEta, trackingState, validateSupplierStatus, computeProgress, providerBreaker, nextPollDelayMs, snapshotChanged } from './orderTracking.js';
 import {
   InsufficientBalanceError, ProviderError, DuplicateOrderError, OrderVerifyingError, LifecycleError,
@@ -302,6 +303,7 @@ export function startOrderTicker() {
   tickerStarted = true;
   const run = () => {
     Promise.resolve(syncOrderStatuses()).catch((e) => console.error('[instasmm] order tick error:', e.message));
+    Promise.resolve(refreshPublicCounts(getDb())).catch((e) => console.error('[instasmm] public count error:', e.message));
     try { expireStaleDeposits(); } catch { /* noop */ }
     processSupplierQueue({ db: getDb() }).catch((e) => console.error('[instasmm] supplier queue error:', e.message));
   };
@@ -589,7 +591,7 @@ export function attachTracking(db, orders, now = Date.now()) {
   const marks = ids.map(() => '?').join(',');
   const rows = new Map(db.prepare(
     `SELECT o.id, o.provider_id, o.status, o.quantity, o.start_count, o.remains, o.created_at, o.tracking_synced_at,
-            o.tracking_fail_count, p.adapter
+            o.tracking_fail_count, o.public_count, o.public_count_at, p.adapter
      FROM orders o LEFT JOIN providers p ON p.id=o.provider_id WHERE o.id IN (${marks})`).all(...ids).map((r) => [Number(r.id), r]));
   const snapStmt = db.prepare(
     'SELECT observed_at, delivered, current_count FROM order_tracking_snapshots WHERE order_id=? ORDER BY observed_at DESC LIMIT 60');
@@ -607,7 +609,9 @@ export function attachTracking(db, orders, now = Date.now()) {
     return { ...o, tracking: {
       state, verified, last_verified_at: r.tracking_synced_at ?? null,
       delivered: prog.delivered, remaining: prog.remaining, percent: prog.percent,
-      start_count: prog.start_count, current_count: verified ? (cur?.current_count ?? null) : null,
+      start_count: prog.start_count, current_count: r.public_count ?? (verified ? (cur?.current_count ?? null) : null),
+      current_count_at: r.public_count != null ? r.public_count_at : null,
+      current_count_source: r.public_count != null ? 'public' : null,
       rate_per_hour: rate ? rate.per_hour : null,
       eta_at: eta, eta_approximate: eta != null,
     } };
