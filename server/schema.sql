@@ -546,3 +546,18 @@ CREATE TABLE IF NOT EXISTS supplier_queue (
   updated_at          INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_supplier_queue_due ON supplier_queue(status, next_attempt_at);
+
+-- Verified supplier snapshots for live order tracking. One row per observed
+-- CHANGE (plus a baseline), never one per poll. Unreported numbers are NULL.
+CREATE TABLE IF NOT EXISTS order_tracking_snapshots (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id      INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  status        TEXT NOT NULL,
+  start_count   INTEGER,
+  remains       INTEGER,
+  current_count INTEGER,
+  delivered     INTEGER,
+  observed_at   INTEGER NOT NULL,
+  source        TEXT NOT NULL DEFAULT 'supplier'
+);
+CREATE INDEX IF NOT EXISTS idx_tracking_snap_order ON order_tracking_snapshots(order_id, observed_at);

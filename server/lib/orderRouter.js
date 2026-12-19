@@ -14,6 +14,7 @@ import { refundableAfterPaid } from './orderRefund.js';
 import { enqueueOrderCreated, recordOrderClosed, CLOSED_STATUSES, fxForCharge } from './discordLogs.js';
 import { expireStaleDeposits } from './apirone.js';
 import { logSecurity } from '../middleware/auth.js';
+import { ACTIVE_STATUSES, computeRate, computeEta, trackingState, validateSupplierStatus, computeProgress, providerBreaker, nextPollDelayMs, snapshotChanged } from './orderTracking.js';
 import {
   InsufficientBalanceError, ProviderError, DuplicateOrderError, OrderVerifyingError, LifecycleError,
   reserveOrder, settleAccepted, settleRejected, markAmbiguous, reconcileOrder, sweepStaleSubmitting,
@@ -309,22 +310,36 @@ export function startOrderTicker() {
   console.log(`[instasmm] Order sync ticker active (every ${TICK_MS / 1000}s)`);
 }
 
-export async function syncOrderStatuses() {
+// One sync pass at a time: a slow supplier must never cause overlapping passes
+// that repeat the same status requests.
+let syncInFlight = null;
+export function syncOrderStatuses(opts = {}) {
+  if (syncInFlight) return syncInFlight;
+  syncInFlight = runSyncPass(opts).finally(() => { syncInFlight = null; });
+  return syncInFlight;
+}
+
+const SYNC_BATCH_LIMIT = 500; // orders per pass; at most 5 supplier calls per provider
+
+async function runSyncPass({ now = Date.now } = {}) {
   const db = getDb();
   // Reservations left in SUBMITTING by a stopped process become AMBIGUOUS (held,
   // never refunded automatically). Done before the sync so they are not synced.
   try { sweepStaleSubmitting({ db }); } catch (e) { console.error('[instasmm] stale-order sweep error:', e.message); }
-  // No JOIN to services: the provider order id lives on the order row, so
-  // an order whose service was later deleted (detached) must STILL be
-  // synced — otherwise it would be stuck PENDING/IN_PROGRESS forever.
+  const t0 = now();
+  // Only orders that are DUE (adaptive schedule). No JOIN to services: the provider
+  // order id lives on the order row, so an order whose service was later deleted
+  // must STILL be synced. Never-verified orders go first, then the newest.
   const active = db.prepare(
     `SELECT o.* FROM orders o
      WHERE o.status IN ('PENDING','IN_PROGRESS')
-       AND NOT EXISTS (SELECT 1 FROM supplier_queue q WHERE q.order_id = o.id AND q.status IN ('waiting','submitting'))`
-  ).all();
+       AND (o.tracking_next_at IS NULL OR o.tracking_next_at <= ?)
+       AND NOT EXISTS (SELECT 1 FROM supplier_queue q WHERE q.order_id = o.id AND q.status IN ('waiting','submitting'))
+     ORDER BY (o.tracking_synced_at IS NULL) DESC, o.created_at DESC
+     LIMIT ?`
+  ).all(t0, SYNC_BATCH_LIMIT);
 
-  // Group per provider so actions that support batch status (smmpost
-  // action=status, orders="1,2,3") hit the API once per tick.
+  // Group per provider: one batch call per <=100 orders (action=status, orders="1,2,3").
   const byProvider = new Map();
   for (const order of active) {
     const provider = db.prepare('SELECT * FROM providers WHERE id=?').get(order.provider_id);
@@ -334,51 +349,104 @@ export async function syncOrderStatuses() {
   }
 
   for (const { provider, orders } of byProvider.values()) {
+    // Circuit breaker: while open, make NO request. Orders stay due and are tried
+    // again as soon as the window closes; the customer sees "Unavailable".
+    if (providerBreaker.isOpen(provider.id)) continue;
     let adapter;
-    try {
-      adapter = createAdapter(provider.adapter, provider);
-    } catch (e) { continue; }
+    try { adapter = createAdapter(provider.adapter, provider); } catch (e) { continue; }
+    const observedAt = now();
 
-    // Batch path when the adapter exposes it (returns Map<order.id, status>).
-    let batch = null;
-    try {
-      if (typeof adapter.batchStatuses === 'function') batch = await adapter.batchStatuses(orders, provider);
-    } catch (e) { continue; } // upstream down — retry next tick, never fabricate.
-
-    if (batch instanceof Map) {
-      for (const order of orders) {
-        const st = batch.get(order.id);
-        if (st) applySyncResult(db, order, st);
+    if (typeof adapter.batchStatuses === 'function') {
+      let batch = null;
+      let failure = null;
+      try { batch = await adapter.batchStatuses(orders, provider); }
+      catch (e) { failure = e; batch = e && e.partial instanceof Map ? e.partial : null; }
+      if (batch instanceof Map) {
+        for (const order of orders) {
+          const st = batch.get(order.id);
+          if (st) applySyncResult(db, order, st, observedAt);
+          else if (!failure) markTrackingFailure(db, order, 'no_entry', now());
+        }
+      }
+      if (failure) {
+        providerBreaker.failure(provider.id, { retryAfterMs: failure.retryAfterMs ?? null });
+        const why = String(failure.category || 'unavailable').slice(0, 40);
+        for (const order of orders) if (!(batch instanceof Map && batch.has(order.id))) markTrackingFailure(db, order, why, now());
+      } else {
+        providerBreaker.success(provider.id);
       }
       continue;
     }
 
-    // Fallback: one status call per order (works for every adapter).
+    // Fallback: one status call per order, strictly one at a time, and it stops as
+    // soon as the supplier pushes back (429 / breaker open).
     for (const order of orders) {
+      if (providerBreaker.isOpen(provider.id)) break;
       try {
         const st = await adapter.orderStatus(order.provider_order_id || order.order_ref, order);
-        applySyncResult(db, order, st);
-      } catch (e) { /* transient — retry next tick */ }
+        applySyncResult(db, order, st, now());
+        providerBreaker.success(provider.id);
+      } catch (e) {
+        providerBreaker.failure(provider.id, { retryAfterMs: e?.retryAfterMs ?? null });
+        markTrackingFailure(db, order, String(e?.category || 'unavailable').slice(0, 40), now());
+      }
     }
   }
 }
 
-// Apply one sync result to an order row, notifying the user on status CHANGE.
-function applySyncResult(db, order, st) {
-  if (!st || typeof st !== 'object') return;
+// A failed or invalid verification never changes status, remains or money. It only
+// records the failure and pushes the next attempt out with exponential backoff.
+function markTrackingFailure(db, order, reason, now) {
+  try {
+    const fails = (Number(order.tracking_fail_count) || 0) + 1;
+    db.prepare('UPDATE orders SET tracking_fail_count=?, tracking_error=?, tracking_next_at=? WHERE id=?')
+      .run(fails, String(reason).slice(0, 60), now + nextPollDelayMs(order, now, fails), order.id);
+  } catch (e) { console.error('[instasmm] tracking failure record error:', String(e.message).slice(0, 120)); }
+}
+
+function recordTrackingSnapshot(db, order, v, observedAt, status, startCount, remains) {
+  try {
+    const last = db.prepare('SELECT status, start_count, remains FROM order_tracking_snapshots WHERE order_id=? ORDER BY id DESC LIMIT 1').get(order.id);
+    const next = { status, start_count: v.startCount, remains: v.remains };
+    if (last && !snapshotChanged(last, next)) return; // nothing new: no duplicate row
+    const prog = computeProgress({ quantity: order.quantity, status, startCount, remains, verified: true });
+    db.prepare(
+      `INSERT INTO order_tracking_snapshots (order_id, status, start_count, remains, current_count, delivered, observed_at, source)
+       VALUES (?,?,?,?,?,?,?, 'supplier')`
+    ).run(order.id, status, v.startCount, v.remains ?? (status === 'COMPLETED' ? 0 : null), v.currentCount, prog.delivered, observedAt);
+    // Keep history bounded: the newest 200 snapshots per order are plenty for rate maths.
+    db.prepare('DELETE FROM order_tracking_snapshots WHERE order_id=? AND id <= COALESCE((SELECT id FROM order_tracking_snapshots WHERE order_id=? ORDER BY id DESC LIMIT 1 OFFSET 200), 0)')
+      .run(order.id, order.id);
+  } catch (e) { console.error('[instasmm] tracking snapshot error:', String(e.message).slice(0, 120)); }
+}
+
+// Apply one verified sync result to an order row, notifying the user on status CHANGE.
+function applySyncResult(db, order, st, observedAt = Date.now()) {
+  const v = validateSupplierStatus(st, order.quantity);
+  if (!v.ok) { markTrackingFailure(db, order, 'invalid_reply', Date.now()); return; }
+
+  // Record "the supplier confirmed this at observedAt". Guarded so an older reply
+  // (a slow request that finished after a newer one) can never overwrite newer data.
+  const stamp = db.prepare(
+    `UPDATE orders SET tracking_synced_at=?, tracking_fail_count=0, tracking_error=NULL, tracking_next_at=?
+     WHERE id=? AND (tracking_synced_at IS NULL OR tracking_synced_at <= ?)`
+  ).run(observedAt, observedAt + nextPollDelayMs(order, observedAt, 0), order.id, observedAt);
+  if (Number(stamp.changes) !== 1) return;
+
+  const status = normalizeStatus(v.status);
+  const startCount = v.startCount !== null ? v.startCount : order.start_count;
+  const remains = v.remains !== null ? v.remains : (status === 'COMPLETED' ? 0 : order.remains);
   const changed =
-    (st.startCount != null && st.startCount !== order.start_count) ||
-    (st.remains != null && st.remains !== order.remains) ||
-    String(st.status ?? '').toUpperCase() !== order.status ||
+    status !== order.status ||
+    (v.startCount !== null && v.startCount !== order.start_count) ||
+    (v.remains !== null && v.remains !== order.remains) ||
+    (status === 'COMPLETED' && order.remains !== 0) ||
     (st.charge != null && Number(st.charge) !== Number(order.provider_charge)) ||
     (st.currency && String(st.currency) !== String(order.provider_currency || ''));
-  if (!changed) return;
+  if (!changed) { recordTrackingSnapshot(db, order, v, observedAt, status, startCount, remains); return; }
 
-  const status = normalizeStatus(st.status);
-  const charge = Number.isFinite(Number(st.charge)) ? Number(st.charge) : order.provider_charge;
+  const charge = Number.isFinite(Number(st.charge)) && st.charge != null ? Number(st.charge) : order.provider_charge;
   const currency = st.currency && String(st.currency) !== 'undefined' ? String(st.currency) : order.provider_currency;
-  const startCount = Number.isFinite(Number(st.startCount)) ? Number(st.startCount) : order.start_count;
-  const remains = Number.isFinite(Number(st.remains)) ? Number(st.remains) : order.remains;
   // Store the exchange rate in force when a charge is first recorded (historical FX).
   // An unchanged charge keeps the rate it was stored with.
   const chargeChanged = charge !== order.provider_charge;
@@ -396,6 +464,7 @@ function applySyncResult(db, order, st) {
     ).run(status, startCount, remains, charge, currency, update.fxStore, update.now, order.id, order.status);
     if (Number(r.changes) !== 1) return;
   }
+  recordTrackingSnapshot(db, order, v, observedAt, status, startCount, remains);
 
   // Financial snapshot on closure. Repeated callbacks for the same status are a no-op
   // (UNIQUE(order_id, status) in order_financial_snapshots).
@@ -509,6 +578,42 @@ export async function refillOrder({ admin, orderId }) {
 // Order masks (never expose base cost / discount mechanics / supplier order
 // ids to clients — Task 8: a client must never learn the supplier's id).
 // ---------------------------------------------------------------------------
+
+/**
+ * Customer-facing tracking view, computed ONLY from data already stored by the
+ * background sync (never calls a supplier). Unknown values are null.
+ */
+export function attachTracking(db, orders, now = Date.now()) {
+  const ids = orders.filter((o) => Number.isSafeInteger(Number(o.id)) && !o.manually_imported).map((o) => Number(o.id));
+  if (!ids.length) return orders;
+  const marks = ids.map(() => '?').join(',');
+  const rows = new Map(db.prepare(
+    `SELECT o.id, o.provider_id, o.status, o.quantity, o.start_count, o.remains, o.created_at, o.tracking_synced_at,
+            o.tracking_fail_count, p.adapter
+     FROM orders o LEFT JOIN providers p ON p.id=o.provider_id WHERE o.id IN (${marks})`).all(...ids).map((r) => [Number(r.id), r]));
+  const snapStmt = db.prepare(
+    'SELECT observed_at, delivered, current_count FROM order_tracking_snapshots WHERE order_id=? ORDER BY observed_at DESC LIMIT 60');
+  return orders.map((o) => {
+    const r = rows.get(Number(o.id));
+    if (!r) return o;
+    const demo = String(r.adapter || '').toLowerCase() === 'demo';
+    const verified = r.tracking_synced_at != null;
+    const state = trackingState({ order: r, now, breakerOpen: providerBreaker.isOpen?.(r.provider_id) ?? false, demo });
+    const prog = computeProgress({ quantity: r.quantity, status: r.status, startCount: r.start_count, remains: r.remains, verified: verified || demo });
+    const snaps = ACTIVE_STATUSES.has(String(r.status).toUpperCase()) ? snapStmt.all(r.id) : [];
+    const rate = computeRate(snaps, { endAt: r.tracking_synced_at });
+    const eta = computeEta({ remaining: prog.remaining, rate, state, now });
+    const cur = snaps.find((x) => x.current_count != null);
+    return { ...o, tracking: {
+      state, verified, last_verified_at: r.tracking_synced_at ?? null,
+      delivered: prog.delivered, remaining: prog.remaining, percent: prog.percent,
+      start_count: prog.start_count, current_count: verified ? (cur?.current_count ?? null) : null,
+      rate_per_hour: rate ? rate.per_hour : null,
+      eta_at: eta, eta_approximate: eta != null,
+    } };
+  });
+}
+
 export function orderWithService(db, orderId) {
   const o = db.prepare(
     `SELECT o.order_ref AS order_ref, o.id, o.user_id, o.service_id, o.link, o.quantity,
@@ -522,7 +627,7 @@ export function orderWithService(db, orderId) {
      WHERE o.id=?`).get(orderId);
   if (!o) return null;
   const { base_cost_inr: _bc, ...masked } = o; // safety (not in projection anyway)
-  return decorateRefills(db,[masked])[0];
+  return attachTracking(db, decorateRefills(db,[masked]))[0];
 }
 
 export function userOrders(db, userId) {
@@ -537,6 +642,6 @@ export function userOrders(db, userId) {
   ).all(userId);
   const views = recoveredRefillViews(db, userId);
   const historical = recoveredHistory(db, userId).map((r) => ({ ...r, refill: views.get(r.id) || null }));
-  return [...decorateRefills(db,current), ...historical]
+  return [...attachTracking(db, decorateRefills(db,current)), ...historical]
     .sort((a, b) => (b.created_at ?? b.imported_at) - (a.created_at ?? a.imported_at)).slice(0, 200);
 }

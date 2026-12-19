@@ -310,10 +310,14 @@ export function usePoll(fn, ms = 15000, deps = []) {
   const cb = useCallback(fn, deps);
   useEffect(() => {
     let alive = true;
-    const tick = async () => { try { if (alive) await cb(); } catch { /* ignore poll errors */ } };
+    const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    const tick = async () => { try { if (alive && !hidden()) await cb(); } catch { /* ignore poll errors */ } };
     tick();
     const id = setInterval(tick, ms);
-    return () => { alive = false; clearInterval(id); };
+    // Background tabs make no requests; catch up as soon as the tab is visible again.
+    const onVis = () => { if (!hidden()) tick(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { alive = false; clearInterval(id); document.removeEventListener('visibilitychange', onVis); };
   }, [cb, ms]);
 }
 
