@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { get, post, del } from '../../api.js';
+import { contentLinkFor } from '../../lib/contentLink.js';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { fmtInr, fmtInrAbs, timeAgo, StatusBadge, Empty, Icon, useToast, Spinner } from '../../ui.jsx';
 
@@ -93,6 +94,9 @@ export default function CreatorStudio() {
   const [connectOpen, setConnectOpen] = useState(false);
   const [handle, setHandle] = useState('');
   const [selected, setSelected] = useState([]);
+  const [pasted, setPasted] = useState([]);
+  const [pasteVal, setPasteVal] = useState('');
+  const [pasteErr, setPasteErr] = useState('');
   const [visible, setVisible] = useState(PAGE_SIZE);
   const [svcId, setSvcId] = useState('');
   const [svc2Id, setSvc2Id] = useState('');
@@ -118,7 +122,8 @@ export default function CreatorStudio() {
   const account = data.accounts.find((a) => a.platform === platform) || null;
   const meta = PLATFORMS.find((p) => p.key === platform);
   const access = data.platforms.find((p) => p.key === platform);
-  const items = account?.items || [];
+  const pastedHere = pasted.filter((p) => p.platform === platform);
+  const items = [...pastedHere, ...(account?.items || [])];
   const selectedItems = items.filter((i) => selected.includes(i.id));
   const services = useMemo(
     () => suggestions.filter((s) => (selectedItems.length ? s.supports_content : true)),
@@ -158,7 +163,8 @@ export default function CreatorStudio() {
   // or edited out of the snapshot). Prevents ordering a removed post.
   useEffect(() => {
     const ids = new Set(((account?.items) || []).map((i) => String(i.id)));
-    setSelected((prev) => prev.filter((id) => ids.has(String(id))));
+    // Pasted links are the customer's own input and stay selectable.
+    setSelected((prev) => prev.filter((id) => String(id).startsWith('link:') || ids.has(String(id))));
   }, [platform, account?.lastSyncedAt, account?.status]);
 
   useEffect(() => {
@@ -236,6 +242,20 @@ export default function CreatorStudio() {
   const toggle = (id) => {
     setSelected((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
   };
+  const addPasted = (e) => {
+    e?.preventDefault?.();
+    const url = contentLinkFor(platform, pasteVal);
+    if (!url) { setPasteErr(`Paste the link of one ${meta.label} ${platform === 'youtube' ? 'video' : platform === 'tiktok' ? 'video' : 'post or reel'}, not a profile.`); return; }
+    const id = `link:${url}`;
+    setPasteErr(''); setPasteVal('');
+    if (pasted.some((p) => p.id === id)) { setSelected((prev) => (prev.includes(id) ? prev : [...prev, id])); return; }
+    setPasted((prev) => [{ id, platform, url, type: 'Link', caption: url.replace(/^https?:\/\/(www\.)?/, ''), thumbnail: null, views: null, likes: null, publishedAt: null }, ...prev]);
+    setSelected((prev) => [...prev, id]);
+  };
+  const removePasted = (id) => {
+    setPasted((prev) => prev.filter((p) => p.id !== id));
+    setSelected((prev) => prev.filter((x) => x !== id));
+  };
   const selectAll = () => setSelected(items.slice(0, visible).map((i) => i.id));
   const clearAll = () => setSelected([]);
 
@@ -274,7 +294,7 @@ export default function CreatorStudio() {
       ]);
       const freshAcc = (freshStudio.accounts || []).find((a) => a.platform === platform);
       if (!freshAcc) throw new Error('This profile is not connected any more. Connect it again.');
-      const live = new Map(((freshAcc.items || [])).map((i) => [String(i.id), i]));
+      const live = new Map([...pastedHere, ...(freshAcc.items || [])].map((i) => [String(i.id), i]));
       const missing = svc.supports_content ? selected.filter((id) => !live.has(String(id))) : [];
       if (missing.length) {
         setData(freshStudio);
@@ -327,11 +347,8 @@ export default function CreatorStudio() {
   };
 
   const recent = orders.slice(0, 4);
-  const progress = (o) => {
-    const qn = Number(o.quantity) || 0;
-    if (!qn) return 0;
-    return Math.min(100, Math.max(0, Math.round(((qn - (Number(o.remains) || 0)) / qn) * 100)));
-  };
+  // Verified progress only: unknown stays unknown (never a made-up 0% or 100%).
+  const progress = (o) => (o.tracking && o.tracking.percent != null ? `${o.tracking.percent}% delivered` : 'awaiting first update');
 
   return (
     <div className="st-page cx-page">
@@ -433,9 +450,19 @@ export default function CreatorStudio() {
                   </div>
                 )}
               </div>
+              <form className="st-paste" onSubmit={addPasted}>
+                <label className="st-label" htmlFor="st-paste">Paste a link</label>
+                <div className="st-paste-row">
+                  <input id="st-paste" className="input" inputMode="url" autoComplete="off" value={pasteVal}
+                    onChange={(e) => { setPasteVal(e.target.value); setPasteErr(''); }}
+                    placeholder={`https://… (${platform === 'instagram' ? 'post or reel' : 'video'} link)`} />
+                  <button className="cx-btn cx-btn-primary cx-btn-sm" type="submit" disabled={!pasteVal.trim()}>Add</button>
+                </div>
+                {pasteErr && <p className="st-limit" role="alert">{pasteErr}</p>}
+              </form>
               {items.length === 0 ? (
                 <Empty icon="inbox" text="No posts available yet"
-                  sub={account.status === 'connected' ? 'The platform returned no recent content. Refresh in a few minutes.' : 'Post thumbnails appear after profile access is granted, or order with a direct link in New Order.'} />
+                  sub={account.status === 'connected' ? 'The platform returned no recent content. Refresh in a few minutes.' : 'Post thumbnails appear after profile access is granted, or paste a link above, or order with a direct link in New Order.'} />
               ) : (
                 <>
                   <div className="st-gallery">
@@ -462,6 +489,12 @@ export default function CreatorStudio() {
                     <button className="cx-btn cx-btn-ghost st-load-more" onClick={() => setVisible((v) => v + PAGE_SIZE)}>
                       Load more ({items.length - visible} left)
                     </button>
+                  )}
+                  {pastedHere.length > 0 && (
+                    <p className="st-selected-line">
+                      {pastedHere.length} pasted link{pastedHere.length === 1 ? '' : 's'}
+                      <button type="button" className="st-link-btn" onClick={() => pastedHere.forEach((p) => removePasted(p.id))}>Remove pasted</button>
+                    </p>
                   )}
                   <p className="st-selected-line">
                     <b>{selectedItems.length}</b> selected
@@ -576,7 +609,7 @@ export default function CreatorStudio() {
               <Link to="/orders" className="st-link-btn">All orders</Link>
             </div>
             {recent.length === 0 ? (
-              <Empty icon="order" text="No boosts yet" sub="Your Creator Studio orders appear here with live provider tracking." />
+              <Empty icon="order" text="No boosts yet" sub="Your Creator Studio orders appear here with live tracking." />
             ) : (
               <ul className="st-recent">
                 {recent.map((o) => (
@@ -584,7 +617,7 @@ export default function CreatorStudio() {
                     <div className="st-recent-main">
                       <span className="st-recent-ref">{o.order_ref}</span>
                       <b>{o.service_name || `Service #${o.service_id}`}</b>
-                      <span className="st-recent-meta">{Number(o.quantity).toLocaleString()} units · {progress(o)}% delivered · updated {timeAgo(o.updated_at || o.created_at)}</span>
+                      <span className="st-recent-meta">{Number(o.quantity).toLocaleString()} units · {progress(o)} · updated {timeAgo(o.updated_at || o.created_at)}</span>
                     </div>
                     <StatusBadge status={o.status} />
                   </li>
@@ -605,7 +638,7 @@ export default function CreatorStudio() {
             <input id="st-handle" className="input" value={handle} onChange={(e) => setHandle(e.target.value)}
               placeholder={platform === 'tiktok' ? '@yourname' : platform === 'youtube' ? '@yourchannel' : '@yourname'} autoFocus />
             {!access?.profile_access && (
-              <p className="st-limit">This server has no {meta.label} profile API credentials, so metrics and posts will stay Unavailable after connecting.</p>
+              <p className="st-limit">This server has no {meta.label} profile API credentials, so metrics and posts will stay Unavailable. You can still boost by pasting a post or video link.</p>
             )}
             <div className="st-modal-actions">
               <button type="button" className="cx-btn cx-btn-ghost" onClick={() => setConnectOpen(false)}>Cancel</button>
