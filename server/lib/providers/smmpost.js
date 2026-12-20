@@ -1,4 +1,5 @@
 import { registerProviderAdapter } from '../provider.js';
+import { parseRetryAfter } from '../orderTracking.js';
 
 // ---------------------------------------------------------------------------
 // Generic "standard SMM POST API" adapter — works with the common JSON or
@@ -51,6 +52,16 @@ async function fetchJSON(apiUrl, apiKey, form) {
     clearTimeout(timer);
   }
 
+  // Rate limited: nothing was processed. Surface Retry-After so callers can back off
+  // instead of retrying straight away. Kind stays 'unknown' (never 'rejected') so an
+  // order placement is held for review rather than refunded on a guess.
+  if (res.status === 429 || (res.status === 503 && res.headers?.get?.('retry-after'))) {
+    throw Object.assign(
+      supplierError(`Provider rate limit (HTTP ${res.status})`, 'unknown', 'rate_limited'),
+      { retryAfterMs: parseRetryAfter(res.headers?.get?.('retry-after')) },
+    );
+  }
+
   const text = await res.text();
   let data;
   try {
@@ -70,6 +81,7 @@ async function fetchJSON(apiUrl, apiKey, form) {
 }
 
 function toNumber(v) {
+  if (v === null || v === undefined || v === '' || typeof v === 'boolean') return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
 }
@@ -77,6 +89,20 @@ function toNumber(v) {
 // Locate a single order entry in the batch-status payload. Responses are
 // usually keyed by the order id (object) or a list of objects carrying
 // order/order_refference/order_reference — we accept all shapes.
+function statusFromEntry(id, e) {
+  if (!e || typeof e !== 'object') return { id, error: 'empty' };
+  if (e.error) return { id, error: String(e.error).slice(0, 120) };
+  return {
+    id,
+    status: e.status === undefined || e.status === null ? undefined : String(e.status).toUpperCase(),
+    startCount: toNumber(e.start_count ?? e.startCount),
+    remains: toNumber(e.remains ?? e.remainder),
+    currentCount: toNumber(e.current_count ?? e.currentCount),
+    charge: toNumber(e.charge ?? e.price) ?? undefined,
+    currency: e.currency ? String(e.currency) : undefined,
+  };
+}
+
 function pickEntry(data, key) {
   if (Array.isArray(data)) {
     return data.find((e) => entryKey(e) === key);
@@ -210,36 +236,35 @@ function factory(row) {
         currency: String(data.currency ?? row.currency ?? 'USD'),
       };
     },
+    // Status replies are passed through exactly as the supplier sent them. A field
+    // the supplier left out is null, never 0 and never a default status: the
+    // tracking layer validates the reply and refuses to guess.
     async orderStatus(id, orderRow) {
       const data = await fetchJSON(apiUrl, apiKey, { action: 'status', order: id });
-      return {
-        id,
-        status: String(data.status ?? 'PENDING').toUpperCase(),
-        startCount: toNumber(data.start_count ?? data.startCount) ?? 0,
-        remains: toNumber(data.remains ?? data.remainder) ?? 0,
-        charge: toNumber(data.charge ?? data.price) ?? undefined,
-        currency: data.currency ? String(data.currency) : undefined,
-      };
+      return statusFromEntry(id, data);
     },
-    // Batch status (action=status, orders="1,2,3", ≤100 per call). Returns a
-    // Map keyed by our orders row id so the ticker can apply changes directly.
+    // Batch status (action=status, orders="1,2,3", <=100 per call). Returns a
+    // Map keyed by our orders row id. If a later chunk fails (timeout, 429) the
+    // error carries `partial`, the Map of everything already verified, so earlier
+    // chunks are not thrown away and no extra requests are made after a 429.
     async batchStatuses(orders) {
       const result = new Map();
       const ids = orders.map((o) => o.provider_order_id || o.order_ref);
       for (let i = 0; i < ids.length; i += 100) {
         const chunk = ids.slice(i, i + 100);
-        const data = await fetchJSON(apiUrl, apiKey, { action: 'status', orders: chunk.join(',') });
+        let data;
+        try {
+          data = await fetchJSON(apiUrl, apiKey, { action: 'status', orders: chunk.join(',') });
+        } catch (e) {
+          e.partial = result;
+          throw e;
+        }
         for (const o of orders) {
           const key = o.provider_order_id || o.order_ref;
+          if (!chunk.includes(key)) continue;
           const entry = pickEntry(data, key);
           if (!entry) continue;
-          result.set(o.id, {
-            status: String(entry.status ?? 'PENDING').toUpperCase(),
-            startCount: toNumber(entry.start_count ?? entry.startCount) ?? 0,
-            remains: toNumber(entry.remains ?? entry.remainder) ?? 0,
-            charge: toNumber(entry.charge ?? entry.price) ?? undefined,
-            currency: entry.currency ? String(entry.currency) : undefined,
-          });
+          result.set(o.id, statusFromEntry(key, entry));
         }
       }
       return result;

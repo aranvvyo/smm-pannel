@@ -50,8 +50,8 @@ export const dateStr = (ms) => new Date(Number(ms)).toLocaleString('en-IN', { da
 
 export const ORDER_STATUSES = {
   PENDING: { label: 'Pending', cls: 'badge-warn', dot: '#fbbf24' },
-  IN_PROGRESS: { label: 'In Progress', cls: 'badge-b', dot: '#d52a42' },
-  COMPLETED: { label: 'Completed', cls: 'badge-success', dot: '#d52a42' },
+  IN_PROGRESS: { label: 'In Progress', cls: 'badge-b', dot: 'var(--accent-2)' },
+  COMPLETED: { label: 'Completed', cls: 'badge-success', dot: 'var(--accent-2)' },
   PARTIAL: { label: 'Partial', cls: 'badge-info', dot: '#38bdf8' },
   CANCELED: { label: 'Canceled', cls: 'badge-danger', dot: '#f87171' },
   CANCELLED: { label: 'Canceled', cls: 'badge-danger', dot: '#f87171' },
@@ -179,7 +179,7 @@ export function Icon({ name, size = 20, stroke = 1.8, className = '', style, fil
    paint; this component only flips it, persists it and keeps the browser chrome
    colour in sync. */
 const THEME_KEY = 'instasmm:theme';
-const THEME_COLOR = { dark: '#050a16', light: '#f2eee8' };
+const THEME_COLOR = { dark: '#0a0a0a', light: '#eae8e2' };
 
 /* One small store so the navbar button and the menu entry never disagree about
    the current theme. */
@@ -310,10 +310,14 @@ export function usePoll(fn, ms = 15000, deps = []) {
   const cb = useCallback(fn, deps);
   useEffect(() => {
     let alive = true;
-    const tick = async () => { try { if (alive) await cb(); } catch { /* ignore poll errors */ } };
+    const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    const tick = async () => { try { if (alive && !hidden()) await cb(); } catch { /* ignore poll errors */ } };
     tick();
     const id = setInterval(tick, ms);
-    return () => { alive = false; clearInterval(id); };
+    // Background tabs make no requests; catch up as soon as the tab is visible again.
+    const onVis = () => { if (!hidden()) tick(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { alive = false; clearInterval(id); document.removeEventListener('visibilitychange', onVis); };
   }, [cb, ms]);
 }
 
@@ -334,7 +338,7 @@ export function useCountUp(target, duration = 900) {
 }
 
 /* ---- Tiny SVG line/bar charts ---- */
-export function LineChart({ data, labelKey = 'day', valueKey = 'profitInr', height = 180, color = '#c41f36', formatValue = (v) => String(v), ariaLabel = 'Line chart' }) {
+export function LineChart({ data, labelKey = 'day', valueKey = 'profitInr', height = 180, color = 'var(--accent)', formatValue = (v) => String(v), ariaLabel = 'Line chart' }) {
   const W = 600, H = height, P = 28;
   const gradientId = `line-fill-${useId().replace(/:/g, '')}`;
   if (!data.length) return <div className="chart-empty faint" role="img" aria-label={`${ariaLabel} — no data yet`}>No data yet.</div>;
@@ -371,7 +375,7 @@ export function LineChart({ data, labelKey = 'day', valueKey = 'profitInr', heig
   );
 }
 
-export function BarChart({ data, labelKey = 'day', valueKey = 'depositsInr', height = 180, color = '#d52a42', formatValue = (v) => String(v), ariaLabel = 'Bar chart' }) {
+export function BarChart({ data, labelKey = 'day', valueKey = 'depositsInr', height = 180, color = 'var(--accent-2)', formatValue = (v) => String(v), ariaLabel = 'Bar chart' }) {
   if (!data.length) return <div className="chart-empty faint" role="img" aria-label={`${ariaLabel} — no data yet`}>No data yet.</div>;
   const W = 600, H = height, P = 28;
   const vals = data.map((d) => Number(d[valueKey]) || 0);

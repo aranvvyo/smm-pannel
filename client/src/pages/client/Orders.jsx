@@ -6,25 +6,49 @@ import { OrderLink } from '../../lib/safeLink.jsx';
 
 const FILTERS = ['ALL', 'UNKNOWN', 'CANCELLED', 'PENDING', 'IN_PROGRESS', 'PARTIAL', 'COMPLETED', 'CANCELED', 'FAILED', 'REFUNDED'];
 
-// Delivered = ordered − remaining. A thin bar makes live progress
-// obvious without waiting for a status flip.
+// Progress comes from the server's verified tracking data (never computed from
+// defaults). Unknown values show "Awaiting supplier data", not 0% or 100%.
+const STATE_LABEL = { live: 'Live', delayed: 'Delayed', unavailable: 'Unavailable' };
+const STATE_CLASS = { live: 'badge-success', delayed: 'badge-warn', unavailable: 'badge-danger' };
+
+function fmtEta(ms) {
+  const m = Math.round((ms - Date.now()) / 60000);
+  if (m < 1) return '<1 min';
+  if (m < 90) return `${m} min`;
+  const h = Math.round(m / 60);
+  return h < 48 ? `${h} h` : `${Math.round(h / 24)} d`;
+}
+
 function ProgressCell({ o }) {
+  const t = o.tracking;
   const qty = Number(o.quantity) || 0;
-  const remains = Number(o.remains) || 0;
-  const done = Math.max(0, qty - remains);
-  const pct = qty > 0 ? Math.min(100, Math.round((done / qty) * 100)) : 0;
+  const known = t && t.percent != null && t.delivered != null;
+  const pct = known ? t.percent : 0;
   const color = o.status === 'COMPLETED'
     ? 'var(--success)'
     : o.status === 'PARTIAL' ? 'var(--info)' : 'var(--accent-2)';
+  const showState = t && STATE_LABEL[t.state];
   return (
-    <div style={{ minWidth: 130 }}>
+    <div style={{ minWidth: 150 }}>
       <div className="flex between" style={{ fontSize: '0.78rem', marginBottom: 4 }}>
-        <span className="faint">{done.toLocaleString()} / {qty.toLocaleString()}</span>
-        <span className="faint">{pct}%</span>
+        <span className="faint">{known ? `${t.delivered.toLocaleString()} / ${qty.toLocaleString()}` : 'Awaiting first update'}</span>
+        <span className="faint">{known ? `${pct}%` : '—'}</span>
       </div>
-      <div style={{ height: 5, borderRadius: 99, background: 'rgba(148,163,184,0.15)', overflow: 'hidden' }}>
+      <div style={{ height: 5, borderRadius: 99, background: 'rgba(148,163,184,0.15)', overflow: 'hidden' }}
+        role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={known ? pct : undefined}>
         <div style={{ width: `${pct}%`, height: '100%', borderRadius: 99, background: color, transition: 'width 0.4s ease' }} />
       </div>
+      {t && (
+        <div className="faint" style={{ fontSize: '0.72rem', marginTop: 5, display: 'flex', flexWrap: 'wrap', gap: '2px 8px', alignItems: 'center' }}>
+          {showState && <span className={`badge ${STATE_CLASS[t.state]}`} title="How recent the verified delivery data is">{STATE_LABEL[t.state]}</span>}
+          {t.last_verified_at && t.state !== 'final' && <span>updated {timeAgo(t.last_verified_at)}</span>}
+          {t.start_count != null && <span>start {Number(t.start_count).toLocaleString()}</span>}
+          {t.current_count != null && <span>now {Number(t.current_count).toLocaleString()}</span>}
+          {known && t.remaining > 0 && <span>{t.remaining.toLocaleString()} left</span>}
+          {t.rate_per_hour != null && <span>~{Math.round(t.rate_per_hour).toLocaleString()}/h</span>}
+          {t.eta_at != null && <span title="Approximate, based on recent verified delivery">ETA ≈ {fmtEta(t.eta_at)}</span>}
+        </div>
+      )}
     </div>
   );
 }
@@ -109,7 +133,7 @@ export default function Orders() {
                     <td data-label="Service">{o.service_name}{o.manually_imported && <span className="badge badge-info" style={{ marginLeft: 6 }} title="Recovered by InstaSMM support from your records">Imported (manual)</span>}<div className="faint" style={{ fontSize: '0.8rem' }}>{o.category_name}</div>{o.link && <div style={{ fontSize: '0.8rem', marginTop: 4, maxWidth: 280 }}><span className="faint">Link: </span><OrderLink value={o.link} /></div>}</td>
                     <td data-label="Qty">{o.quantity == null ? 'Unknown' : Number(o.quantity).toLocaleString()}</td>
                     <td data-label="Progress">
-                      {!o.manually_imported && ['IN_PROGRESS', 'PARTIAL', 'COMPLETED'].includes(o.status)
+                      {!o.manually_imported && ['PENDING', 'IN_PROGRESS', 'PARTIAL', 'COMPLETED'].includes(o.status) && o.tracking
                         ? <ProgressCell o={o} />
                         : <span className="faint">—</span>}
                     </td>

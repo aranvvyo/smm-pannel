@@ -96,7 +96,7 @@ r.post('/', requireAuth, (req, res, next) => {
       // admin audit trail ({last_error}) — it must never be echoed to a client
       // (it can name the supplier). The reservation has been refunded, so this is
       // a truthful outcome.
-      return sendErr(res, 502, 'The supplier did not accept this order, so your balance was not charged. Please try again in a moment or contact support.', 'PROVIDER_ERROR');
+      return sendErr(res, 502, 'This order could not be placed, so your balance was not charged. Please try again in a moment or contact support.', 'PROVIDER_ERROR');
     }
     if (e instanceof OrderVerifyingError) {
       // Supplier outcome unknown. Never claim it started, and never refund here.

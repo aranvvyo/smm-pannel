@@ -67,8 +67,8 @@ function Product({ platform, still, scroll, stepCount }) {
     const colors = [];
     // Stops are deliberately deeper than the published brand hexes: the studio
     // environment and key light lift every face by roughly 20-25% on screen, so
-    // these land on Facebook #1877F2, YouTube #FF0000 and Telegram #2AABEE.
-    const palettes = { instagram: ['#ffce55', '#ff733d', '#e92a81', '#a52acb', '#594acb'], telegram: ['#0b86cc', '#11aae9'], x: ['#111111', '#262626'], youtube: ['#b8000c', '#e80010'], facebook: ['#0a4cc2', '#0f7aea'] };
+    // these land on Facebook #1877F2, YouTube #FF0000 and Telegram #e4455a.
+    const palettes = { instagram: ['#ffce55', '#ff733d', '#e92a81', '#a52acb', '#594acb'], telegram: ['#0b86cc', '#e04358'], x: ['#111111', '#262626'], youtube: ['#b8000c', '#e80010'], facebook: ['#0a4cc2', '#0f7aea'] };
     const stops = palettes[platform].map((c) => new Color(c));
     for (let i = 0; i < positions.count; i++) {
       const t = Math.max(0, Math.min(.9999, (positions.getY(i) + 1.15) / 2.3 * .78 + (positions.getX(i) + 1.15) / 2.3 * .22));
@@ -216,13 +216,13 @@ export default function HeroCanvas({ platform, onError, modelUrl = '', scroll = 
           </Suspense>
         </SceneBoundary>
         {/* Cool key light and emerald/violet rims: light only, the model's materials are untouched. */}
-        <hemisphereLight args={['#e0faf2', '#05070a', 0.5]} />
+        <hemisphereLight args={['#faeaec', '#05070a', 0.5]} />
         <directionalLight position={[3, 5, 4]} intensity={1.6} color="#ffffff" />
-        <directionalLight position={[-4, 2, -3]} intensity={0.9} color="#67e8f9" />
-        <pointLight position={[0, -1.2, 1.6]} intensity={0.6} color="#c41f36" distance={6} />
+        <directionalLight position={[-4, 2, -3]} intensity={0.9} color="#ef6376" />
+        <pointLight position={[0, -1.2, 1.6]} intensity={0.6} color="#b2152a" distance={6} />
         <CameraRig still={still} scroll={scroll} stepCount={stepCount} />
         <Wake running={running} />
-        {!still && <Sparkles count={14} scale={[3.2, 2.4, 2.4]} size={1.6} speed={0.18} color="#d52a42" opacity={0.45} />}
+        {!still && <Sparkles count={14} scale={[3.2, 2.4, 2.4]} size={1.6} speed={0.18} color="#cb3246" opacity={0.45} />}
       </Canvas>
     </div>
   );

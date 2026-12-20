@@ -293,7 +293,7 @@ export default function OrderPage() {
         nav('/deposit');
       } else if (x.status === 502 && x.code === 'PROVIDER_ERROR') {
         setErr(x.message);
-        toast('Provider rejected the order — nothing was charged.', 'error');
+        toast('The order could not be placed — nothing was charged.', 'error');
       } else {
         setErr(x.message);
       }
@@ -390,7 +390,7 @@ export default function OrderPage() {
       {providerConfigured === false && (
         <div className="field-error" style={{ maxWidth: 700, padding: '14px 16px', marginBottom: 14 }}>
           <Icon name="alert" size={16} />
-          <b style={{ fontWeight: 700 }}>Provider not configured.</b>{' '}
+          <b style={{ fontWeight: 700 }}>Services unavailable.</b>{' '}
           <span className="muted">No services are available yet — please check back shortly or contact support.</span>
         </div>
       )}
@@ -413,9 +413,9 @@ export default function OrderPage() {
             countFor={(c) => countServices(c.services.length)}
           />
         ) : providerConfigured ? (
-          <p className="faint" style={{ fontSize: '0.9rem' }}>No services yet — the provider has not been synced.</p>
+          <p className="faint" style={{ fontSize: '0.9rem' }}>No services available yet — please check back shortly.</p>
         ) : (
-          <Empty icon="package" text="No services available — provider not configured." />
+          <Empty icon="package" text="No services available right now." />
         )}
 
         {/* 3. Service — dropdown of the chosen category's services, same as Category. */}

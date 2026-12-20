@@ -211,8 +211,8 @@ function KeyArt() {
       <path d="M152 44 V50 M186 44 V50 M220 44 V50 M254 44 V50 M286 44 V50" stroke="#5d390a" strokeWidth="1.8" strokeLinecap="round" opacity="0.55" />
 
       {/* smart strip ties the key to the InstaSMM palette */}
-      <rect x="124" y="57" width="25" height="6.4" rx="3.2" fill="#0a1e18" stroke="#6b4412" strokeWidth="1.1" />
-      <rect x="127.5" y="59" width="18" height="2.4" rx="1.2" fill="var(--vc-key-led, #63f2c2)" />
+      <rect x="124" y="57" width="25" height="6.4" rx="3.2" fill="#080f1e" stroke="#6b4412" strokeWidth="1.1" />
+      <rect x="127.5" y="59" width="18" height="2.4" rx="1.2" fill="var(--vc-key-led, #e85f71)" />
 
       {/* bitting */}
       <path

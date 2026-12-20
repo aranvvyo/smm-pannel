@@ -123,6 +123,12 @@ function ensureColumns() {
   add('orders', 'provider_charge', 'REAL');
   add('orders', 'provider_currency', 'TEXT');
   add('orders', 'provider_fx_rate', 'REAL');
+  add('orders', 'tracking_synced_at', 'INTEGER');
+  add('orders', 'tracking_next_at', 'INTEGER');
+  add('orders', 'tracking_fail_count', 'INTEGER NOT NULL DEFAULT 0');
+  add('orders', 'tracking_error', 'TEXT');
+  add('orders', 'public_count', 'INTEGER');
+  add('orders', 'public_count_at', 'INTEGER');
   add('orders', 'provider_meta', 'TEXT');
 
   add('deposits', 'provider_event', 'TEXT');
@@ -197,6 +203,12 @@ function ensureColumnsPg() {
 
   add('orders', 'provider_charge', 'DOUBLE PRECISION');
   add('orders', 'provider_fx_rate', 'DOUBLE PRECISION');
+  add('orders', 'tracking_synced_at', 'BIGINT');
+  add('orders', 'tracking_next_at', 'BIGINT');
+  add('orders', 'tracking_fail_count', 'INTEGER NOT NULL DEFAULT 0');
+  add('orders', 'tracking_error', 'TEXT');
+  add('orders', 'public_count', 'BIGINT');
+  add('orders', 'public_count_at', 'BIGINT');
   add('orders', 'provider_currency', 'TEXT');
   add('orders', 'provider_meta', 'TEXT');
 
