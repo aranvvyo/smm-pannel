@@ -21,6 +21,53 @@ import { isUniqueViolation } from './pgDialect.js';
 
 const DUPLICATE_MSG = 'This withdrawal is already being processed or was already booked — no duplicate was created.';
 
+// Statuses this module can move a withdrawal into, in order of certainty:
+//   sent       the gateway accepted the transfer and returned an id (no chain proof)
+//   processing the gateway reports an on-chain transaction that is not confirmed yet
+//   completed  the gateway reports the transaction as confirmed (is_confirmed: true)
+// A row is NEVER moved to completed by an HTTP 200 alone; only a provider answer
+// that says the transaction is confirmed can do that.
+export function providerStatusFromItem(item) {
+  if (!item || typeof item !== 'object') return { confirmed: null, txHash: null, hasTx: false };
+  const txs = Array.isArray(item.txs) ? item.txs.filter((t) => typeof t === 'string' && t.trim()) : [];
+  return {
+    confirmed: item.is_confirmed === true ? true : item.is_confirmed === false ? false : null,
+    txHash: txs.length ? String(txs[0]).trim() : null,
+    hasTx: txs.length > 0,
+  };
+}
+
+// Ask the provider about one transfer and store what it really says.
+// `fetchItem(ref)` must return the provider history item, or throw.
+export async function verifyWithdrawal({ db, row, fetchItem, now = Date.now() }) {
+  if (!row) return { ok: false, http: 404, code: 'NOT_FOUND', message: 'Withdrawal not found.' };
+  // Always work from the stored row: a caller holding an older copy must not
+  // be able to downgrade a completed withdrawal.
+  const stored = row.id ? db.prepare('SELECT * FROM withdrawals WHERE id=?').get(row.id) : null;
+  if (stored) row = stored;
+  if (!row.transfer_ref) {
+    return { ok: false, http: 400, code: 'NO_REFERENCE', message: 'This withdrawal has no gateway reference yet, so it cannot be verified.' };
+  }
+  if (row.status === 'completed') return { ok: true, unchanged: true, status: 'completed', row };
+  if (row.status === 'failed') return { ok: true, unchanged: true, status: 'failed', row };
+
+  let item;
+  try {
+    item = await fetchItem(row.transfer_ref);
+  } catch (e) {
+    return { ok: false, http: 502, code: 'STATUS_UNAVAILABLE', message: 'The gateway status could not be read right now. The stored status is unchanged.' };
+  }
+  const info = providerStatusFromItem(item);
+  if (info.confirmed === null) {
+    return { ok: false, http: 502, code: 'STATUS_UNKNOWN', message: 'The gateway did not report a confirmation state. The stored status is unchanged.' };
+  }
+  const next = info.confirmed ? 'completed' : (info.hasTx ? 'processing' : 'sent');
+  const txHash = info.txHash || row.tx_hash || null;
+  db.prepare(`UPDATE withdrawals SET status=?, tx_hash=COALESCE(?, tx_hash), confirmed_at=? WHERE id=?`)
+    .run(next, txHash, info.confirmed ? now : row.confirmed_at ?? null, row.id);
+  return { ok: true, status: next, confirmed: info.confirmed, tx_hash: txHash, provider: { is_confirmed: info.confirmed, txs: info.txHash ? [info.txHash] : [] } };
+}
+
 // `submit` is injected so tests can use a mock provider. It must reject with an
 // error whose `kind` is 'rejected' only when the gateway definitively refused.
 export async function executeWithdrawal({
@@ -35,17 +82,21 @@ export async function executeWithdrawal({
 }) {
   const dup = () => ({ ok: false, http: 409, code: 'DUPLICATE', message: DUPLICATE_MSG });
 
-  // Guard 1 — identical transfer already pending or unknown (any age, until
-  // resolved), or sent within the recent window.
+  // Guard 1 — this exact key is still unresolved (pending/unknown, any age), or
+  // it was already sent within the last day.
+  const byKey = db.prepare(
+    `SELECT id FROM withdrawals
+     WHERE idempotency_key=? AND ( status IN ('pending','unknown') OR (status='sent' AND created_at > ?) ) LIMIT 1`
+  ).get(key, now - dayMs);
+  if (byKey) return dup();
+
+  // Guard 2 — the same transfer was already requested: same currency, address
+  // and amount, still unresolved or sent a moment ago (a double click with a
+  // fresh key).
   // A sweep always has amount 0, so matching it by parameters would let one stuck
   // row block every later sweep to that address forever. A sweep is matched by its own
   // key at any age, and by parameters only within a short window (double-click guard).
   const sweepWindow = now - Math.max(windowMs, 600_000);
-  const byKey = db.prepare(
-    `SELECT id FROM withdrawals
-     WHERE idempotency_key=? AND ( status IN ('pending','unknown') OR (status='sent' AND created_at > ?) ) LIMIT 1`
-  ).get(key, now - windowMs);
-  if (byKey) return dup();
   const byParams = row.mode === 'sweep'
     ? db.prepare(
       `SELECT id FROM withdrawals
@@ -57,12 +108,6 @@ export async function executeWithdrawal({
          AND ( status IN ('pending','unknown') OR (status='sent' AND created_at > ?) ) LIMIT 1`
     ).get(row.mode, row.currency, row.address, row.amountMinor, now - windowMs);
   if (byParams) return dup();
-
-  // Guard 2 — the same key was sent (or is unresolved) within the last day.
-  const sent24h = db.prepare(
-    `SELECT id FROM withdrawals WHERE idempotency_key=? AND status IN ('sent','unknown') AND created_at > ? LIMIT 1`
-  ).get(key, now - dayMs);
-  if (sent24h) return dup();
 
   // Reserve the row before any provider call. The UNIQUE key makes this the
   // single gate: a concurrent duplicate fails here and never submits.

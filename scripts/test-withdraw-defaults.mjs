@@ -54,6 +54,44 @@ t('malformed EVM address is refused', () => {
   assert.equal(D.normalizeWithdrawalAddress('LTC', 'not-an-address'), null);
 });
 
+console.log('\nsupported networks and address formats');
+t('every offered network has a real Apirone code', () => {
+  for (const c of D.WITHDRAW_CURRENCIES) {
+    assert.equal(A.CURRENCY_MAP[c.id].code, c.code, `${c.id} code mismatch`);
+    assert.ok(c.net && c.ticker && c.decimals >= 0, `${c.id} metadata`);
+  }
+  assert.ok(D.WITHDRAW_CURRENCIES.length >= 10);
+});
+t('Polygon is not offered at all', () => {
+  assert.equal(D.WITHDRAW_CURRENCIES.some((c) => c.id === 'POLYGON_USDT'), false);
+  assert.equal(D.normalizeWithdrawalAddress('POLYGON_USDT', '0x3a2DE40e8C61166e6E09bc911580f87bB989D034'), null);
+});
+t('BTC accepts bech32 and legacy, refuses an LTC address', () => {
+  assert.equal(D.normalizeWithdrawalAddress('BTC', 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'), 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq');
+  assert.equal(D.normalizeWithdrawalAddress('BTC', '1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2'), '1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2');
+  assert.equal(D.normalizeWithdrawalAddress('BTC', 'ltc1q8x77vwhdktpng6y9wwwm8n5wu5rkxhzeevlv8q'), null);
+});
+t('DOGE, TRX and TRC20 USDT keep their own formats', () => {
+  const doge = 'DH5yaieqoZN36fDVciNyRueRGvGLR3mr7L';
+  assert.equal(D.normalizeWithdrawalAddress('DOGE', doge), doge);
+  assert.equal(D.normalizeWithdrawalAddress('DOGE', 'TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf'), null);
+  const tron = 'TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf';
+  assert.equal(D.normalizeWithdrawalAddress('TRX', tron), tron);
+  assert.equal(D.normalizeWithdrawalAddress('TRC20_USDT', tron), tron);
+  assert.equal(D.normalizeWithdrawalAddress('TRC20_USDC', tron), tron);
+});
+t('TON/GRAM accepts the friendly and raw forms only', () => {
+  const raw = `0:${'a'.repeat(64)}`;
+  assert.equal(D.normalizeWithdrawalAddress('TON_USDT', raw), raw);
+  assert.equal(D.normalizeWithdrawalAddress('GRAM', raw), raw);
+  assert.equal(D.normalizeWithdrawalAddress('TON_USDT', '0x3a2DE40e8C61166e6E09bc911580f87bB989D034'), null);
+});
+t('18-decimal networks are sweep-only', () => {
+  assert.equal(D.withdrawCurrency('BEP20_USDT').amount_mode, false);
+  assert.equal(D.withdrawCurrency('TRC20_USDT').amount_mode, true);
+  assert.equal(D.withdrawCurrency('LTC').amount_mode, true);
+});
+
 console.log('\nlive supplier balances');
 const rows = [
   { id: 1, name: 'Good', adapter: 'ok', currency: 'USD', active: 1 },

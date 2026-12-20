@@ -1,20 +1,21 @@
-// Admin management of the ScrapeCreators integration.
+// Admin management of the ScrapeCreators integration (up to five API keys).
 //
-//  * The key is write-only. It is stored encrypted with secretBox.js
-//    (BACKUP_ENCRYPTION_KEY from the environment) and is never returned.
-//  * A replacement key is tested against GET /v1/account/credit-balance (free)
-//    before it is saved. A failed test keeps the previous key untouched.
-//  * All writes happen in one transaction (BEGIN/COMMIT), so a failure never
-//    leaves a half-saved configuration.
-//  * Balance and daily usage come from the official account endpoints and are
-//    cached: balance 10 minutes, daily usage 1 hour. Checking is free of credits,
-//    but the cache still avoids pointless calls.
-//  * Error text never contains the key: studioHttp.js builds generic messages.
+//  * Every key is write-only. It is stored encrypted with secretBox.js
+//    (BACKUP_ENCRYPTION_KEY) and is never returned.
+//  * A new key is tested against GET /v1/account/credit-balance (free) before
+//    it is saved. A failed test keeps the previous value of that slot.
+//  * Slot 1 keeps the original setting name (sc_api_key_enc), so an existing
+//    single-key install is upgraded in place, without a migration.
+//  * Balance is cached per key for 10 minutes; daily usage for 1 hour. Checking
+//    is free of credits, but the cache still avoids pointless calls.
+//  * Rotation, cooldowns and invalidation live in studioProvider.js.
+//  * Error text never contains a key: studioHttp.js builds generic messages.
 
 import { encryptSecret, readSecret, secretKeyConfigured } from './secretBox.js';
 import { getJson } from './studioHttp.js';
 import {
-  activeKey, configureProvider, providerEnabled, providerState,
+  configureKeys, setGlobalEnabled, setEnvKey, setKeyEnabledState, clearKeyHealth,
+  keysSnapshot, snapshot, activeKey, MAX_KEYS,
 } from './studioProvider.js';
 
 export const K = Object.freeze({
@@ -29,6 +30,12 @@ export const K = Object.freeze({
   lastCheckAt: 'sc_last_check_at',
   lastError: 'sc_last_error',
 });
+
+// Per-slot settings. Slot 1 reuses the original single-key names.
+export const slotKeyEnc = (slot) => (slot === 1 ? K.keyEnc : `sc_key_${slot}_enc`);
+export const slotEnabled = (slot) => (slot === 1 ? 'sc_key_1_enabled' : `sc_key_${slot}_enabled`);
+export const slotBalance = (slot) => `sc_key_${slot}_balance`;
+export const slotLastError = (slot) => `sc_key_${slot}_last_error`;
 
 const API = 'https://api.scrapecreators.com';
 const BALANCE_TTL_MS = 10 * 60 * 1000;
@@ -45,6 +52,7 @@ const writeSetting = (db, key, value) => {
   db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
     .run(key, String(value));
 };
+const deleteSetting = (db, key) => { db.prepare('DELETE FROM settings WHERE key=?').run(key); };
 
 function readJsonSetting(db, key) {
   try { return JSON.parse(readSetting(db, key) || 'null'); } catch { return null; }
@@ -53,35 +61,47 @@ function readJsonSetting(db, key) {
 export function maskKey(key) {
   const text = String(key || '');
   if (!text) return null;
-  const tail = text.slice(-4);
-  return `••••••••${tail}`;
+  return `••••••••${text.slice(-4)}`;
 }
 
-// The stored key, decrypted. Never exported outside this module's status builders.
-function storedKey(db, env) {
-  const enc = readSetting(db, K.keyEnc);
+const slotRange = (slot) => Number.isInteger(Number(slot)) && Number(slot) >= 1 && Number(slot) <= MAX_KEYS;
+
+function storedKeyAt(db, slot, env) {
+  if (!slotRange(slot)) return '';
+  const enc = readSetting(db, slotKeyEnc(Number(slot)));
   if (!enc) return '';
   try { return String(readSecret(enc, env) || '').trim(); } catch { return ''; }
 }
 
 export function effectiveKey(db, env = process.env) {
-  return storedKey(db, env) || String(env.SCRAPECREATORS_API_KEY || '').trim();
+  for (let slot = 1; slot <= MAX_KEYS; slot++) {
+    const key = storedKeyAt(db, slot, env);
+    if (key) return key;
+  }
+  return String(env.SCRAPECREATORS_API_KEY || '').trim();
 }
 
 export function keySource(db, env = process.env) {
-  if (storedKey(db, env)) return 'admin';
+  for (let slot = 1; slot <= MAX_KEYS; slot++) if (storedKeyAt(db, slot, env)) return 'admin';
   return String(env.SCRAPECREATORS_API_KEY || '').trim() ? 'env' : 'none';
+}
+
+// Every configured slot, decrypted, in slot order.
+export function storedKeys(db, env = process.env) {
+  const out = [];
+  for (let slot = 1; slot <= MAX_KEYS; slot++) {
+    const key = storedKeyAt(db, slot, env);
+    if (!key) continue;
+    out.push({ slot, key, enabled: readSetting(db, slotEnabled(slot)) !== '0' });
+  }
+  return out;
 }
 
 // Push the saved configuration into the runtime the adapters read.
 export function applyRuntime(db, env = process.env) {
-  const key = storedKey(db, env);
-  const enabledSetting = readSetting(db, K.enabled);
-  return configureProvider({
-    key,
-    enabled: key ? enabledSetting !== '0' : true,
-    source: key ? 'admin' : (String(env.SCRAPECREATORS_API_KEY || '').trim() ? 'env' : 'none'),
-  });
+  setGlobalEnabled(readSetting(db, K.enabled) !== '0');
+  setEnvKey(String(env.SCRAPECREATORS_API_KEY || '').trim());
+  return configureKeys(storedKeys(db, env));
 }
 
 export function thresholds(db) {
@@ -133,7 +153,7 @@ const safeMessage = (err) => {
   return map[code] || 'The provider could not complete the request.';
 };
 
-// Test one key (saved or proposed) without writing anything.
+// Test one key without writing anything.
 export async function testKey(rawKey, { fetchImpl } = {}) {
   const key = String(rawKey || '').trim();
   if (!key) return { ok: false, code: 'NOT_CONFIGURED', message: safeMessage({ code: 'NOT_CONFIGURED' }) };
@@ -157,8 +177,15 @@ function saveAll(db, values) {
   }
 }
 
-// Replace the key. Validates first; writes only when the new key works.
-export async function saveKey(db, rawKey, { env = process.env, fetchImpl } = {}) {
+// Save or replace one key slot (default 1). Validates first; writes only when
+// the new key works.
+export async function saveKey(db, rawKey, { env = process.env, fetchImpl, slot = 1 } = {}) {
+  const n = Number(slot);
+  if (!slotRange(n)) {
+    const e = new Error(`Choose a key slot between 1 and ${MAX_KEYS}.`);
+    e.status = 400;
+    throw e;
+  }
   const key = String(rawKey || '').trim();
   if (!key) {
     const e = new Error('Enter the ScrapeCreators API key.');
@@ -171,6 +198,16 @@ export async function saveKey(db, rawKey, { env = process.env, fetchImpl } = {})
     e.code = 'SECRET_KEY_MISSING';
     throw e;
   }
+  // Two slots with the same key would waste a rotation step.
+  for (let other = 1; other <= MAX_KEYS; other++) {
+    if (other === n) continue;
+    if (storedKeyAt(db, other, env) === key) {
+      const e = new Error(`This key is already saved in API key ${other}. Use a different key.`);
+      e.status = 400;
+      e.code = 'DUPLICATE_KEY';
+      throw e;
+    }
+  }
   const check = await testKey(key, { fetchImpl });
   if (!check.ok) {
     const e = new Error(`${check.message} The previous key stays active.`);
@@ -178,34 +215,81 @@ export async function saveKey(db, rawKey, { env = process.env, fetchImpl } = {})
     e.code = check.code;
     throw e;
   }
-  const previous = readSetting(db, K.keyEnc);
-  const previousEnabled = readSetting(db, K.enabled);
+  const previous = readSetting(db, slotKeyEnc(n));
+  const previousEnabled = readSetting(db, slotEnabled(n));
   const enc = encryptSecret(key, env);
+  const now = Date.now();
   saveAll(db, {
-    [K.keyEnc]: enc,
-    [K.enabled]: '1',
-    [K.lastCheckAt]: Date.now(),
-    [K.lastCheckOk]: Date.now(),
+    [slotKeyEnc(n)]: enc,
+    [slotEnabled(n)]: '1',
+    [slotBalance(n)]: JSON.stringify({ credits: check.credits, at: now }),
+    [slotLastError(n)]: '',
+    [K.lastCheckAt]: now,
+    [K.lastCheckOk]: now,
     [K.lastCheckStatus]: 'ok',
-    [K.lastError]: '',
-    [K.balance]: JSON.stringify({ credits: check.credits, at: Date.now() }),
+    ...(n === 1 ? { [K.balance]: JSON.stringify({ credits: check.credits, at: now }) } : {}),
   });
-  // If applying the runtime state failed for any reason, put the old values back.
   try {
     applyRuntime(db, env);
   } catch (err) {
     saveAll(db, {
-      [K.keyEnc]: previous ?? '',
-      [K.enabled]: previousEnabled ?? '1',
+      [slotKeyEnc(n)]: previous ?? '',
+      [slotEnabled(n)]: previousEnabled ?? '1',
     });
     applyRuntime(db, env);
     throw err;
   }
-  return { ok: true, credits: check.credits, warning: check.credits <= 0 ? 'This key is valid but has 0 credits. Profile requests will fail until it is topped up.' : null };
+  return {
+    ok: true,
+    slot: n,
+    credits: check.credits,
+    warning: check.credits <= 0 ? 'This key is valid but has 0 credits. Profile requests will fail until it is topped up.' : null,
+  };
+}
+
+// Remove one key slot. The other slots keep working.
+export function deleteKey(db, slot, env = process.env) {
+  const n = Number(slot);
+  if (!slotRange(n)) {
+    const e = new Error(`Choose a key slot between 1 and ${MAX_KEYS}.`);
+    e.status = 400;
+    throw e;
+  }
+  if (!storedKeyAt(db, n, env)) {
+    const e = new Error(`API key ${n} is empty.`);
+    e.status = 404;
+    throw e;
+  }
+  saveAll(db, {
+    [slotKeyEnc(n)]: '',
+    [slotEnabled(n)]: '1',
+    [slotBalance(n)]: '',
+    [slotLastError(n)]: '',
+  });
+  applyRuntime(db, env);
+  return { ok: true, slot: n };
+}
+
+export function setKeyEnabled(db, slot, enabled, env = process.env) {
+  const n = Number(slot);
+  if (!slotRange(n)) {
+    const e = new Error(`Choose a key slot between 1 and ${MAX_KEYS}.`);
+    e.status = 400;
+    throw e;
+  }
+  if (!storedKeyAt(db, n, env)) {
+    const e = new Error(`Save API key ${n} before changing its switch.`);
+    e.status = 400;
+    throw e;
+  }
+  writeSetting(db, slotEnabled(n), enabled ? '1' : '0');
+  applyRuntime(db, env);
+  setKeyEnabledState(n, Boolean(enabled));
+  return { ok: true, slot: n, enabled: Boolean(enabled) };
 }
 
 export function setEnabled(db, enabled, env = process.env) {
-  if (!storedKey(db, env)) {
+  if (!effectiveKey(db, env)) {
     const e = new Error('Save an API key before changing the integration switch.');
     e.status = 400;
     throw e;
@@ -255,10 +339,30 @@ export async function getBalance(db, { force = false, env = process.env, fetchIm
     return { credits, fetched_at: at, cache: 'live' };
   } catch (err) {
     writeSetting(db, K.lastError, `${err?.code || 'PROVIDER'}: ${safeMessage(err)}`);
-    // Show the last known value when the call fails, marked as old.
     if (cached && cached.credits !== null && cached.credits !== undefined) {
       return { credits: Number(cached.credits), fetched_at: Number(cached.at), cache: 'stale', error: safeMessage(err), code: err?.code || 'PROVIDER' };
     }
+    return { credits: null, fetched_at: null, cache: 'none', error: safeMessage(err), code: err?.code || 'PROVIDER' };
+  }
+}
+
+// Balance of one key slot, cached per slot for 10 minutes.
+export async function getSlotBalance(db, slot, { force = false, env = process.env, fetchImpl } = {}) {
+  const n = Number(slot);
+  const key = storedKeyAt(db, n, env);
+  if (!key) return { credits: null, fetched_at: null, cache: 'none', error: 'No key saved in this slot.' };
+  const cached = readJsonSetting(db, slotBalance(n));
+  const fresh = cached && Number.isFinite(Number(cached.at)) && Date.now() - Number(cached.at) < BALANCE_TTL_MS;
+  if (!force && fresh) return { credits: Number(cached.credits), fetched_at: Number(cached.at), cache: 'hit' };
+  try {
+    const credits = await fetchBalance(key, { fetchImpl });
+    const at = Date.now();
+    writeSetting(db, slotBalance(n), JSON.stringify({ credits, at }));
+    writeSetting(db, slotLastError(n), '');
+    return { credits, fetched_at: at, cache: 'live' };
+  } catch (err) {
+    writeSetting(db, slotLastError(n), `${err?.code || 'PROVIDER'}: ${safeMessage(err)}`);
+    if (cached) return { credits: Number(cached.credits), fetched_at: Number(cached.at), cache: 'stale', error: safeMessage(err), code: err?.code || 'PROVIDER' };
     return { credits: null, fetched_at: null, cache: 'none', error: safeMessage(err), code: err?.code || 'PROVIDER' };
   }
 }
@@ -271,8 +375,7 @@ export async function getDailyUsage(db, { force = false, env = process.env, fetc
   const key = effectiveKey(db, env);
   if (!key) return { days: [], fetched_at: null, cache: 'none', error: 'No ScrapeCreators API key is configured.' };
   try {
-    const url = `${API}${USAGE_ENDPOINT}`;
-    const data = await getJson(url, { headers: { 'x-api-key': key }, retries: 1, fetchImpl });
+    const data = await getJson(`${API}${USAGE_ENDPOINT}`, { headers: { 'x-api-key': key }, retries: 1, fetchImpl });
     const rows = Array.isArray(data) ? data : (data?.usage || data?.items || []);
     const days = rows.slice(-30).map((row) => ({
       date: row?.usage_date || row?.date || null,
@@ -288,7 +391,43 @@ export async function getDailyUsage(db, { force = false, env = process.env, fetc
   }
 }
 
-// Run the balance check used by the "Test connection" button and record it.
+// Test the key saved in one slot.
+export async function testSlot(db, slot, { env = process.env, fetchImpl } = {}) {
+  const n = Number(slot);
+  const key = storedKeyAt(db, n, env);
+  if (!key) {
+    const e = new Error(`No key saved in slot ${n}.`);
+    e.status = 400;
+    throw e;
+  }
+  const out = await testKey(key, { fetchImpl });
+  const at = Date.now();
+  if (out.ok) {
+    clearKeyHealth(n, 'available');
+    saveAll(db, {
+      [slotBalance(n)]: JSON.stringify({ credits: out.credits, at }),
+      [slotLastError(n)]: '',
+      [K.lastCheckAt]: at,
+      ...(out.credits > 0 ? { [K.lastCheckOk]: at } : {}),
+      [K.lastCheckStatus]: 'ok',
+    });
+  } else {
+    saveAll(db, { [slotLastError(n)]: `${out.code}: ${out.message}`, [K.lastCheckAt]: at, [K.lastCheckStatus]: out.code || 'error' });
+  }
+  return { ...out, slot: n, checked_at: at };
+}
+
+// Test every configured slot, one after another (no burst).
+export async function testAllSlots(db, { env = process.env, fetchImpl } = {}) {
+  const results = [];
+  for (let slot = 1; slot <= MAX_KEYS; slot++) {
+    if (!storedKeyAt(db, slot, env)) continue;
+    results.push(await testSlot(db, slot, { env, fetchImpl }));
+  }
+  return { ok: results.every((r) => r.ok) && results.length > 0, results };
+}
+
+// Run the balance check used by the legacy "Test connection" button.
 export async function testConnection(db, { env = process.env, fetchImpl } = {}) {
   const key = effectiveKey(db, env);
   const at = Date.now();
@@ -302,14 +441,71 @@ export async function testConnection(db, { env = process.env, fetchImpl } = {}) 
   return { ...out, checked_at: at };
 }
 
-// Everything the admin panel shows. Contains no key and no ciphertext.
-export async function adminStatus(db, { env = process.env, fetchImpl, usage = true } = {}) {
+// Everything the admin panel shows. No key, no ciphertext.
+export async function adminStatus(db, { env = process.env, fetchImpl, usage = true, keys = true } = {}) {
   const key = effectiveKey(db, env);
   const source = keySource(db, env);
   const enabledSetting = readSetting(db, K.enabled);
   const t = thresholds(db);
+  const configuredKeys = storedKeys(db, env);
+  const ledger = keysSnapshot();
+  const summary = {
+    max_keys: MAX_KEYS,
+    configured: configuredKeys.length,
+    env_fallback: Boolean(String(env.SCRAPECREATORS_API_KEY || '').trim()) && configuredKeys.length === 0,
+  };
+
+  // Per-key status + cached balance. Balance reads are free of credits.
+  const keyRows = [];
+  let totalCredits = 0;
+  let priced = 0;
+  for (let slot = 1; slot <= MAX_KEYS; slot++) {
+    const has = configuredKeys.some((k) => k.slot === slot);
+    const health = ledger.find((k) => k.slot === slot) || { status: has ? 'available' : 'empty', active: false };
+    let balance = null;
+    if (has) {
+      balance = await getSlotBalance(db, slot, { env, fetchImpl });
+      if (balance.credits !== null && balance.credits !== undefined) { totalCredits += Number(balance.credits); priced += 1; }
+    }
+    let status = has ? health.status : 'empty';
+    if (has && health.status === 'cooldown') status = 'cooldown';
+    if (has && (balance?.credits === 0 || health.status === 'exhausted')) status = 'exhausted';
+    if (has && balance?.credits > 0 && balance.credits <= t.critical && status === 'available') status = 'critical';
+    else if (has && balance?.credits > 0 && balance.credits <= t.low && status === 'available') status = 'low';
+    if (health.active && status === 'available') status = 'active';
+    const storedMask = maskKey(storedKeyAt(db, slot, env));
+    keyRows.push({
+      slot,
+      configured: has,
+      enabled: has ? configuredKeys.find((k) => k.slot === slot)?.enabled !== false : false,
+      status,
+      active: Boolean(health.active),
+      key_masked: storedMask,
+      credits: balance?.credits ?? null,
+      balance_at: balance?.fetched_at ?? null,
+      balance_cache: balance?.cache ?? 'none',
+      last_error: readSetting(db, slotLastError(slot)) || health.last_error || null,
+      last_ok_at: health.last_ok_at || null,
+      last_used_at: health.last_used_at || null,
+      cooldown_until: health.cooldown_until || null,
+    });
+  }
+
+  const statuses = keyRows.filter((k) => k.configured).map((k) => k.status);
+  summary.healthy = statuses.filter((s) => ['active', 'available', 'low', 'critical'].includes(s)).length;
+  summary.low = statuses.filter((s) => s === 'low' || s === 'critical').length;
+  summary.exhausted = statuses.filter((s) => s === 'exhausted').length;
+  summary.invalid = statuses.filter((s) => s === 'invalid').length;
+  summary.cooldown = statuses.filter((s) => s === 'cooldown').length;
+  summary.disabled = statuses.filter((s) => s === 'disabled').length;
+  summary.total_credits = priced ? totalCredits : null;
+  const rot = snapshot();
+  summary.current_slot = rot.current || null;
+  summary.requests = rot.requests || 0;
+  summary.failovers = rot.failovers || 0;
+  summary.last_ok_at = rot.last_ok_at || null;
+
   const balance = await getBalance(db, { env, fetchImpl });
-  const state = providerState();
   const level = creditLevel(balance.credits, t);
   const lowFlag = balance.credits !== null && balance.credits !== undefined && balance.credits > 0 && balance.credits <= t.low;
   const criticalFlag = balance.credits !== null && balance.credits !== undefined
@@ -318,6 +514,7 @@ export async function adminStatus(db, { env = process.env, fetchImpl, usage = tr
   const lastCheckAt = Number(readSetting(db, K.lastCheckAt)) || null;
   const lastCheckStatus = readSetting(db, K.lastCheckStatus) || null;
   const lastError = readSetting(db, K.lastError) || null;
+
   const out = {
     configured: Boolean(key),
     enabled: source === 'admin' ? enabledSetting !== '0' : Boolean(key),
@@ -337,18 +534,24 @@ export async function adminStatus(db, { env = process.env, fetchImpl, usage = tr
     },
     last_check: { at: lastCheckAt, ok_at: lastCheckOk, status: lastCheckStatus },
     last_request: {
-      at: state.lastRequestAt,
-      code: state.lastRequestCode,
-      status: state.lastRequestStatus,
+      at: rot.lastRequestAt ?? null,
+      code: rot.lastRequestCode ?? null,
+      status: rot.lastRequestStatus ?? null,
       scope: 'since this server started',
     },
     last_error: lastError,
+    summary,
     warnings: [],
   };
+  if (keys) out.keys = keyRows;
+
   if (!out.encryption_ready && source !== 'env') {
     out.warnings.push('BACKUP_ENCRYPTION_KEY is not set on the server. A key cannot be saved from this panel until it is added.');
   }
   if (!key) out.warnings.push('No ScrapeCreators API key is configured. Creator Studio cannot load live data.');
+  if (summary.configured > 0 && summary.healthy === 0) out.warnings.push('None of the saved keys can serve a request right now. Creator Studio will report the data as unavailable.');
+  if (summary.exhausted > 0) out.warnings.push(`${summary.exhausted} key(s) are out of credits. Requests move to the next healthy key automatically.`);
+  if (summary.invalid > 0) out.warnings.push(`${summary.invalid} key(s) were rejected by the provider (HTTP 401). Save a valid key for those slots.`);
   if (balance.credits === 0) out.warnings.push('This API key has 0 credits. Profile requests will fail with HTTP 402. Add credits to the ScrapeCreators account or save a different funded key.');
   else if (criticalFlag) out.warnings.push(`Credits are critical: ${balance.credits} left (critical threshold ${t.critical}). Add credits or save a new key soon.`);
   else if (lowFlag) out.warnings.push(`Credits are low: ${balance.credits} left (low threshold ${t.low}).`);
@@ -358,4 +561,4 @@ export async function adminStatus(db, { env = process.env, fetchImpl, usage = tr
   return out;
 }
 
-export { activeKey, providerEnabled };
+export { activeKey };

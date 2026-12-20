@@ -252,6 +252,71 @@ await t('two sweeps seconds apart are still blocked (double click)', async () =>
   assert.strictEqual(second.code, 'DUPLICATE');
 });
 
+// ---- provider status verification ---------------------------------------
+const { verifyWithdrawal } = await import(path.join(ROOT, 'server', 'lib', 'withdrawalExecution.js'));
+const rowById = (id) => db.prepare('SELECT * FROM withdrawals WHERE id=?').get(id);
+
+await t('a provider-confirmed transaction moves the row to completed with its real tx hash', async () => {
+  const key = newKey();
+  const out = await run(key, { amountMinor: 900_000_041 });
+  assert.strictEqual(out.ok, true);
+  const row = rowFor(key);
+  const res = await verifyWithdrawal({
+    db, row,
+    fetchItem: async (ref) => ({ id: ref, is_confirmed: true, txs: ['chain-hash-1'], amount: -row.amount_minor }),
+  });
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(res.status, 'completed');
+  const after = rowById(row.id);
+  assert.strictEqual(after.status, 'completed');
+  assert.strictEqual(after.tx_hash, 'chain-hash-1');
+  assert.ok(after.confirmed_at, 'confirmed_at set');
+});
+
+await t('an unconfirmed transaction is processing, not completed', async () => {
+  const key = newKey();
+  await run(key, { amountMinor: 900_000_043 });
+  const row = rowFor(key);
+  const res = await verifyWithdrawal({ db, row, fetchItem: async () => ({ is_confirmed: false, txs: ['chain-hash-2'] }) });
+  assert.strictEqual(res.status, 'processing');
+  assert.strictEqual(rowById(row.id).status, 'processing');
+  assert.strictEqual(rowById(row.id).tx_hash, 'chain-hash-2');
+});
+
+await t('no provider transaction yet keeps the row at sent', async () => {
+  const key = newKey();
+  await run(key, { amountMinor: 900_000_047 });
+  const row = rowFor(key);
+  const res = await verifyWithdrawal({ db, row, fetchItem: async () => ({ is_confirmed: false, txs: [] }) });
+  assert.strictEqual(res.status, 'sent');
+});
+
+await t('a provider read failure changes nothing and marks no success', async () => {
+  const key = newKey();
+  await run(key, { amountMinor: 900_000_053 });
+  const row = rowFor(key);
+  const res = await verifyWithdrawal({ db, row, fetchItem: async () => { throw new Error('gateway 503'); } });
+  assert.strictEqual(res.ok, false);
+  assert.strictEqual(res.code, 'STATUS_UNAVAILABLE');
+  assert.strictEqual(rowById(row.id).status, 'sent');
+});
+
+await t('a row without a gateway reference cannot be verified', async () => {
+  const res = await verifyWithdrawal({ db, row: { id: 999_999, status: 'pending', transfer_ref: null }, fetchItem: async () => ({}) });
+  assert.strictEqual(res.ok, false);
+  assert.strictEqual(res.code, 'NO_REFERENCE');
+});
+
+await t('an already completed row stays completed (no downgrade)', async () => {
+  const key = newKey();
+  await run(key, { amountMinor: 900_000_059 });
+  const row = rowFor(key);
+  await verifyWithdrawal({ db, row, fetchItem: async () => ({ is_confirmed: true, txs: ['h'] }) });
+  const again = await verifyWithdrawal({ db, row, fetchItem: async () => ({ is_confirmed: false, txs: [] }) });
+  assert.strictEqual(again.unchanged, true);
+  assert.strictEqual(rowById(row.id).status, 'completed');
+});
+
 await t('no test reached the real network', () => {
   assert.strictEqual(unexpectedFetch, 0);
 });

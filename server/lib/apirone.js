@@ -367,6 +367,17 @@ export function parseWalletBalance(data, code) {
   return Number.isFinite(flat) ? flat : null;
 }
 
+// Status of one outgoing transfer from the account history. Docs:
+//   GET /api/v2/accounts/{account}/history/{id} → { type, txs, is_confirmed, amount, ... }
+// Used to confirm a withdrawal with the provider instead of trusting an HTTP 200.
+export async function apironeTransferStatus(ref) {
+  const { ok, status, data } = await apironeAuthFetch(
+    `/accounts/${encodeURIComponent(apironeCreds().account_id)}/history/${encodeURIComponent(ref)}`
+  );
+  if (!ok || !data || typeof data !== 'object') throw new Error(`Transfer status unavailable (gateway ${status})`);
+  return data;
+}
+
 export async function apironeWalletBalance(currency) {
   const map = resolveCurrency(currency);
   if (!map) throw new Error(`Unsupported currency: ${currency}`);

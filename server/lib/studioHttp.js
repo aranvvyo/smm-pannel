@@ -43,8 +43,13 @@ export async function getJson(url, {
     }
     clearTimeout(timer);
     if (res.status === 429) {
-      if (attempt >= retries) { const e = new Error('rate-limited'); e.code = 'RATE_LIMIT'; throw e; }
       const after = Number(res.headers.get('retry-after'));
+      if (attempt >= retries) {
+        const e = new Error('rate-limited');
+        e.code = 'RATE_LIMIT';
+        e.retryAfterMs = Number.isFinite(after) && after > 0 ? after * 1000 : 0;
+        throw e;
+      }
       await sleep(Number.isFinite(after) && after > 0 ? Math.min(after * 1000, 3000) : 400 * (2 ** attempt));
       attempt += 1;
       continue;

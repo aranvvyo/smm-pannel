@@ -11,8 +11,10 @@
 //  * Only thumbnails/URLs that the provider returned. No random images.
 //  * The key stays on the server and is sent in the x-api-key header only.
 
-import { getJson, numberOrNull } from './studioHttp.js';
-import { activeKey, providerEnabled, recordProviderRequest } from './studioProvider.js';
+import { numberOrNull } from './studioHttp.js';
+import {
+  activeKey, providerEnabled, anyKeyConfigured, recordProviderRequest, providerGetJson, snapshot,
+} from './studioProvider.js';
 
 const API = 'https://api.scrapecreators.com';
 const CACHE_MAX_AGE = '1d'; // provider cache hit costs 0 credits; keeps refresh fast
@@ -25,32 +27,29 @@ export function providerKey() {
 }
 
 export function providerAvailable() {
-  return Boolean(providerKey()) && providerEnabled();
+  return anyKeyConfigured() && providerEnabled();
 }
 
-function headers() {
-  const key = providerKey();
-  if (!key) {
-    const e = new Error('ScrapeCreators key missing');
-    e.code = 'NOT_CONFIGURED';
-    throw e;
-  }
-  return { 'x-api-key': key };
-}
-
+// One provider call. The request manager picks a healthy key, fails over when
+// the key itself is the problem, and records the result per key.
 async function call(path, params = {}, { fetchImpl } = {}) {
   const url = new URL(API + path);
   for (const [k, v] of Object.entries(params)) {
     if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
   }
   try {
-    const data = await getJson(url.toString(), { headers: headers(), fetchImpl });
+    const data = await providerGetJson(url.toString(), { fetchImpl });
     recordProviderRequest(null, 200);
     return data;
   } catch (err) {
     recordProviderRequest(err?.code || 'PROVIDER', null);
     throw err;
   }
+}
+
+// Health of every configured key (no secrets). Used by the admin panel.
+export function keysHealth() {
+  return snapshot();
 }
 
 // ------------------------------------------------------------- normalizers ---
