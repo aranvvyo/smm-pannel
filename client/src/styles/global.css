@@ -2889,3 +2889,9 @@ td.mono, .card-value, .su-total b { font-variant-numeric: tabular-nums; }
 .field-error > svg { flex: none; margin-top: 2px; }
 .field-error > b { white-space: nowrap; }
 .field-error > span { flex: 1 1 180px; min-width: 0; }
+
+/* The admin drawer button belongs to small screens only; the sidebar is pinned
+   on desktop, so a second "Menu" control was redundant there. */
+@media (min-width: 861px) {
+  .admin-burger { display: none; }
+}

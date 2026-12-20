@@ -191,7 +191,7 @@
 .st-checklist-head b { font-size: 0.8rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .st-checklist ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
 .st-checklist li { display: flex; align-items: center; gap: 8px; font-size: 0.86rem; color: var(--text); }
-.st-checklist li a { margin-left: auto; color: var(--accent-2); font-weight: 700; font-size: 0.8rem; }
+.st-checklist li a { margin-left: auto; padding: 6px 2px; color: var(--accent-2); font-weight: 700; font-size: 0.8rem; }
 .st-checklist li.is-done { color: var(--muted); text-decoration: line-through; }
 .st-step { display: grid; place-items: center; width: 22px; height: 22px; flex: none; border-radius: 50%; border: 1px solid var(--border); color: var(--faint); }
 .st-checklist li.is-done .st-step { color: #fff; border-color: transparent; background: linear-gradient(135deg, #d52a42, #9c142a); }
