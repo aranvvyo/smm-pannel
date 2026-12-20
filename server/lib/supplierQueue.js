@@ -26,7 +26,7 @@ export function nextAttemptAt(attempts, now) {
 
 // Called inside the placement flow when the supplier reports insufficient funds.
 // Moves the order SUBMITTING → PENDING and parks it, in one transaction.
-export function queueOrderForSupplier(db, { orderId, providerId, providerServiceId, link, quantity, extras = {}, now = Date.now() }) {
+export function queueOrderForSupplier(db, { orderId, providerId, providerServiceId, link, quantity, extras = {}, reason = 'insufficient_supplier_funds', now = Date.now() }) {
   db.exec('BEGIN');
   try {
     const moved = db.prepare(`UPDATE orders SET status='PENDING', updated_at=? WHERE id=? AND status='SUBMITTING'`).run(now, orderId);
@@ -36,7 +36,7 @@ export function queueOrderForSupplier(db, { orderId, providerId, providerService
          status, attempts, next_attempt_at, last_error, created_at, updated_at)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
     ).run(orderId, providerId, String(providerServiceId), String(link), Number(quantity),
-      JSON.stringify(extras || {}), 'waiting', 0, now, 'insufficient_supplier_funds', now, now);
+      JSON.stringify(extras || {}), 'waiting', 0, now, reason, now, now);
     db.exec('COMMIT');
   } catch (e) {
     try { db.exec('ROLLBACK'); } catch { /* none open */ }
@@ -58,7 +58,7 @@ export function wakeProviderQueue(db, providerId, now = Date.now()) {
 const lastBalanceCheck = new Map();
 export const BALANCE_CHECK_MS = 60_000;
 export async function wakeFundedProviders({ db, now = Date.now(), adapterFor = createAdapter } = {}) {
-  const rows = db.prepare(`SELECT DISTINCT provider_id FROM supplier_queue WHERE status='waiting' AND next_attempt_at > ?`).all(now);
+  const rows = db.prepare(`SELECT DISTINCT provider_id FROM supplier_queue WHERE status='waiting' AND last_error='insufficient_supplier_funds' AND next_attempt_at > ?`).all(now);
   let woken = 0;
   for (const { provider_id: pid } of rows) {
     if (now - (lastBalanceCheck.get(pid) || 0) < BALANCE_CHECK_MS) continue;
@@ -115,12 +115,12 @@ export async function processSupplierQueue({ db, now = Date.now(), adapterFor = 
         });
       } catch (e) {
         const { kind, category } = classifyProviderFailure(e);
-        if (kind === 'rejected' && category === 'insufficient_supplier_funds') {
-          // Still unfunded: back to the queue. The customer's order stays Pending.
+        if (kind === 'retry' || (kind === 'rejected' && category === 'insufficient_supplier_funds')) {
+          // Still unfunded (or still rate-limited): back to the queue. The customer's order stays Pending.
           db.prepare(`UPDATE orders SET status='PENDING', updated_at=? WHERE id=? AND status='SUBMITTING'`).run(now, row.order_id);
           db.prepare(
             `UPDATE supplier_queue SET status='waiting', next_attempt_at=?, last_error=?, updated_at=? WHERE order_id=?`
-          ).run(nextAttemptAt(row.attempts + 1, now), 'insufficient_supplier_funds', now, row.order_id);
+          ).run(nextAttemptAt(row.attempts + 1, now), kind === 'retry' ? 'rate_limited' : 'insufficient_supplier_funds', now, row.order_id);
           report.waiting++;
           continue;
         }

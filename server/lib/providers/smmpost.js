@@ -52,12 +52,12 @@ async function fetchJSON(apiUrl, apiKey, form) {
     clearTimeout(timer);
   }
 
-  // Rate limited: nothing was processed. Surface Retry-After so callers can back off
-  // instead of retrying straight away. Kind stays 'unknown' (never 'rejected') so an
-  // order placement is held for review rather than refunded on a guess.
+  // Rate limited: the request was turned away before processing. Kind 'retry' means an
+  // order placement is parked and tried again later (never held as "Verifying", never
+  // refunded on a guess). Retry-After is surfaced so callers can back off.
   if (res.status === 429 || (res.status === 503 && res.headers?.get?.('retry-after'))) {
     throw Object.assign(
-      supplierError(`Provider rate limit (HTTP ${res.status})`, 'unknown', 'rate_limited'),
+      supplierError(`Provider rate limit (HTTP ${res.status})`, 'retry', 'rate_limited'),
       { retryAfterMs: parseRetryAfter(res.headers?.get?.('retry-after')) },
     );
   }
@@ -67,6 +67,12 @@ async function fetchJSON(apiUrl, apiKey, form) {
   try {
     data = JSON.parse(text);
   } catch {
+    // A 4xx page (blocked by a firewall, wrong URL, bad key) never reached the order
+    // system, so nothing was accepted: a definite refusal, not an unknown outcome.
+    // 408 (timeout) stays unknown.
+    if (res.status >= 400 && res.status < 500 && res.status !== 408) {
+      throw supplierError(sanitizeError(`Provider returned HTTP ${res.status} (not JSON)`, apiKey), 'rejected', 'http_4xx');
+    }
     throw supplierError(sanitizeError(`Provider returned non-JSON (${res.status}): ${text.slice(0, 200)}`, apiKey),
       'unknown', res.status >= 500 ? 'http_5xx' : 'non_json');
   }
@@ -216,7 +222,15 @@ function factory(row) {
       // Some panels refuse an order with HTTP 200 and a message instead of an `error`
       // field, for example {"message":"Not enough funds"}. With no order id in the reply, that
       // is a definite refusal, not an unknown outcome, so it must not be held as "Verifying".
-      const hasId = data && (data.order || data.order_refference || data.order_reference || data.id);
+      const idOf = (d) => {
+        if (!d || typeof d !== 'object') return '';
+        const v = d.order ?? d.order_id ?? d.orderId ?? d.orderID ?? d.order_refference ?? d.order_reference ?? d.id;
+        return v !== undefined && v !== null && typeof v !== 'object' && String(v).trim() !== '' && String(v) !== '0' ? String(v) : '';
+      };
+      // Some panels wrap the reply: {"data":{"order":123}} or {"result":{...}}.
+      const inner = data && typeof data === 'object' ? (data.data ?? data.result ?? data.response) : null;
+      const foundId = idOf(data) || idOf(inner);
+      const hasId = Boolean(foundId);
       if (!hasId && data && typeof data === 'object') {
         const raw = data.error ?? data.message ?? data.msg ?? data.detail ?? (Array.isArray(data.errors) ? data.errors.join(' ') : data.errors);
         const looksLikeError = String(data.status ?? '').toLowerCase() === 'error' || data.success === false || (raw && !/^(ok|success)$/i.test(String(raw)));
@@ -229,8 +243,8 @@ function factory(row) {
       // Providers return the order as `order` or `order_refference` (SMM v2
       // spelling) or `order_reference`. Any of them is the idempotency key.
       return {
-        id: String(data.order ?? data.order_refference ?? data.order_reference ?? data.id ?? ''),
-        externalRef: String(data.order ?? data.order_refference ?? data.order_reference ?? data.id ?? ''),
+        id: foundId,
+        externalRef: foundId,
         status: String(data.status ?? 'PENDING').toUpperCase(),
         charge: toNumber(data.charge ?? data.price ?? 0),
         currency: String(data.currency ?? row.currency ?? 'USD'),

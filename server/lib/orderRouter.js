@@ -66,6 +66,8 @@ function failRejected(db, provider, orderId, orderRef, category) {
 // The outcome is unknown. Holds the reservation for reconciliation. Throws.
 function failAmbiguous(db, provider, orderId, orderRef, category) {
   markAmbiguous(db, orderId, Date.now());
+  // Admin-only: why this order is held (a fixed label, never supplier text).
+  try { db.prepare('UPDATE orders SET tracking_error=? WHERE id=?').run(String(category).slice(0, 40), orderId); } catch { /* diagnostics only */ }
   setProviderError(db, provider, category);
   alertAdmin('supplier_order_ambiguous',
     { providerId: provider.id, providerName: provider.name, orderRef, category });
@@ -190,11 +192,11 @@ export async function placeOrder({ user, serviceId, link, quantity, couponCode =
     });
   } catch (e) {
     const { kind, category } = classifyProviderFailure(e);
-    if (kind === 'rejected' && category === 'insufficient_supplier_funds') {
+    if (kind === 'retry' || (kind === 'rejected' && category === 'insufficient_supplier_funds')) {
       // The supplier is out of funds, not refusing the order. Park it: the customer
       // sees a normal Pending order and nothing about the supplier's balance.
-      queueOrderForSupplier(db, { orderId, providerId: provider.id, providerServiceId: service.provider_service_id, link: linkValue, quantity, extras });
-      alertAdmin('supplier_insufficient_funds', { providerId: provider.id, providerName: provider.name, orderRef, category });
+      queueOrderForSupplier(db, { orderId, providerId: provider.id, providerServiceId: service.provider_service_id, link: linkValue, quantity, extras, reason: kind === 'retry' ? 'rate_limited' : 'insufficient_supplier_funds' });
+      alertAdmin(kind === 'retry' ? 'supplier_rate_limited' : 'supplier_insufficient_funds', { providerId: provider.id, providerName: provider.name, orderRef, category });
       try { enqueueOrderCreated(db, orderId); }
       catch (err) { console.error('[discord-logs] order-created queue failed:', String(err.message).slice(0, 160)); }
       try { notify(user.id, 'order', 'Order Created', `#${orderRef} — ${service.name} × ${quantity}. Pending.`); }

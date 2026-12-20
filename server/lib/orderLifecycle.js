@@ -69,11 +69,14 @@ export class LifecycleError extends Error {
 const CATEGORIES = new Set([
   'provider_rejected', 'insufficient_supplier_funds', 'timeout', 'network', 'http_5xx',
   'non_json', 'no_reference', 'ambiguous', 'record_failed', 'duplicate_supplier_order_id',
-  'not_submitting', 'factory_error',
+  'not_submitting', 'factory_error', 'rate_limited', 'http_4xx',
 ]);
 function safeCategory(c, fallback) { return CATEGORIES.has(c) ? c : fallback; }
 
 export function classifyProviderFailure(err) {
+  // 'retry': the supplier's rate limiter answered (HTTP 429). The order was never
+  // processed, so it is safe to try again later. It is not a refusal and not unknown.
+  if (err && err.kind === 'retry') return { kind: 'retry', category: 'rate_limited' };
   if (err && err.kind === 'rejected') {
     return { kind: 'rejected', category: safeCategory(err.category, 'provider_rejected') };
   }
