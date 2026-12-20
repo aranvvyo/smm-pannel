@@ -5,7 +5,6 @@ import { get, post } from '../../api.js';
 import { useToast, fmtInr, fmtUsd, fmtRateINR, timeAgo, Icon } from '../../ui.jsx';
 import QRCode from 'qrcode';
 import { useDepositMaintenance, isDepositMaintenanceError } from '../../lib/depositMaintenance.js';
-import PolygonDeposit from './PolygonDeposit.jsx';
 import DepositMaintenanceBanner from '../../lib/DepositMaintenanceBanner.jsx';
 
 const CUR = {
@@ -198,11 +197,13 @@ export default function Deposit() {
 
       <div className="flex wrap" style={{ gap: 8, marginBottom: 16 }}>
         <button type="button" className={`btn ${poly ? 'btn-outline' : 'btn-primary'}`} onClick={() => setPoly(false)}>Crypto coins</button>
-        <button type="button" className={`btn ${poly ? 'btn-primary' : 'btn-outline'}`} onClick={() => setPoly(true)}>
-          USDT (Polygon) <span className="badge badge-hot" style={{ marginLeft: 6 }}>NEW</span>
+        {/* Coming soon: blurred and inert. The address is never fetched or rendered. */}
+        <button type="button" className="btn btn-outline" disabled aria-disabled="true" title="Coming soon"
+          style={{ cursor: 'not-allowed', position: 'relative', overflow: 'hidden' }}>
+          <span style={{ filter: 'blur(3.5px)', opacity: 0.7, userSelect: 'none' }} aria-hidden="true">USDT (Polygon)</span>
+          <span className="badge badge-warn" style={{ marginLeft: 8 }}>COMING SOON</span>
         </button>
       </div>
-      {poly && <div style={{ maxWidth: 520 }}><PolygonDeposit /></div>}
 
       <div className="deposit-layout" style={poly ? { display: 'none' } : undefined}>
         {/* Left column */}
