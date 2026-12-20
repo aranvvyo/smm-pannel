@@ -570,3 +570,32 @@ CREATE TABLE IF NOT EXISTS supplier_queue (
   updated_at          BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_supplier_queue_due ON supplier_queue(status, next_attempt_at);
+
+-- Creator Studio: public connections and cached profile snapshots.
+CREATE TABLE IF NOT EXISTS social_accounts (
+  id             BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id        BIGINT NOT NULL REFERENCES users(id),
+  platform       TEXT NOT NULL,
+  handle         TEXT NOT NULL,
+  profile_url    TEXT NOT NULL,
+  status         TEXT NOT NULL DEFAULT 'connecting',
+  snapshot_json  TEXT,
+  content_json   TEXT,
+  last_synced_at BIGINT NOT NULL DEFAULT 0,
+  last_error     TEXT,
+  created_at     BIGINT NOT NULL,
+  updated_at     BIGINT NOT NULL,
+  UNIQUE(user_id, platform)
+);
+CREATE INDEX IF NOT EXISTS idx_social_accounts_user ON social_accounts(user_id);
+
+
+CREATE TABLE IF NOT EXISTS order_idempotency (
+  id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id    BIGINT NOT NULL REFERENCES users(id),
+  idem_key   TEXT NOT NULL,
+  order_id   BIGINT REFERENCES orders(id),
+  created_at BIGINT NOT NULL,
+  UNIQUE(user_id, idem_key)
+);
+CREATE INDEX IF NOT EXISTS idx_order_idem_created ON order_idempotency(created_at);

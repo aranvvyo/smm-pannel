@@ -219,10 +219,10 @@ export default function HeroCanvas({ platform, onError, modelUrl = '', scroll = 
         <hemisphereLight args={['#e0faf2', '#05070a', 0.5]} />
         <directionalLight position={[3, 5, 4]} intensity={1.6} color="#ffffff" />
         <directionalLight position={[-4, 2, -3]} intensity={0.9} color="#67e8f9" />
-        <pointLight position={[0, -1.2, 1.6]} intensity={0.6} color="#10b981" distance={6} />
+        <pointLight position={[0, -1.2, 1.6]} intensity={0.6} color="#c41f36" distance={6} />
         <CameraRig still={still} scroll={scroll} stepCount={stepCount} />
         <Wake running={running} />
-        {!still && <Sparkles count={14} scale={[3.2, 2.4, 2.4]} size={1.6} speed={0.18} color="#34d399" opacity={0.45} />}
+        {!still && <Sparkles count={14} scale={[3.2, 2.4, 2.4]} size={1.6} speed={0.18} color="#d52a42" opacity={0.45} />}
       </Canvas>
     </div>
   );

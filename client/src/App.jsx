@@ -23,6 +23,7 @@ import Signup from './pages/auth/Signup.jsx';
 import AdminLogin from './pages/auth/AdminLogin.jsx';
 import { VaultCinematicHost } from './pages/auth/VaultCinematic.jsx';
 import ClientDashboard from './pages/client/Dashboard.jsx';
+import CreatorStudio from './pages/client/CreatorStudio.jsx';
 import OrderPage from './pages/client/OrderPage.jsx';
 import OrderSuccess from './pages/client/OrderSuccess.jsx';
 import OrdersList from './pages/client/Orders.jsx';
@@ -87,6 +88,7 @@ export default function App() {
         {/* Client area */}
         <Route element={<RequireClient><ClientShell /></RequireClient>}>
           <Route path="/dashboard" element={<CurrencyPage><ClientDashboard /></CurrencyPage>} />
+          <Route path="/studio" element={<CurrencyPage><CreatorStudio /></CurrencyPage>} />
           <Route path="/order" element={<CurrencyPage><OrderPage /></CurrencyPage>} />
           <Route path="/order/success" element={<CurrencyPage><OrderSuccess /></CurrencyPage>} />
           <Route path="/orders" element={<CurrencyPage><OrdersList /></CurrencyPage>} />

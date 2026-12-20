@@ -14,7 +14,10 @@ import { useCurrency } from '../lib/useCurrency.js';
 const NAV_GROUPS = [
   {
     label: 'Overview',
-    items: [['/dashboard', 'dashboard', 'Dashboard', true]],
+    items: [
+      ['/dashboard', 'dashboard', 'Dashboard', true],
+      ['/studio', 'sparkles', 'Creator Studio'],
+    ],
   },
   {
     label: 'Services & orders',
@@ -51,6 +54,7 @@ const TABS = [
 
 const PAGE_META = [
   [/^\/dashboard/, 'Overview', 'Dashboard'],
+  [/^\/studio/, 'Overview', 'Creator Studio'],
   [/^\/order\/success/, 'Services & orders', 'Order Success'],
   [/^\/orders/, 'Services & orders', 'My Orders'],
   [/^\/order(\/|$)/, 'Services & orders', 'New Order'],

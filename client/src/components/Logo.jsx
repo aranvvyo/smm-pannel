@@ -22,8 +22,8 @@ export function LogoMark({ size = 30, className = '', title = 'InstaSMM' }) {
     >
       <defs>
         <linearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" style={{ stopColor: 'var(--logo-a, #6366f1)' }} />
-          <stop offset="100%" style={{ stopColor: 'var(--logo-b, #22d3ee)' }} />
+          <stop offset="0%" style={{ stopColor: 'var(--logo-a, #e0334a)' }} />
+          <stop offset="100%" style={{ stopColor: 'var(--logo-b, #7f0f22)' }} />
         </linearGradient>
       </defs>
       <rect x="0.5" y="0.5" width="31" height="31" rx="9.5" fill={`url(#${gid})`} />

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { get } from '../../api.js';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { fmtInr, fmtInrAbs, usePoll, timeAgo, StatusBadge, Empty, Icon } from '../../ui.jsx';
 
 // A hierarchy of wallets/cards: lifetime spend feeds the "total spent" card,
@@ -10,6 +10,16 @@ export default function ClientDashboard() {
   const { user } = useAuth();
   const [wallet, setWallet] = useState(null);
   const [orders, setOrders] = useState([]);
+  const [studio, setStudio] = useState({ accounts: [], platforms: [] });
+  const [checklistOpen, setChecklistOpen] = useState(() => {
+    try { return localStorage.getItem('instasmm:studio:checklist') !== 'off'; } catch { return true; }
+  });
+
+  useEffect(() => { get('/api/studio/accounts').then(setStudio).catch(() => {}); }, []);
+  const hideChecklist = () => {
+    setChecklistOpen(false);
+    try { localStorage.setItem('instasmm:studio:checklist', 'off'); } catch { /* ignore */ }
+  };
 
   usePoll(async () => {
     const [w, o] = await Promise.all([get('/api/wallet'), get('/api/orders')]);
@@ -32,6 +42,7 @@ export default function ClientDashboard() {
           <p>Run every order, top-up and update from one focused workspace. Pick a service, fund your wallet and track delivery in real time.</p>
           <div className="cx-hero-actions">
             <Link to="/order" className="cx-btn cx-btn-primary"><Icon name="zap" size={16} stroke={2.2} /> Start a new order</Link>
+            <Link to="/studio" className="cx-btn cx-btn-ghost"><Icon name="sparkles" size={16} stroke={2.2} /> Creator Studio</Link>
             <Link to="/deposit" className="cx-btn cx-btn-ghost"><Icon name="deposit" size={16} stroke={2.2} /> Add funds</Link>
           </div>
           <ul className="cx-hero-trust" aria-label="Workspace highlights">
@@ -50,6 +61,53 @@ export default function ClientDashboard() {
             <span className="cx-sigil-tick t2" />
           </div>
         </div>
+      </section>
+
+      {/* Creator Studio entry point + real onboarding checklist. */}
+      <section className="card st-dash" aria-labelledby="st-dash-title">
+        <div className="st-dash-head">
+          <div>
+            <span className="cx-kicker">Creator Studio</span>
+            <h2 id="st-dash-title" className="block-title">Turn your posts into growth</h2>
+            <p className="st-dash-sub">Connect Instagram, TikTok or YouTube and boost the content you already posted.</p>
+          </div>
+          <Link to="/studio" className="cx-btn cx-btn-primary cx-btn-sm">Open Creator Studio <Icon name="arrowRight" size={14} stroke={2.2} /></Link>
+        </div>
+        <div className="st-dash-accounts">
+          {(studio.accounts || []).length === 0 ? (
+            <span className="st-dash-empty">No social profile connected yet.</span>
+          ) : studio.accounts.map((a) => (
+            <span key={a.platform} className="st-dash-account">
+              <span className={'st-dot ' + (a.status === 'connected' ? 'ok' : 'warn')} />
+              <b>{a.platform}</b> @{a.handle}
+              <i>{a.status === 'connected' ? 'Connected' : 'Limited data'}</i>
+            </span>
+          ))}
+        </div>
+        {checklistOpen && (
+          <div className="st-checklist">
+            <div className="st-checklist-head">
+              <b>Getting started</b>
+              <button type="button" className="st-link-btn" onClick={hideChecklist}>Hide</button>
+            </div>
+            <ol>
+              <li className={studio.accounts?.length ? 'is-done' : ''}>
+                <span className="st-step"><Icon name={studio.accounts?.length ? 'check' : 'user'} size={14} stroke={2.4} /></span>
+                Connect a social account
+                {!studio.accounts?.length && <Link to="/studio">Connect</Link>}
+              </li>
+              <li className={studio.accounts?.some((a) => (a.items || []).length) ? 'is-done' : ''}>
+                <span className="st-step"><Icon name={studio.accounts?.some((a) => (a.items || []).length) ? 'check' : 'camera'} size={14} stroke={2.2} /></span>
+                Load your posts and videos
+              </li>
+              <li className={orders.length > 0 ? 'is-done' : ''}>
+                <span className="st-step"><Icon name={orders.length > 0 ? 'check' : 'rocket'} size={14} stroke={2.2} /></span>
+                Complete your first boost
+                {orders.length === 0 && <Link to="/studio">Boost</Link>}
+              </li>
+            </ol>
+          </div>
+        )}
       </section>
 
       {/* Account snapshot — same live data as before, arranged as a balance hero plus three tiles. */}

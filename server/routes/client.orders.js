@@ -36,7 +36,36 @@ r.post('/', requireAuth, (req, res, next) => {
   }
   return next();
 }, ah(async (req, res) => {
-  const { serviceId, link, quantity, coupon_code, comments, runs, interval } = req.body || {};
+  const { serviceId, link, quantity, coupon_code, comments, runs, interval, idempotency_key } = req.body || {};
+  // Optional per-line checkout key (Creator Studio). A retry of the same line
+  // returns the order it already created instead of charging a second time.
+  const idemKey = typeof idempotency_key === 'string' ? idempotency_key.trim() : '';
+  if (idemKey && !/^[A-Za-z0-9_-]{8,80}$/.test(idemKey)) {
+    return sendErr(res, 400, 'Invalid checkout key.', 'BAD_IDEMPOTENCY_KEY');
+  }
+  const db = getDb();
+  let claimed = false;
+  if (idemKey) {
+    const prior = db.prepare('SELECT order_id FROM order_idempotency WHERE user_id=? AND idem_key=?').get(req.user.id, idemKey);
+    if (prior?.order_id) {
+      return res.json({ order: orderWithService(db, prior.order_id), replayed: true });
+    }
+    if (prior) return sendErr(res, 409, 'This checkout is still being processed. Check My Orders before you try again.', 'CHECKOUT_PENDING');
+    try {
+      db.prepare('DELETE FROM order_idempotency WHERE created_at < ?').run(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      db.prepare('INSERT INTO order_idempotency (user_id, idem_key, order_id, created_at) VALUES (?,?,NULL,?)')
+        .run(req.user.id, idemKey, Date.now());
+      claimed = true;
+    } catch (e) {
+      if (isUniqueViolation(e)) {
+        const again = db.prepare('SELECT order_id FROM order_idempotency WHERE user_id=? AND idem_key=?').get(req.user.id, idemKey);
+        if (again?.order_id) return res.json({ order: orderWithService(db, again.order_id), replayed: true });
+        return sendErr(res, 409, 'This checkout is still being processed. Check My Orders before you try again.', 'CHECKOUT_PENDING');
+      }
+      throw e;
+    }
+  }
+  let keepClaim = false;
   try {
     const order = await placeOrder({
       user: req.user,
@@ -46,8 +75,19 @@ r.post('/', requireAuth, (req, res, next) => {
       couponCode: coupon_code || null,
       extras: { comments, runs, interval },
     });
+    if (claimed) {
+      try { db.prepare('UPDATE order_idempotency SET order_id=? WHERE user_id=? AND idem_key=?').run(order.id, req.user.id, idemKey); }
+      catch { /* the order exists; a later retry still checks My Orders */ }
+    }
     return res.status(201).json({ order });
   } catch (e) {
+    // The claim is kept only when the supplier outcome is unknown, so a retry
+    // can never send the same order twice.
+    if (e instanceof OrderVerifyingError) keepClaim = true;
+    if (claimed && !keepClaim) {
+      try { db.prepare('DELETE FROM order_idempotency WHERE user_id=? AND idem_key=? AND order_id IS NULL').run(req.user.id, idemKey); }
+      catch { /* ignore */ }
+    }
     if (e instanceof InsufficientBalanceError) {
       return sendErr(res, 402, 'Insufficient balance. Deposit funds to continue.', 'INSUFFICIENT_BALANCE');
     }

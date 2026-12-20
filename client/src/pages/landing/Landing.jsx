@@ -36,7 +36,7 @@ function OrderPreview({ service }) {
 
 const CAT_COLORS = {
   Instagram: '#e1306c', YouTube: '#ff0000', TikTok: '#25f4ee', Telegram: '#229ED9',
-  Twitter: '#1d9bf0', Facebook: '#1877f2', default: '#10b981',
+  Twitter: '#1d9bf0', Facebook: '#1877f2', default: '#c41f36',
 };
 
 // Platform chips shown in the hero. Each carries its brand tint via --c.
@@ -249,7 +249,7 @@ export default function Landing() {
         <div className="grid grid-3 home-grid" style={{ marginTop: 24 }}>
           {BENEFITS.map(({ icon, title, body }) => (
             <div key={title} className="card">
-              <div className="svc-icon" style={{ marginBottom: 10, color: 'var(--accent-2)', background: 'rgba(16,185,129,0.09)', border: '1px solid rgba(16,185,129,0.26)' }}>
+              <div className="svc-icon" style={{ marginBottom: 10, color: 'var(--accent-2)', background: 'rgba(196,31,54,0.09)', border: '1px solid rgba(196,31,54,0.26)' }}>
                 <Icon name={icon} size={19} stroke={1.7} />
               </div>
               <b>{title}</b>

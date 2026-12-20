@@ -378,6 +378,7 @@ export default function OrderPage() {
   return (
     <div className="anime-page">
       {popup && <OrderPopup popup={popup} onClose={() => setPopup(null)} onContinue={continueAfterNotice} />}
+      <p className="st-order-shortcut"><Icon name="sparkles" size={14} stroke={1.9} /> Want to boost a post or video from your profile? <Link to="/studio">Boost with Creator Studio</Link></p>
       <header className="cx-page-head">
         <span className="cx-kicker">Services &amp; categories</span>
         <h1 className="page-title">New Order</h1>

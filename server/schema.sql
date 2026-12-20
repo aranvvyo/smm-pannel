@@ -546,3 +546,33 @@ CREATE TABLE IF NOT EXISTS supplier_queue (
   updated_at          INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_supplier_queue_due ON supplier_queue(status, next_attempt_at);
+
+-- Creator Studio: one public connection per user and platform. No password or
+-- provider token is stored here; a handle plus a cached public snapshot only.
+CREATE TABLE IF NOT EXISTS social_accounts (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id        INTEGER NOT NULL REFERENCES users(id),
+  platform       TEXT NOT NULL,
+  handle         TEXT NOT NULL,
+  profile_url    TEXT NOT NULL,
+  status         TEXT NOT NULL DEFAULT 'connecting',
+  snapshot_json  TEXT,
+  content_json   TEXT,
+  last_synced_at INTEGER NOT NULL DEFAULT 0,
+  last_error     TEXT,
+  created_at     INTEGER NOT NULL,
+  updated_at     INTEGER NOT NULL,
+  UNIQUE(user_id, platform)
+);
+CREATE INDEX IF NOT EXISTS idx_social_accounts_user ON social_accounts(user_id);
+
+
+CREATE TABLE IF NOT EXISTS order_idempotency (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id),
+  idem_key   TEXT NOT NULL,
+  order_id   INTEGER REFERENCES orders(id),  -- NULL while the order is being placed
+  created_at INTEGER NOT NULL,
+  UNIQUE(user_id, idem_key)
+);
+CREATE INDEX IF NOT EXISTS idx_order_idem_created ON order_idempotency(created_at);

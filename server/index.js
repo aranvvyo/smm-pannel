@@ -22,6 +22,7 @@ import clientWalletRoutes from './routes/client.wallet.js';
 import clientInrDepositRoutes from './routes/client.inrDeposits.js';
 import clientTicketRoutes from './routes/client.tickets.js';
 import clientNotifRoutes from './routes/client.notifications.js';
+import clientCreatorStudioRoutes from './routes/client.creatorStudio.js';
 
 import adminAuthRoutes from './routes/admin.auth.js';
 import adminUserRoutes from './routes/admin.users.js';
@@ -122,6 +123,7 @@ app.use('/api/deposits/polygon', clientPolygonRoutes);
 app.use('/api', clientWalletRoutes);        // /api/wallet, /api/deposits, /api/cryptos
 app.use('/api/tickets', clientTicketRoutes);
 app.use('/api/notifications', clientNotifRoutes);
+app.use('/api/studio', clientCreatorStudioRoutes);   // Creator Studio profiles + suggestions
 
 // --- admin API. Each router is mounted at its OWN namespace so a broad
 // 'GET /:id' in one router can never shadow a specific path in another. ---

@@ -4,6 +4,7 @@ import App from './App.jsx';
 import { AuthProvider } from './contexts/AuthContext.jsx';
 import './styles/global.css';
 import './styles/clientTheme.css';
+import './styles/creatorStudio.css';
 
 createRoot(document.getElementById('root')).render(
   <BrowserRouter>

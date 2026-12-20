@@ -51,6 +51,8 @@ export function getDb() {
     db.exec(readFileSync(path.join(config.rootDir, 'server', 'schema.sql'), 'utf8'));
   }
   ensureColumns();
+  ensureSocialAccounts();
+  ensureOrderIdempotency();
   backfillPricingCost();
   ensureDefaults();
   seedIfEmpty();
@@ -73,6 +75,29 @@ function backfillPricingCost() {
   } else {
     db.exec('UPDATE services SET cost_checked_at = (SELECT p.last_sync_at FROM providers p WHERE p.id = services.provider_id) WHERE cost_checked_at IS NULL AND (SELECT p.last_sync_at FROM providers p WHERE p.id = services.provider_id) IS NOT NULL');
   }
+}
+
+// Creator Studio connections. Idempotent: existing data is untouched.
+function ensureSocialAccounts() {
+  if (db.isPg) return; // created by server/schema.pg.sql
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS social_accounts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      platform TEXT NOT NULL,
+      handle TEXT NOT NULL,
+      profile_url TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'connecting',
+      snapshot_json TEXT,
+      content_json TEXT,
+      last_synced_at INTEGER NOT NULL DEFAULT 0,
+      last_error TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      UNIQUE(user_id, platform)
+    );
+    CREATE INDEX IF NOT EXISTS idx_social_accounts_user ON social_accounts(user_id);
+  `);
 }
 
 function ensureColumns() {
@@ -201,6 +226,21 @@ function ensureColumnsPg() {
 
 // Ensure every defaultSetting key exists in the settings table (never drops
 // admin-tweaked values).
+function ensureOrderIdempotency() {
+  if (db.isPg) return; // created by server/schema.pg.sql
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS order_idempotency (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id    INTEGER NOT NULL REFERENCES users(id),
+      idem_key   TEXT NOT NULL,
+      order_id   INTEGER REFERENCES orders(id),
+      created_at INTEGER NOT NULL,
+      UNIQUE(user_id, idem_key)
+    );
+    CREATE INDEX IF NOT EXISTS idx_order_idem_created ON order_idempotency(created_at);
+  `);
+}
+
 function ensureDefaults() {
   const ins = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
   for (const [k, v] of Object.entries(config.defaultSettings)) ins.run(k, String(v));
