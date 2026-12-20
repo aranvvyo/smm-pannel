@@ -48,6 +48,10 @@ r.post('/accounts', requireAuth, ah(async (req, res) => {
   } catch (e) {
     if (e.code === 'BAD_HANDLE' || e.code === 'BAD_PLATFORM') return sendErr(res, 400, e.message, e.code);
     if (e.code === 'RATE_LIMITED') return sendErr(res, 429, e.message, e.code);
+    // The provider answered but the profile cannot be used. Say why, and keep
+    // any connection the customer already had.
+    const statusByCode = { NOT_FOUND: 404, PRIVATE: 400, AUTH: 502, CREDITS: 502, TIMEOUT: 504, PROVIDER: 502, UNAVAILABLE: 502 };
+    if (statusByCode[e.code]) return sendErr(res, statusByCode[e.code], e.message, e.code);
     console.error('[studio] connect failed:', String(e && e.message).slice(0, 160));
     return sendErr(res, 502, 'Could not save this profile right now. Try again later.', 'STUDIO_CONNECT');
   }

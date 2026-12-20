@@ -338,6 +338,7 @@ export async function connectAccount(db, user, platform, rawHandle) {
   const handle = normalizeHandle(platform, rawHandle);
   const now = Date.now();
   const existing = db.prepare('SELECT * FROM social_accounts WHERE user_id=? AND platform=?').get(user.id, platform);
+  const previous = existing ? { ...existing } : null;
   if (existing) {
     db.prepare('UPDATE social_accounts SET handle=?, profile_url=?, status=?, snapshot_json=NULL, content_json=NULL, last_synced_at=0, last_error=NULL, updated_at=? WHERE user_id=? AND platform=?')
       .run(handle, profileUrl(platform, handle), 'connecting', now, user.id, platform);
@@ -346,7 +347,24 @@ export async function connectAccount(db, user, platform, rawHandle) {
       VALUES (?,?,?,?,?,NULL,NULL,0,NULL,?,?)`)
       .run(user.id, platform, handle, profileUrl(platform, handle), 'connecting', now, now);
   }
-  return syncAccount(db, user, platform, { force: true });
+  const account = await syncAccount(db, user, platform, { force: true });
+  // 'limited' means the handle is fine but this server cannot read the data yet
+  // (no provider key): the connection is saved on purpose.
+  if (!account || account.status === 'connected' || account.status === 'limited') return account;
+
+  // A real failure: a typo must not replace a working profile, and a failed
+  // first attempt must not leave a dead connection behind.
+  const message = account.lastError || 'The profile could not be loaded.';
+  if (previous) {
+    db.prepare(`UPDATE social_accounts SET handle=?, profile_url=?, status=?, snapshot_json=?, content_json=?, last_synced_at=?, last_error=?, updated_at=? WHERE user_id=? AND platform=?`)
+      .run(previous.handle, previous.profile_url, previous.status, previous.snapshot_json, previous.content_json,
+        previous.last_synced_at, message, Date.now(), user.id, platform);
+  } else {
+    db.prepare('DELETE FROM social_accounts WHERE user_id=? AND platform=?').run(user.id, platform);
+  }
+  const e = new Error(message);
+  e.code = account.code || 'STUDIO_CONNECT';
+  throw e;
 }
 
 // Fetch and cache. A cached snapshot is returned when it is still fresh unless
@@ -383,7 +401,10 @@ export async function syncAccount(db, user, platform, { force = false } = {}) {
       db.prepare('UPDATE social_accounts SET status=?, last_error=?, updated_at=?, snapshot_json=? WHERE user_id=? AND platform=?')
         .run(kept ? 'stale' : 'error', result.message, now, kept, user.id, platform);
     }
-    return serializeAccount(db.prepare('SELECT * FROM social_accounts WHERE user_id=? AND platform=?').get(user.id, platform), true);
+    const saved = serializeAccount(db.prepare('SELECT * FROM social_accounts WHERE user_id=? AND platform=?').get(user.id, platform), true);
+    // Keep the provider code so the route can answer with the right status.
+    if (!result.ok) saved.code = result.code;
+    return saved;
   })();
   inflight.set(key, job);
   try { return await job; } finally { inflight.delete(key); }

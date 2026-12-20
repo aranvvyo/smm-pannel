@@ -283,6 +283,10 @@ export async function fetchTikTok(handle, cursor, deps = {}) {
   }, deps);
   const profile = parseTikTokProfile(profileRes);
   if (!profile) { const e = new Error('Profile not found.'); e.code = 'NOT_FOUND'; throw e; }
+  // A private TikTok account answers with an empty profile (0 followers, 0 posts).
+  // Report it as private instead of showing a real-looking zero, and do not
+  // spend a second credit on a video list that cannot exist.
+  if (profile.private) { const e = new Error('This TikTok profile is private.'); e.code = 'PRIVATE'; throw e; }
   const videoRes = await call('/v3/tiktok/profile/videos', {
     handle,
     max_cursor: cursor || undefined,

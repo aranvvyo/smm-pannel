@@ -135,6 +135,22 @@ Render asks for the values when the blueprint is applied.
 - Empty, private and deleted content: private profiles return a clear notice;
   deleted posts are dropped from the selection before checkout and the order API
   re-checks the link.
+- A failed connect never replaces a working profile: the previous handle,
+  snapshot and content stay in place, and no empty row is left behind.
+
+### Failure paths (checked against the live provider, December 2026)
+
+| Case | Provider answer | Code | `POST /api/studio/accounts` |
+|---|---|---|---|
+| Instagram, unknown handle | HTTP 404, `error: not_found`, "Profile is unavailable on Instagram" | `NOT_FOUND` | 404 |
+| Instagram, private profile | HTTP 200, `is_private: true`, "Profile is private" | `PRIVATE` | 400 |
+| TikTok, unknown handle | HTTP 200, `account_deactivated: true`, "Account doesn't exist" | `NOT_FOUND` | 404 |
+| TikTok, private profile | HTTP 200, `privateAccount: true`, no videos | `PRIVATE` | 400 |
+| YouTube, unknown handle | HTTP 404, `accountDoesNotExist: true`, "Account doesn't exist" | `NOT_FOUND` | 404 |
+| Any platform, bad key | HTTP 401 | `AUTH` | 502 |
+
+YouTube has no private channels. An unavailable (deleted or terminated) channel
+answers with the same 404 as an unknown handle.
 
 ## 6. Credentials or permissions still needed
 
@@ -154,3 +170,6 @@ parsers, real-shaped provider fixtures, cursor pagination, missing metrics as
 `null`, platform URL ownership and the per-customer limiter. It uses a stubbed
 `fetch`, so it proves the parsing and request building, not the live provider.
 A live check needs the key from section 2.
+
+`node scripts/live-studio-failures.mjs` runs the real failure paths: unknown
+handle, private profile and a bad key on all three platforms.

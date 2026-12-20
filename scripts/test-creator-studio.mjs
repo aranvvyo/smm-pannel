@@ -308,6 +308,40 @@ await ok('TikTok parses the live aweme_list shape', async () => {
   assert.equal(res.hasMore, true);
 });
 
+await ok('private profiles report PRIVATE and stop early', async () => {
+  // Real Instagram answer: is_private true, no media edges.
+  const igPrivate = { data: { user: { username: 'john.doe.1987', is_private: true, edge_owner_to_timeline_media: { edges: [] } } } };
+  const ig = stubFetch({ '/v1/instagram/profile': igPrivate });
+  await assert.rejects(fetchInstagram('john.doe.1987', null, { fetchImpl: ig.fetchImpl }), (e) => e.code === 'PRIVATE');
+
+  // Real TikTok answer: privateAccount true. The paid video list is skipped.
+  const ttPrivate = { success: true, user: { uniqueId: 'privateaccount9182', privateAccount: true } };
+  const tt = stubFetch({ '/v1/tiktok/profile': ttPrivate });
+  await assert.rejects(fetchTikTok('privateaccount9182', null, { fetchImpl: tt.fetchImpl }), (e) => e.code === 'PRIVATE');
+  assert.equal(tt.calls.length, 1);
+});
+
+await ok('unknown profiles report NOT_FOUND from every platform', async () => {
+  const at = (status, body, calls = []) => async (url) => {
+    calls.push(String(url));
+    return { ok: status < 400, status, headers: { get: () => null }, json: async () => body };
+  };
+  // Instagram and YouTube answer HTTP 404 with an error body.
+  await assert.rejects(fetchInstagram('nope', null, { fetchImpl: at(404, { message: 'Profile is unavailable on Instagram' }) }), (e) => e.code === 'NOT_FOUND');
+  await assert.rejects(fetchYouTube('nope', null, { fetchImpl: at(404, { message: "Account doesn't exist" }) }), (e) => e.code === 'NOT_FOUND');
+  // TikTok answers HTTP 200 with account_deactivated and no user.
+  const calls = [];
+  await assert.rejects(fetchTikTok('nope', null, { fetchImpl: at(200, { success: true, account_deactivated: true, message: "Account doesn't exist" }, calls) }), (e) => e.code === 'NOT_FOUND');
+  assert.equal(calls.length, 1);
+});
+
+await ok('a rejected key reports AUTH on every platform', async () => {
+  const deny = async () => ({ ok: false, status: 401, headers: { get: () => null }, json: async () => ({ message: 'unauthorized' }) });
+  for (const run of [fetchInstagram, fetchTikTok, fetchYouTube]) {
+    await assert.rejects(run('someone', null, { fetchImpl: deny }), (e) => e.code === 'AUTH');
+  }
+});
+
 await ok('TikTok fetch returns videos and the next cursor', async () => {
   const { fetchImpl, calls } = stubFetch({
     '/v1/tiktok/profile': ttProfile,
