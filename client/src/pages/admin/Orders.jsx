@@ -66,10 +66,10 @@ export default function AdminOrders() {
   const refundedLine = (o) => Number(o.refunded_paise) > 0
     ? <div className="faint" style={{ fontSize: '0.78rem' }}>Refunded {fmtInr(o.refunded_paise)}</div>
     : null;
-  const deliveredOf = (o) => Number(o.quantity) > 0
-    ? `${Math.max(0, Number(o.quantity) - Number(o.remains || 0)).toLocaleString()}/${Number(o.quantity).toLocaleString()}`
-    : '—';
-
+  // Verified numbers only: unknown shows a dash, never a made-up 0 or full delivery.
+  const deliveredOf = (o) => (o.tracking && o.tracking.delivered != null && Number(o.quantity) > 0
+    ? `${Number(o.tracking.delivered).toLocaleString()}/${Number(o.quantity).toLocaleString()}`
+    : '—');
   return (
     <>
       <h1 className="page-title">Orders</h1>
