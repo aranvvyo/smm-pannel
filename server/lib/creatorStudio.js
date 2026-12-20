@@ -5,12 +5,26 @@
 //  * No social passwords, ever. A connection is a public @handle / URL only.
 //  * No fabricated metrics. When a platform (or this deployment) cannot expose
 //    a value, it is stored as null and shown as "Unavailable" by the client.
-//  * Official endpoints only: YouTube Data API v3 and TikTok oEmbed are used
-//    when credentials/access allow. Instagram needs a Graph API access token.
-//  * Fetches are cached (15 minutes) and only run on an explicit connect,
-//    refresh, or a stale cache read. No background polling loop.
+//  * Two data sources, one shape:
+//      - ScrapeCreators (SCRAPECREATORS_API_KEY) for public Instagram, TikTok
+//        and YouTube profiles, posts, thumbnails and engagement.
+//      - Official APIs where they add value: YouTube Data API v3 and the
+//        Instagram Graph API (business discovery) for an authorized account.
+//  * Fetches are cached (15 minutes) and only run on connect, refresh, a stale
+//    read, or an explicit "load older posts". No background polling loop.
+//  * Per-customer rate limits, one in-flight sync per customer+platform, timeouts,
+//    retries and stale-cache fallback keep provider credits and platform limits
+//    under control.
 //  * Every failure keeps the previous snapshot and records a truthful status.
 // ---------------------------------------------------------------------------
+
+import { getJson, numberOrNull } from './studioHttp.js';
+import {
+  providerAvailable, providerKey,
+  fetchInstagram as scInstagram,
+  fetchTikTok as scTikTok,
+  fetchYouTube as scYouTube,
+} from './studioScrapeCreators.js';
 
 export const PLATFORMS = Object.freeze({
   instagram: { label: 'Instagram', base: 'https://www.instagram.com/', handle: /^[A-Za-z0-9._]{1,30}$/ },
@@ -19,21 +33,46 @@ export const PLATFORMS = Object.freeze({
 });
 
 const CACHE_MS = 15 * 60 * 1000;
-const TIMEOUT_MS = 9000;
-const RETRY_BASE_MS = 400;
+const MAX_ITEMS = 120;          // hard cap per connection
+const REFRESH_GUARD_MS = 15_000; // ignore a forced refresh right after a sync
 
 // One in-flight sync per customer and platform. Two clicks, or a double-submit
 // from two tabs, share the same platform request and the same DB write.
 const inflight = new Map();
 
+// Small in-memory limiter. It protects provider credits from a single customer
+// hammering Connect/Refresh. It is per process, which is enough for this app.
+const limits = new Map();
+export function takeToken(userId, kind, max, windowMs) {
+  const key = `${kind}:${userId}`;
+  const now = Date.now();
+  const hits = (limits.get(key) || []).filter((t) => now - t < windowMs);
+  if (hits.length >= max) {
+    const e = new Error('Too many profile requests. Wait a few minutes and try again.');
+    e.code = 'RATE_LIMITED';
+    throw e;
+  }
+  hits.push(now);
+  limits.set(key, hits);
+  return true;
+}
+
 export function platformAvailable(platform) {
+  if (providerAvailable()) return true;
   if (platform === 'youtube') return Boolean(String(process.env.YOUTUBE_API_KEY || '').trim());
   if (platform === 'instagram') {
     return Boolean(String(process.env.INSTAGRAM_ACCESS_TOKEN || '').trim()
       && String(process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID || '').trim());
   }
-  // TikTok oEmbed is public but exposes video embeds only, not a full profile.
-  return true;
+  return false;
+}
+
+export function platformSource(platform) {
+  if (providerAvailable()) return 'scrapecreators';
+  if (platform === 'youtube' && String(process.env.YOUTUBE_API_KEY || '').trim()) return 'youtube_api';
+  if (platform === 'instagram' && String(process.env.INSTAGRAM_ACCESS_TOKEN || '').trim()
+    && String(process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID || '').trim()) return 'instagram_graph';
+  return null;
 }
 
 // Accept "@name", "name", or a profile URL for the given platform.
@@ -89,60 +128,16 @@ export function profileUrl(platform, handle) {
   if (platform === 'youtube' && handle.startsWith('channel:')) {
     return `https://www.youtube.com/channel/${handle.slice(8)}`;
   }
-  if (platform === 'youtube') return `${cfg.base}${handle}`;
   return `${cfg.base}${handle}`;
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-// Timeout, then at most two retries. Only 429, 5xx and network/abort errors are
-// retried; a 400/401/403/404 is a real answer and is returned at once. The URL
-// is never logged because it carries API keys and access tokens.
-async function getJson(url, { retries = 2 } = {}) {
-  let attempt = 0;
-  for (;;) {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
-    let res;
-    try {
-      res = await fetch(url, { signal: ctrl.signal, headers: { accept: 'application/json' } });
-    } catch (err) {
-      clearTimeout(timer);
-      if (attempt >= retries) {
-        const e = new Error(err?.name === 'AbortError' ? 'timeout' : 'network error');
-        e.code = err?.name === 'AbortError' ? 'TIMEOUT' : 'PROVIDER';
-        throw e;
-      }
-      await sleep(RETRY_BASE_MS * (2 ** attempt));
-      attempt += 1;
-      continue;
-    }
-    clearTimeout(timer);
-    if (res.status === 429) {
-      if (attempt >= retries) { const e = new Error('rate-limited'); e.code = 'RATE_LIMIT'; throw e; }
-      const after = Number(res.headers.get('retry-after'));
-      await sleep(Number.isFinite(after) && after > 0 ? Math.min(after * 1000, 3000) : RETRY_BASE_MS * (2 ** attempt));
-      attempt += 1;
-      continue;
-    }
-    if (res.status >= 500) {
-      if (attempt >= retries) { const e = new Error(`provider status ${res.status}`); e.code = 'PROVIDER'; throw e; }
-      await sleep(RETRY_BASE_MS * (2 ** attempt));
-      attempt += 1;
-      continue;
-    }
-    if (res.status === 401 || res.status === 403) { const e = new Error('provider credentials rejected'); e.code = 'AUTH'; throw e; }
-    if (res.status === 404) { const e = new Error('profile not found'); e.code = 'NOT_FOUND'; throw e; }
-    if (!res.ok) { const e = new Error(`provider status ${res.status}`); e.code = 'PROVIDER'; throw e; }
-    return await res.json();
-  }
-}
-
 // ---------------------------------------------------------------- YouTube ---
-async function fetchYouTube(handle) {
+// Official YouTube Data API v3. Used when YOUTUBE_API_KEY is set and the
+// ScrapeCreators key is absent (or the provider call fails).
+async function fetchYouTubeOfficial(handle, cursor) {
   const key = String(process.env.YOUTUBE_API_KEY || '').trim();
   if (!key) {
-    return { ok: false, code: 'NOT_CONFIGURED', message: 'YouTube profile access needs a YouTube Data API key on the server. Ask the site owner to add YOUTUBE_API_KEY. You can still boost a YouTube video by pasting its link in New Order.' };
+    return { ok: false, code: 'NOT_CONFIGURED', message: 'YouTube profile access needs a data provider key on the server. Ask the site owner to add SCRAPECREATORS_API_KEY or YOUTUBE_API_KEY. You can still boost a YouTube video by pasting its link in New Order.' };
   }
   const base = 'https://www.googleapis.com/youtube/v3';
   let channel;
@@ -169,18 +164,20 @@ async function fetchYouTube(handle) {
     displayName: channel.snippet?.title || handle,
     avatarUrl: channel.snippet?.thumbnails?.high?.url || channel.snippet?.thumbnails?.default?.url || null,
     profileUrl: `https://www.youtube.com/channel/${channel.id}`,
+    bio: channel.snippet?.description || null,
     metrics: {
-      followers: numOrNull(stats.subscriberCount),
+      followers: numberOrNull(stats.subscriberCount),
       following: null,
-      posts: numOrNull(stats.videoCount),
-      views: numOrNull(stats.viewCount),
+      posts: numberOrNull(stats.videoCount),
+      views: numberOrNull(stats.viewCount),
       likes: null,
     },
   };
   const items = [];
+  let nextCursor = null;
   const uploads = channel.contentDetails?.relatedPlaylists?.uploads;
   if (uploads) {
-    const pl = await getJson(`${base}/playlistItems?part=snippet,contentDetails&maxResults=12&playlistId=${uploads}&key=${key}`);
+    const pl = await getJson(`${base}/playlistItems?part=snippet,contentDetails&maxResults=24&playlistId=${uploads}${cursor ? `&pageToken=${encodeURIComponent(cursor)}` : ''}&key=${key}`);
     const ids = (pl.items || []).map((x) => x.contentDetails?.videoId).filter(Boolean);
     if (ids.length) {
       const vids = await getJson(`${base}/videos?part=snippet,statistics,contentDetails&id=${ids.join(',')}&key=${key}`);
@@ -192,37 +189,27 @@ async function fetchYouTube(handle) {
           url: `https://www.youtube.com/watch?v=${v.id}`,
           thumbnail: v.snippet?.thumbnails?.medium?.url || v.snippet?.thumbnails?.default?.url || null,
           publishedAt: v.snippet?.publishedAt || null,
-          views: numOrNull(v.statistics?.viewCount),
-          likes: numOrNull(v.statistics?.likeCount),
-          comments: numOrNull(v.statistics?.commentCount),
+          views: numberOrNull(v.statistics?.viewCount),
+          likes: numberOrNull(v.statistics?.likeCount),
+          comments: numberOrNull(v.statistics?.commentCount),
         });
       }
     }
+    nextCursor = pl.nextPageToken || null;
   }
-  return { ok: true, profile, items };
-}
-
-// ----------------------------------------------------------------- TikTok ---
-async function fetchTikTok(handle) {
-  // TikTok oEmbed is public but only returns one video's embed data, not a
-  // profile or a post library. Returning a connected profile with fabricated
-  // counts is not acceptable, so the connection is stored with a clear limit.
-  return {
-    ok: false,
-    code: 'NOT_SUPPORTED',
-    message: 'TikTok does not offer public profile and post data without OAuth access. Connect is saved for reference, but metrics and posts stay Unavailable. You can boost a TikTok video by pasting its link in New Order.',
-  };
+  return { ok: true, profile, items, nextCursor, hasMore: Boolean(nextCursor) };
 }
 
 // -------------------------------------------------------------- Instagram ---
-async function fetchInstagram(handle) {
+// Official Graph API (business discovery) for an authorized business account.
+async function fetchInstagramGraph(handle) {
   const token = String(process.env.INSTAGRAM_ACCESS_TOKEN || '').trim();
   const businessId = String(process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID || '').trim();
   if (!token || !businessId) {
     return {
       ok: false,
       code: 'NOT_CONFIGURED',
-      message: 'Instagram profile access needs Graph API credentials on the server (INSTAGRAM_ACCESS_TOKEN and INSTAGRAM_BUSINESS_ACCOUNT_ID). Until then, metrics and posts stay Unavailable. You can boost a post by pasting its link in New Order.',
+      message: 'Instagram profile access needs a data provider key on the server (SCRAPECREATORS_API_KEY) or Graph API credentials (INSTAGRAM_ACCESS_TOKEN and INSTAGRAM_BUSINESS_ACCOUNT_ID). Until then, metrics and posts stay Unavailable. You can boost a post by pasting its link in New Order.',
     };
   }
   const url = `https://graph.facebook.com/v21.0/${encodeURIComponent(businessId)}?fields=business_discovery.username(${encodeURIComponent(handle)}){followers_count,follows_count,media_count,profile_picture_url,media{id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count}}&access_token=${encodeURIComponent(token)}`;
@@ -235,10 +222,11 @@ async function fetchInstagram(handle) {
     displayName: b.username || handle,
     avatarUrl: b.profile_picture_url || null,
     profileUrl: `https://www.instagram.com/${handle}/`,
+    bio: null,
     metrics: {
-      followers: numOrNull(b.followers_count),
-      following: numOrNull(b.follows_count),
-      posts: numOrNull(b.media_count),
+      followers: numberOrNull(b.followers_count),
+      following: numberOrNull(b.follows_count),
+      posts: numberOrNull(b.media_count),
       views: null,
       likes: null,
     },
@@ -251,40 +239,85 @@ async function fetchInstagram(handle) {
     thumbnail: m.thumbnail_url || m.media_url || null,
     publishedAt: m.timestamp || null,
     views: null,
-    likes: numOrNull(m.like_count),
-    comments: numOrNull(m.comments_count),
+    likes: numberOrNull(m.like_count),
+    comments: numberOrNull(m.comments_count),
   }));
-  return { ok: true, profile, items };
+  return { ok: true, profile, items, nextCursor: null, hasMore: false };
 }
 
-function numOrNull(v) {
-  const n = Number(v);
-  return Number.isFinite(n) && v !== null && v !== undefined ? n : null;
-}
-
-async function fetchFromPlatform(platform, handle) {
+async function fetchFromPlatform(platform, handle, cursor) {
   try {
-    if (platform === 'youtube') return await fetchYouTube(handle);
-    if (platform === 'instagram') return await fetchInstagram(handle);
-    return await fetchTikTok(handle);
+    let result;
+    if (platform === 'youtube') {
+      result = providerAvailable()
+        ? await scYouTube(handle, cursor)
+        : await fetchYouTubeOfficial(handle, cursor);
+      // A provider failure must not hide a working official key.
+      if (!result) throw Object.assign(new Error('empty provider result'), { code: 'PROVIDER' });
+    } else if (platform === 'instagram') {
+      result = providerAvailable() ? await scInstagram(handle, cursor) : await fetchInstagramGraph(handle);
+    } else {
+      if (!providerAvailable()) {
+        return {
+          ok: false,
+          code: 'NOT_CONFIGURED',
+          message: 'TikTok profile access needs a data provider key on the server (SCRAPECREATORS_API_KEY). Until then the connection is saved and metrics stay Unavailable. You can boost a TikTok video by pasting its link in New Order.',
+        };
+      }
+      result = await scTikTok(handle, cursor);
+    }
+    return { ok: true, ...result };
   } catch (e) {
-    if (e.code === 'RATE_LIMIT') return { ok: false, code: 'RATE_LIMIT', message: 'The platform is rate-limiting requests. Cached data stays visible; try Refresh again in a few minutes.' };
-    if (e.code === 'AUTH') return { ok: false, code: 'AUTH', message: 'The platform rejected the server API credentials. Ask the site owner to check them. Cached data stays visible.' };
+    if (e.code === 'NOT_CONFIGURED') return { ok: false, code: 'NOT_CONFIGURED', message: e.message };
+    if (e.code === 'RATE_LIMIT') return { ok: false, code: 'RATE_LIMIT', message: 'The data provider is rate-limiting requests. Cached data stays visible; try Refresh again in a few minutes.' };
+    if (e.code === 'AUTH') return { ok: false, code: 'AUTH', message: 'The data provider rejected the server API key. Ask the site owner to check SCRAPECREATORS_API_KEY. Cached data stays visible.' };
+    if (e.code === 'CREDITS') return { ok: false, code: 'CREDITS', message: 'The data provider credit balance is empty. Ask the site owner to top up SCRAPECREATORS credits. Cached data stays visible.' };
     if (e.code === 'NOT_FOUND') return { ok: false, code: 'NOT_FOUND', message: 'No profile was found for that username. Check the spelling or profile URL.' };
-    if (e.code === 'TIMEOUT') return { ok: false, code: 'UNAVAILABLE', message: 'The platform took too long to answer. Cached data stays visible; try Refresh later.' };
-    return { ok: false, code: 'UNAVAILABLE', message: 'The platform did not respond. Cached data stays visible; try Refresh later.' };
+    if (e.code === 'PRIVATE') return { ok: false, code: 'PRIVATE', message: 'This profile is private, so its posts and metrics are not public. You can still boost a public post link in New Order.' };
+    if (e.code === 'TIMEOUT') return { ok: false, code: 'UNAVAILABLE', message: 'The data provider took too long to answer. Cached data stays visible; try Refresh later.' };
+    return { ok: false, code: 'UNAVAILABLE', message: 'The data provider did not answer. Cached data stays visible; try Refresh later.' };
   }
+}
+
+// content_json holds { items, nextCursor, hasMore }. Older rows hold a bare
+// array; both shapes are accepted so an upgrade needs no migration.
+function readContent(row) {
+  if (!row?.content_json) return { items: [], nextCursor: null, hasMore: false };
+  try {
+    const parsed = JSON.parse(row.content_json);
+    if (Array.isArray(parsed)) return { items: parsed, nextCursor: null, hasMore: false };
+    return {
+      items: Array.isArray(parsed?.items) ? parsed.items : [],
+      nextCursor: parsed?.nextCursor || null,
+      hasMore: Boolean(parsed?.hasMore && parsed?.nextCursor),
+    };
+  } catch { return { items: [], nextCursor: null, hasMore: false }; }
+}
+
+function mergeItems(current, incoming) {
+  const seen = new Set();
+  const out = [];
+  for (const item of [...current, ...incoming]) {
+    const id = String(item?.id || '');
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(item);
+  }
+  return out.slice(0, MAX_ITEMS);
 }
 
 export function serializeAccount(row, includeContent = false) {
   if (!row) return null;
+  const content = readContent(row);
   const out = {
     platform: row.platform,
     handle: row.handle,
     status: row.status,
     profileUrl: row.profile_url,
     profile: safeJson(row.snapshot_json),
-    items: includeContent ? (safeJson(row.content_json) || []) : undefined,
+    items: includeContent ? content.items : undefined,
+    hasMore: includeContent ? Boolean(content.hasMore) : undefined,
+    source: row.last_error && row.status !== 'connected' ? null : platformSource(row.platform),
     lastSyncedAt: row.last_synced_at || null,
     lastError: row.last_error || null,
     stale: row.last_synced_at ? Date.now() - Number(row.last_synced_at) > CACHE_MS : true,
@@ -317,31 +350,67 @@ export async function connectAccount(db, user, platform, rawHandle) {
 }
 
 // Fetch and cache. A cached snapshot is returned when it is still fresh unless
-// the caller asks for a forced refresh.
+// the caller asks for a forced refresh. A forced refresh seconds after the last
+// sync returns the cache, so a double click never costs two provider calls.
 export async function syncAccount(db, user, platform, { force = false } = {}) {
   const key = `${user.id}:${platform}`;
   if (inflight.has(key)) return inflight.get(key);
   const job = (async () => {
-  const row = db.prepare('SELECT * FROM social_accounts WHERE user_id=? AND platform=?').get(user.id, platform);
-  if (!row) return null;
-  const fresh = row.last_synced_at && Date.now() - Number(row.last_synced_at) < CACHE_MS;
-  if (!force && fresh) return serializeAccount(row, true);
+    const row = db.prepare('SELECT * FROM social_accounts WHERE user_id=? AND platform=?').get(user.id, platform);
+    if (!row) return null;
+    const fresh = row.last_synced_at && Date.now() - Number(row.last_synced_at) < CACHE_MS;
+    if (!force && fresh) return serializeAccount(row, true);
+    if (force && row.last_synced_at && Date.now() - Number(row.last_synced_at) < REFRESH_GUARD_MS) {
+      return serializeAccount(row, true);
+    }
 
-  const result = await fetchFromPlatform(platform, row.handle);
-  const now = Date.now();
-  if (result.ok) {
-    db.prepare('UPDATE social_accounts SET status=?, snapshot_json=?, content_json=?, last_synced_at=?, last_error=NULL, updated_at=? WHERE user_id=? AND platform=?')
-      .run('connected', JSON.stringify(result.profile), JSON.stringify(result.items || []), now, now, user.id, platform);
-  } else if (result.code === 'NOT_CONFIGURED' || result.code === 'NOT_SUPPORTED') {
-    // Connection is valid and saved, but this environment cannot read the data.
-    db.prepare('UPDATE social_accounts SET status=?, last_error=?, updated_at=? WHERE user_id=? AND platform=?')
-      .run('limited', result.message, now, user.id, platform);
-  } else {
-    const kept = row.snapshot_json;
-    db.prepare('UPDATE social_accounts SET status=?, last_error=?, updated_at=?, snapshot_json=? WHERE user_id=? AND platform=?')
-      .run(kept ? 'stale' : 'error', result.message, now, kept, user.id, platform);
-  }
-  return serializeAccount(db.prepare('SELECT * FROM social_accounts WHERE user_id=? AND platform=?').get(user.id, platform), true);
+    const result = await fetchFromPlatform(platform, row.handle, null);
+    const now = Date.now();
+    if (result.ok) {
+      db.prepare('UPDATE social_accounts SET status=?, snapshot_json=?, content_json=?, last_synced_at=?, last_error=NULL, updated_at=? WHERE user_id=? AND platform=?')
+        .run(
+          'connected',
+          JSON.stringify(result.profile),
+          JSON.stringify({ items: mergeItems([], result.items || []), nextCursor: result.nextCursor || null, hasMore: Boolean(result.hasMore) }),
+          now, now, user.id, platform
+        );
+    } else if (result.code === 'NOT_CONFIGURED') {
+      // Connection is valid and saved, but this environment cannot read the data.
+      db.prepare('UPDATE social_accounts SET status=?, last_error=?, updated_at=? WHERE user_id=? AND platform=?')
+        .run('limited', result.message, now, user.id, platform);
+    } else {
+      const kept = row.snapshot_json;
+      db.prepare('UPDATE social_accounts SET status=?, last_error=?, updated_at=?, snapshot_json=? WHERE user_id=? AND platform=?')
+        .run(kept ? 'stale' : 'error', result.message, now, kept, user.id, platform);
+    }
+    return serializeAccount(db.prepare('SELECT * FROM social_accounts WHERE user_id=? AND platform=?').get(user.id, platform), true);
+  })();
+  inflight.set(key, job);
+  try { return await job; } finally { inflight.delete(key); }
+}
+
+// Append the next page of content for a connection. Explicit user action only.
+export async function loadMoreContent(db, user, platform) {
+  const key = `${user.id}:${platform}:more`;
+  if (inflight.has(key)) return inflight.get(key);
+  const job = (async () => {
+    const row = db.prepare('SELECT * FROM social_accounts WHERE user_id=? AND platform=?').get(user.id, platform);
+    if (!row) return null;
+    const content = readContent(row);
+    if (!content.hasMore || !content.nextCursor) return serializeAccount(row, true);
+
+    const result = await fetchFromPlatform(platform, row.handle, content.nextCursor);
+    const now = Date.now();
+    if (!result.ok) {
+      // Keep the cached page and report why no new page arrived.
+      db.prepare('UPDATE social_accounts SET last_error=?, updated_at=? WHERE user_id=? AND platform=?')
+        .run(result.message, now, user.id, platform);
+      return serializeAccount(db.prepare('SELECT * FROM social_accounts WHERE user_id=? AND platform=?').get(user.id, platform), true);
+    }
+    const merged = mergeItems(content.items, result.items || []);
+    db.prepare('UPDATE social_accounts SET content_json=?, last_error=NULL, updated_at=? WHERE user_id=? AND platform=?')
+      .run(JSON.stringify({ items: merged, nextCursor: result.nextCursor || null, hasMore: Boolean(result.hasMore) }), now, user.id, platform);
+    return serializeAccount(db.prepare('SELECT * FROM social_accounts WHERE user_id=? AND platform=?').get(user.id, platform), true);
   })();
   inflight.set(key, job);
   try { return await job; } finally { inflight.delete(key); }
@@ -370,3 +439,5 @@ export function contentBelongsToPlatform(platform, url) {
     return false;
   } catch { return false; }
 }
+
+export { providerKey };

@@ -3,8 +3,8 @@ import { getDb } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { ah, sendErr } from './_helpers.js';
 import {
-  PLATFORMS, platformAvailable, connectAccount, syncAccount,
-  listAccounts, disconnectAccount,
+  PLATFORMS, platformAvailable, platformSource, connectAccount, syncAccount,
+  listAccounts, disconnectAccount, loadMoreContent, takeToken,
 } from '../lib/creatorStudio.js';
 import { buildClientCatalog } from '../lib/clientCatalog.js';
 import { floorEnforced } from '../lib/pricingMode.js';
@@ -26,19 +26,28 @@ r.get('/accounts', requireAuth, (req, res) => {
       key: p,
       label: PLATFORMS[p].label,
       profile_access: platformAvailable(p),
+      source: platformSource(p),
     })),
   });
 });
+
+// Session-scoped limiter: 12 profile fetches per 10 minutes per customer.
+// Cached reads are free and are not limited.
+function guardProfileFetch(user) {
+  takeToken(user.id, 'studio-fetch', 12, 10 * 60 * 1000);
+}
 
 // POST /api/studio/accounts — connect or change the public handle.
 r.post('/accounts', requireAuth, ah(async (req, res) => {
   const { platform, handle } = req.body || {};
   if (!PLATFORMS[platform]) return sendErr(res, 400, 'Choose Instagram, TikTok or YouTube.');
   try {
+    guardProfileFetch(req.user);
     const account = await connectAccount(getDb(), req.user, platform, handle);
     return res.status(201).json({ account });
   } catch (e) {
     if (e.code === 'BAD_HANDLE' || e.code === 'BAD_PLATFORM') return sendErr(res, 400, e.message, e.code);
+    if (e.code === 'RATE_LIMITED') return sendErr(res, 429, e.message, e.code);
     console.error('[studio] connect failed:', String(e && e.message).slice(0, 160));
     return sendErr(res, 502, 'Could not save this profile right now. Try again later.', 'STUDIO_CONNECT');
   }
@@ -48,8 +57,30 @@ r.post('/accounts', requireAuth, ah(async (req, res) => {
 r.post('/accounts/:platform/refresh', requireAuth, ah(async (req, res) => {
   const platform = String(req.params.platform || '');
   if (!PLATFORMS[platform]) return sendErr(res, 400, 'Unsupported platform.');
+  try {
+    guardProfileFetch(req.user);
+  } catch (e) {
+    return sendErr(res, 429, e.message, e.code);
+  }
   const account = await syncAccount(getDb(), req.user, platform, { force: true });
   if (!account) return sendErr(res, 404, 'Connect this profile first.');
+  return res.json({ account });
+}));
+
+// POST /api/studio/accounts/:platform/more — next page of posts/videos.
+// Credits are only spent on an explicit click, never by polling.
+r.post('/accounts/:platform/more', requireAuth, ah(async (req, res) => {
+  const platform = String(req.params.platform || '');
+  if (!PLATFORMS[platform]) return sendErr(res, 400, 'Unsupported platform.');
+  if (!platformAvailable(platform)) return sendErr(res, 400, 'This server has no data provider for this platform.', 'NOT_CONFIGURED');
+  try {
+    guardProfileFetch(req.user);
+  } catch (e) {
+    return sendErr(res, 429, e.message, e.code);
+  }
+  const account = await loadMoreContent(getDb(), req.user, platform);
+  if (!account) return sendErr(res, 404, 'Connect this profile first.');
+  if (account.limitNotice) return res.status(502).json({ error: account.limitNotice, code: 'STUDIO_MORE', account });
   return res.json({ account });
 }));
 

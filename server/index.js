@@ -42,6 +42,8 @@ import clientPolygonRoutes from './routes/client.polygonDeposits.js';
 import adminPolygonRoutes from './routes/admin.polygonDeposits.js';
 import currencyRatesRoutes from './routes/currencyRates.js';
 import adminDiscordLogsRoutes from './routes/admin.discordLogs.js';
+import adminIntegrationsRoutes from './routes/admin.integrations.js';
+import { applyRuntime as applyStudioProviderRuntime } from './lib/studioProviderAdmin.js';
 import { setSecurityListener } from './middleware/auth.js';
 import { onSecurityEvent, startDiscordWorker } from './lib/discordLogs.js';
 import { getBackupService } from './lib/dbBackupRuntime.js';
@@ -150,6 +152,7 @@ app.use('/api/admin/logs', adminLogRoutes);
 app.use('/api/admin/settings', adminSettingsRoutes);
 app.use('/api/admin/backup', adminBackupRoutes);
 app.use('/api/admin/discord-logs', adminDiscordLogsRoutes);
+app.use('/api/admin/integrations/scrapecreators', adminIntegrationsRoutes);
 app.use('/api/admin/withdrawals', adminWithdrawRoutes);
 app.use('/api/admin/supplier-queue', adminSupplierQueueRoutes);
 
@@ -186,6 +189,10 @@ app.use((err, req, res, next) => {
 
 // --- boot ---
 getDb(); // ensure schema + seed
+// ScrapeCreators key saved in the admin panel (encrypted) takes effect at boot,
+// before any Creator Studio request. Falls back to SCRAPECREATORS_API_KEY.
+try { applyStudioProviderRuntime(getDb()); }
+catch (e) { console.warn('[scrapecreators] saved key could not be loaded:', String(e.message).slice(0, 120)); }
 // Environment-managed supplier (THEMAINSMMPROVIDER_*). No network calls —
 // the catalog is still pulled only via Admin → Providers → Sync Services.
 const managedProvider = bootstrapManagedProvider();

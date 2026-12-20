@@ -76,6 +76,16 @@ function Avatar({ src, platform, icon }) {
   return <span className="st-avatar st-avatar-fallback"><Icon name={icon} size={26} stroke={1.7} /></span>;
 }
 
+// Detect the platform from a pasted profile URL, so a customer can paste any
+// supported link without first choosing the right tab.
+function detectPlatform(value) {
+  const v = String(value || '').trim().toLowerCase();
+  if (/(^|\.)instagram\.com\//.test(v)) return 'instagram';
+  if (/(^|\.)tiktok\.com\//.test(v)) return 'tiktok';
+  if (/(^|\.)(youtube\.com|youtu\.be)\//.test(v)) return 'youtube';
+  return null;
+}
+
 function newCheckoutKey() {
   try { return crypto.randomUUID().replace(/-/g, ''); }
   catch { return `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`; }
@@ -200,12 +210,24 @@ export default function CreatorStudio() {
   const connect = async (e) => {
     e.preventDefault();
     setBusy('connect'); setErr('');
+    const target = detectPlatform(handle) || platform;
     try {
-      const d = await post('/api/studio/accounts', { platform, handle });
+      const d = await post('/api/studio/accounts', { platform: target, handle });
       setConnectOpen(false); setHandle('');
+      if (target !== platform) setPlatform(target);
       await loadAccounts(true);
       if (d.account?.limitNotice) setNotice(d.account.limitNotice);
       toast(d.account?.status === 'connected' ? 'Profile connected and synced.' : 'Profile saved.', 'success');
+    } catch (x) { setErr(x.message); }
+    finally { setBusy(''); }
+  };
+
+  const loadOlder = async () => {
+    setBusy('more'); setErr('');
+    try {
+      const d = await post(`/api/studio/accounts/${platform}/more`, {});
+      setData((prev) => ({ ...prev, accounts: prev.accounts.map((a) => a.platform === platform ? d.account : a) }));
+      if (d.account?.lastError) setNotice(d.account.lastError);
     } catch (x) { setErr(x.message); }
     finally { setBusy(''); }
   };
@@ -399,6 +421,7 @@ export default function CreatorStudio() {
                 <a className="st-handle" href={account.profile?.profileUrl || account.profileUrl} target="_blank" rel="noopener noreferrer">@{account.handle}</a>
                 <div className="st-status-row">
                   <span className={'st-chip ' + (account.status === 'connected' ? 'ok' : 'warn')}>{STATUS_LABEL[account.status] || account.status}</span>
+                  {account.source === 'scrapecreators' && account.status === 'connected' && <span className="st-chip is-cached">Public data</span>}
                   {account.fresh && <span className="st-chip is-live">Live</span>}
                   {account.stale && account.lastSyncedAt && <span className="st-chip is-cached">Cached</span>}
                   <span className="st-sync">{account.lastSyncedAt ? `${account.fresh ? 'Synced' : 'Cached'} ${timeAgo(account.lastSyncedAt)}` : 'Not synced yet'}</span>
@@ -460,7 +483,12 @@ export default function CreatorStudio() {
                   </div>
                   {visible < items.length && (
                     <button className="cx-btn cx-btn-ghost st-load-more" onClick={() => setVisible((v) => v + PAGE_SIZE)}>
-                      Load more ({items.length - visible} left)
+                      Show {Math.min(PAGE_SIZE, items.length - visible)} more ({items.length - visible} loaded, not shown)
+                    </button>
+                  )}
+                  {visible >= items.length && account.hasMore && (
+                    <button className="cx-btn cx-btn-ghost st-load-more" onClick={loadOlder} disabled={busy !== ''}>
+                      {busy === 'more' ? 'Loading older posts…' : 'Load older posts from ' + meta.label}
                     </button>
                   )}
                   <p className="st-selected-line">
@@ -604,6 +632,9 @@ export default function CreatorStudio() {
             <label className="st-label" htmlFor="st-handle">Username or profile URL</label>
             <input id="st-handle" className="input" value={handle} onChange={(e) => setHandle(e.target.value)}
               placeholder={platform === 'tiktok' ? '@yourname' : platform === 'youtube' ? '@yourchannel' : '@yourname'} autoFocus />
+            {detectPlatform(handle) && detectPlatform(handle) !== platform && (
+              <p className="st-fine">Detected {PLATFORMS.find((p) => p.key === detectPlatform(handle))?.label}. Saving will switch to that platform.</p>
+            )}
             {!access?.profile_access && (
               <p className="st-limit">This server has no {meta.label} profile API credentials, so metrics and posts will stay Unavailable after connecting.</p>
             )}

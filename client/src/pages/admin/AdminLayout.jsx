@@ -20,6 +20,7 @@ const NAV = [
   ['/admin/logs', 'shield', 'Audit Logs'],
   ['/admin/settings', 'settings', 'Settings'],
   ['/admin/discord', 'bell', 'Discord'],
+  ['/admin/integrations/scrapecreators', 'plug', 'Integrations'],
 ];
 
 export default function AdminLayout() {

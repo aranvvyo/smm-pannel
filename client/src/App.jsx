@@ -53,6 +53,7 @@ import AdminTickets from './pages/admin/Tickets.jsx';
 import AdminLogs from './pages/admin/Logs.jsx';
 import AdminSettings from './pages/admin/Settings.jsx';
 import DiscordIntegration from './pages/admin/DiscordIntegration.jsx';
+import ScrapeCreatorsIntegration from './pages/admin/ScrapeCreatorsIntegration.jsx';
 
 function RequireClient({ children }) {
   const { user, loading } = useAuth();
@@ -118,6 +119,7 @@ export default function App() {
           <Route path="/admin/logs" element={<AdminLogs />} />
           <Route path="/admin/settings" element={<AdminSettings />} />
           <Route path="/admin/discord" element={<DiscordIntegration />} />
+          <Route path="/admin/integrations/scrapecreators" element={<ScrapeCreatorsIntegration />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

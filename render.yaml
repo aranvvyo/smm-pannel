@@ -45,6 +45,19 @@ services:
       # it: a changed key makes saved tokens unreadable until they are entered again.
       - key: BACKUP_ENCRYPTION_KEY
         sync: false
+      # Creator Studio public social data (Instagram, TikTok, YouTube profiles,
+      # posts, thumbnails and metrics). Server-side only. Get a key at
+      # https://scrapecreators.com — the free start is 100 credits, no card.
+      - key: SCRAPECREATORS_API_KEY
+        sync: false
+      # Optional official fallback for YouTube (10,000 quota units/day).
+      - key: YOUTUBE_API_KEY
+        sync: false
+      # Optional official fallback for Instagram business discovery.
+      - key: INSTAGRAM_ACCESS_TOKEN
+        sync: false
+      - key: INSTAGRAM_BUSINESS_ACCOUNT_ID
+        sync: false
       # Persistent database. Required for real use: a local SQLite file is lost on redeploy.
       # Paste a postgres:// connection string with sslmode=require.
       - key: DATABASE_URL
