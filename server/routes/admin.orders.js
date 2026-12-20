@@ -3,7 +3,7 @@ import { getDb } from '../db.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { fmtIST } from '../lib/ist.js';
 import { sendErr, ah } from './_helpers.js';
-import { cancelOrder as realCancel, refillOrder as realRefill, reconcileOrder, LifecycleError } from '../lib/orderRouter.js';
+import { cancelOrder as realCancel, refillOrder as realRefill, reconcileOrder, attachTracking, LifecycleError } from '../lib/orderRouter.js';
 import { refundOrderManually } from '../lib/orderRefund.js';
 
 const r = Router();
@@ -40,7 +40,7 @@ r.get('/', (req, res) => {
   sql += ' ORDER BY o.created_at DESC LIMIT 500';
   const rows = db.prepare(sql).all(...args);
   return res.json({
-    orders: rows.map((o) => ({
+    orders: attachTracking(db, rows).map((o) => ({
       ...o,
       created_at_ist: fmtIST(o.created_at),
       acceptance: o.provider_order_id ? 'supplier_id_recorded' : (o.status === 'REJECTED' ? 'rejected' : 'unconfirmed'),

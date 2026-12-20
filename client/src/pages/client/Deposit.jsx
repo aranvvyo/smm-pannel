@@ -5,7 +5,6 @@ import { get, post } from '../../api.js';
 import { useToast, fmtInr, fmtUsd, fmtRateINR, timeAgo, Icon } from '../../ui.jsx';
 import QRCode from 'qrcode';
 import { useDepositMaintenance, isDepositMaintenanceError } from '../../lib/depositMaintenance.js';
-import PolygonDeposit from './PolygonDeposit.jsx';
 import DepositMaintenanceBanner from '../../lib/DepositMaintenanceBanner.jsx';
 
 const CUR = {
@@ -199,10 +198,28 @@ export default function Deposit() {
       <div className="flex wrap" style={{ gap: 8, marginBottom: 16 }}>
         <button type="button" className={`btn ${poly ? 'btn-outline' : 'btn-primary'}`} onClick={() => setPoly(false)}>Crypto coins</button>
         <button type="button" className={`btn ${poly ? 'btn-primary' : 'btn-outline'}`} onClick={() => setPoly(true)}>
-          USDT (Polygon) <span className="badge badge-hot" style={{ marginLeft: 6 }}>NEW</span>
+          USDT (Polygon) <span className="badge badge-warn" style={{ marginLeft: 6 }}>SOON</span>
         </button>
       </div>
-      {poly && <div style={{ maxWidth: 520 }}><PolygonDeposit /></div>}
+
+      {poly && (
+        // Coming soon: a blurred placeholder made of empty blocks. No address, QR or
+        // other real data is ever loaded or rendered here.
+        <div style={{ maxWidth: 520, position: 'relative' }} aria-label="USDT (Polygon) deposits are coming soon">
+          <div className="card" aria-hidden="true" style={{ filter: 'blur(7px)', opacity: 0.75, pointerEvents: 'none', userSelect: 'none' }}>
+            <div className="card-label">1. Send USDT on the Polygon network</div>
+            <div style={{ width: 200, height: 200, margin: '12px auto', borderRadius: 12, background: 'rgba(148,163,184,0.35)' }} />
+            <div style={{ height: 14, borderRadius: 7, background: 'rgba(148,163,184,0.35)', margin: '10px 0' }} />
+            <div style={{ height: 14, width: '70%', borderRadius: 7, background: 'rgba(148,163,184,0.25)', marginBottom: 14 }} />
+            <div style={{ height: 40, borderRadius: 10, background: 'rgba(148,163,184,0.3)' }} />
+          </div>
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, textAlign: 'center', padding: 16 }}>
+            <span className="badge badge-warn" style={{ fontSize: '0.8rem' }}>SOON</span>
+            <strong style={{ fontSize: '1.5rem' }}>Coming Soon</strong>
+            <span className="faint" style={{ fontSize: '0.85rem' }}>USDT (Polygon) deposits will be available shortly.</span>
+          </div>
+        </div>
+      )}
 
       <div className="deposit-layout" style={poly ? { display: 'none' } : undefined}>
         {/* Left column */}
