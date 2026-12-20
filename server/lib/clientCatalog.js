@@ -179,7 +179,7 @@ export function buildClientCatalog({ categories, allCategories, services, provid
   for (const id of popularIds) {
     if (popular.length >= popularLimit) break;
     const svc = visibleById.get(Number(id));
-    if (svc) popular.push({ ...svc, popular: true, hot: popular.length < HOT_SERVICE_COUNT });
+    if (svc && svc.orderable !== false) popular.push({ ...svc, popular: true, hot: popular.length < HOT_SERVICE_COUNT });
   }
   const hotIds = new Set(popular.filter((p) => p.hot).map((p) => p.id));
   for (const c of byCat) {

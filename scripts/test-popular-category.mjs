@@ -108,7 +108,9 @@ t('ids that are not in the catalog are skipped, not invented', () => {
 t('the real category still lists its services', () => {
   const { categories: out } = build([10]);
   const real = out.find((c) => c.id === 1);
-  assert.deepEqual(real.services.map((s) => s.id).sort(), [10, 20, 50]);
+  // Since the catalog lists every service, the unorderable one (70) is listed in its real category, marked.
+  assert.deepEqual(real.services.map((s) => s.id).sort((a, b) => a - b), [10, 20, 50, 70]);
+  assert.equal(real.services.find((s) => s.id === 70).orderable, false);
 });
 
 console.log(`\npopular category tests: ${passed} passed, ${failed} failed`);
