@@ -45,6 +45,7 @@ import AdminProviders from './pages/admin/Providers.jsx';
 import AdminOrders from './pages/admin/Orders.jsx';
 import OrderRecovery from './pages/admin/OrderRecovery.jsx';
 import RefundApprovals from './pages/admin/RefundApprovals.jsx';
+import ServiceHealth from './pages/admin/ServiceHealth.jsx';
 import PricingHealth from './pages/admin/PricingHealth.jsx';
 import AdminCoupons from './pages/admin/Coupons.jsx';
 import AdminDeposits from './pages/admin/Deposits.jsx';
@@ -111,6 +112,7 @@ export default function App() {
           <Route path="/admin/orders" element={<AdminOrders />} />
           <Route path="/admin/order-recovery" element={<OrderRecovery />} />
           <Route path="/admin/refunds" element={<RefundApprovals />} />
+          <Route path="/admin/service-health" element={<ServiceHealth />} />
           <Route path="/admin/pricing" element={<PricingHealth />} />
           <Route path="/admin/coupons" element={<AdminCoupons />} />
           <Route path="/admin/deposits" element={<AdminDeposits />} />

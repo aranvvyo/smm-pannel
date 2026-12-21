@@ -29,7 +29,7 @@ r.get('/', requireAuth, (req, res) => {
     // cancel must be selected or the client sees NaN for them; provider_id is
     // needed for the provider-status rule (never sent to the client).
     `SELECT id, category_id, provider_id, provider_service_id, name, description, speed_hint, type, quality, min, max,
-       provider_rate, admin_rate, cost_inr, cost_checked_at, refill, cancel, status
+       provider_rate, admin_rate, cost_inr, cost_checked_at, refill, cancel, status, health_state
      FROM services WHERE status=1 ORDER BY name`
   ).all();
 
