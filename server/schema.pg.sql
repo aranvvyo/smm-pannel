@@ -101,6 +101,10 @@ CREATE TABLE IF NOT EXISTS services (
   refill             BIGINT NOT NULL DEFAULT 0,      -- provider supports refill
   cancel             BIGINT NOT NULL DEFAULT 0,      -- provider supports cancel
   status             BIGINT NOT NULL DEFAULT 1,      -- 1 active, 0 disabled
+  health_state       TEXT NOT NULL DEFAULT 'live',    -- live | paused | quarantined (see lib/serviceHealth.js)
+  health_reason      TEXT,                            -- why the system paused or quarantined it
+  health_changed_at  BIGINT,                          -- when the state last changed
+  health_reset_at    BIGINT,                          -- failures before this time are not counted
   created_at         BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_services_cat ON services(category_id);
@@ -148,6 +152,21 @@ CREATE TABLE IF NOT EXISTS orders (
 CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 CREATE INDEX IF NOT EXISTS idx_orders_provider ON orders(provider_id, status);
+
+-- Automatic service health: one row per automatic pause, quarantine or restore.
+-- Declared after orders, which it references; PostgreSQL needs the target table
+-- to exist first on a fresh database.
+CREATE TABLE IF NOT EXISTS service_health_events (
+  id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  service_id BIGINT NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+  order_id   BIGINT REFERENCES orders(id),
+  kind       TEXT NOT NULL,          -- paused | quarantined | restore
+  detail     TEXT,
+  actor      TEXT,                   -- 'system' or the admin's email
+  created_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_service_health_events_svc ON service_health_events(service_id, id);
+
 -- Idempotency guard for placeOrder: a provider order id is accepted exactly once.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_prov_order ON orders(provider_id, provider_order_id) WHERE provider_order_id IS NOT NULL;
 

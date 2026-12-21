@@ -83,6 +83,12 @@ export function classifyService(s, ctx, noProfit = false, enforceFloor = true) {
   if (Number(s.status) === 0) {
     return { bucket: VISIBILITY.HIDDEN_ADMIN, categoryId: null, reason: 'Hidden by admin (status 0).' };
   }
+  // The automatic health monitor paused or quarantined this service after
+  // repeated supplier cancellations. It leaves the catalog until an admin
+  // restores it (Admin → Service health).
+  if (String(s.health_state || 'live') !== 'live') {
+    return { bucket: VISIBILITY.HIDDEN_SUPPLIER_UNAVAILABLE, categoryId: null, reason: 'Paused automatically after supplier cancellations. Waiting for admin review.' };
+  }
   const provider = s.provider_id == null ? undefined : ctx.providerById.get(s.provider_id);
   if (!provider) {
     return { bucket: VISIBILITY.HIDDEN_MAPPING_ERROR, categoryId: null, reason: 'Provider row is missing; the service cannot be routed.' };

@@ -90,6 +90,10 @@ CREATE TABLE IF NOT EXISTS services (
   refill             INTEGER NOT NULL DEFAULT 0,      -- provider supports refill
   cancel             INTEGER NOT NULL DEFAULT 0,      -- provider supports cancel
   status             INTEGER NOT NULL DEFAULT 1,      -- 1 active, 0 disabled
+  health_state       TEXT NOT NULL DEFAULT 'live',    -- live | paused | quarantined (see lib/serviceHealth.js)
+  health_reason      TEXT,                            -- why the system paused or quarantined it
+  health_changed_at  INTEGER,                         -- when the state last changed
+  health_reset_at    INTEGER,                         -- failures before this time are not counted
   created_at         INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_services_cat ON services(category_id);
@@ -484,6 +488,18 @@ CREATE TABLE IF NOT EXISTS refund_candidates (
   decided_by             INTEGER REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS idx_refund_candidates_status ON refund_candidates(status, id);
+
+-- Automatic service health: one row per automatic pause, quarantine or restore.
+CREATE TABLE IF NOT EXISTS service_health_events (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  service_id INTEGER NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+  order_id   INTEGER REFERENCES orders(id),
+  kind       TEXT NOT NULL,          -- paused | quarantined | restore
+  detail     TEXT,
+  actor      TEXT,                   -- 'system' or the admin's email
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_service_health_events_svc ON service_health_events(service_id, id);
 
 -- Rows imported from the supplier's transaction list (admin paste / CSV).
 CREATE TABLE IF NOT EXISTS supplier_transactions (

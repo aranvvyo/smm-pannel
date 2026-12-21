@@ -88,7 +88,7 @@ export default function AdminServices() {
       ) : (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
-            <table>
+            <table className="table-wide">
               <thead>
                 <tr><th>Service</th><th>Category</th><th>Provider</th><th>Base rate</th><th>Sell rate</th><th>Markup</th><th>Range</th><th>Capabilities</th><th>Status</th><th></th></tr>
               </thead>
@@ -98,7 +98,7 @@ export default function AdminServices() {
                   const pct = s.provider_rate > 0 ? Math.round((gain / s.provider_rate) * 100) : 0;
                   return (
                     <tr key={s.id}>
-                      <td><b>{s.name}</b>{s.description && <div className="faint" style={{ fontSize: '0.78rem', maxWidth: 220 }}>{s.description}</div>}</td>
+                      <td><b>{s.name}</b>{s.description && <div className="faint" style={{ fontSize: '0.78rem', maxWidth: 220, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={s.description}>{s.description}</div>}</td>
                       <td>{s.category_name}</td>
                       <td className="faint">{s.provider_name}</td>
                       <td>{fmtRatePer1k(s.provider_rate)} <span className="faint">/ 1k</span></td>

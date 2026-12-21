@@ -120,6 +120,13 @@ function ensureColumns() {
   add('services', 'cancel', 'INTEGER NOT NULL DEFAULT 0');
   add('services', 'quality', 'TEXT');
 
+  // Automatic service health (see lib/serviceHealth.js). Additive only: every
+  // existing service stays 'live' and nothing is hidden by the migration.
+  add('services', 'health_state', "TEXT NOT NULL DEFAULT 'live'");
+  add('services', 'health_reason', 'TEXT');
+  add('services', 'health_changed_at', 'INTEGER');
+  add('services', 'health_reset_at', 'INTEGER');
+
   add('orders', 'provider_charge', 'REAL');
   add('orders', 'provider_currency', 'TEXT');
   add('orders', 'provider_fx_rate', 'REAL');
@@ -200,6 +207,11 @@ function ensureColumnsPg() {
   add('services', 'refill', 'BIGINT NOT NULL DEFAULT 0');
   add('services', 'cancel', 'BIGINT NOT NULL DEFAULT 0');
   add('services', 'quality', 'TEXT');
+
+  add('services', 'health_state', "TEXT NOT NULL DEFAULT 'live'");
+  add('services', 'health_reason', 'TEXT');
+  add('services', 'health_changed_at', 'BIGINT');
+  add('services', 'health_reset_at', 'BIGINT');
 
   add('orders', 'provider_charge', 'DOUBLE PRECISION');
   add('orders', 'provider_fx_rate', 'DOUBLE PRECISION');

@@ -11,6 +11,8 @@ import { createAdapter } from './provider.js';
 import { queueOrderForSupplier, processSupplierQueue } from './supplierQueue.js';
 import { notify } from './notifier.js';
 import { refundableAfterPaid } from './orderRefund.js';
+import { applySupplierCanceled } from './autoRefund.js';
+import { evaluateServiceHealth, FAILURE_STATUSES as SUPPLIER_FAILURE_STATUSES } from './serviceHealth.js';
 import { enqueueOrderCreated, recordOrderClosed, CLOSED_STATUSES, fxForCharge } from './discordLogs.js';
 import { expireStaleDeposits } from './apirone.js';
 import { logSecurity } from '../middleware/auth.js';
@@ -29,6 +31,12 @@ export { InsufficientBalanceError, ProviderError, DuplicateOrderError, OrderVeri
 // Supplier statuses that may follow an ACCEPTED order. Anything else is treated
 // as PENDING so a strange supplier value can never be stored as a final state.
 const ACCEPTED_STATUSES = new Set(['PENDING', 'IN_PROGRESS', 'COMPLETED', 'PARTIAL', 'CANCELED', 'FAILED', 'REFUNDED']);
+
+// A service the health monitor took out of the catalog cannot be sold, even when
+// an admin's status flag is still 1. The same answer as a hidden service.
+function healthBlocked(service) {
+  return String(service?.health_state || 'live') !== 'live';
+}
 
 // ---------------------------------------------------------------------------
 // ORDER PLACEMENT PIPELINE  (reserve → submit → settle)
@@ -78,7 +86,7 @@ function failAmbiguous(db, provider, orderId, orderRef, category) {
 export async function placeOrder({ user, serviceId, link, quantity, couponCode = null, extras = {} }) {
   const db = getDb();
   const service = db.prepare('SELECT * FROM services WHERE id=?').get(serviceId);
-  if (!service || service.status !== 1) {
+  if (!service || service.status !== 1 || healthBlocked(service)) {
     const e = new Error('Service is not available.'); e.code = 'BAD_SERVICE'; throw e;
   }
   // Temporary block (admin-controlled): refused before any debit or supplier call.
@@ -262,7 +270,7 @@ function findValidCoupon(code) {
 export function quoteOrder({ serviceId, quantity, couponCode, noProfit }) {
   const db = getDb();
   const service = db.prepare('SELECT * FROM services WHERE id=?').get(serviceId);
-  if (!service || service.status !== 1) { const e = new Error('Service unavailable.'); e.code = 'BAD_SERVICE'; throw e; }
+  if (!service || service.status !== 1 || healthBlocked(service)) { const e = new Error('Service unavailable.'); e.code = 'BAD_SERVICE'; throw e; }
   const blocked = temporaryBlockFor(db, service);
   if (blocked) { const e = new Error(blocked.message); e.code = blocked.code; throw e; }
   quantity = Math.floor(Number(quantity));
@@ -456,7 +464,17 @@ function applySyncResult(db, order, st, observedAt = Date.now()) {
   const chargeChanged = charge !== order.provider_charge;
   const fxStore = chargeChanged ? fxForCharge(db, currency, charge) : order.provider_fx_rate;
   const update = { status, startCount, remains, charge, currency, fxStore: fxStore ?? null, now: Date.now() };
-  if (status !== order.status && SUPPLIER_REFUND_STATUSES.has(status)) {
+  let cancelRefundPaise = 0;
+  if (status !== order.status && status === 'CANCELED') {
+    // The SUPPLIER cancelled. Refund what the customer paid, in the same
+    // transaction that claims the status change, so it can never happen twice.
+    const refund = applySupplierCanceled({
+      db, order,
+      set: { status, startCount, remains, charge, currency, fxStore: update.fxStore, updatedAt: update.now },
+    });
+    if (!refund.applied) return;
+    cancelRefundPaise = refund.refund_paise || 0;
+  } else if (status !== order.status && SUPPLIER_REFUND_STATUSES.has(status)) {
     // Supplier stopped delivering: record a refund CANDIDATE for admin confirmation.
     // No money moves here. A lost race changes nothing.
     if (!recordRefundCandidate(db, order, update)) return;
@@ -482,6 +500,17 @@ function applySyncResult(db, order, st, observedAt = Date.now()) {
     if (user) {
       notify(user.id, 'order', `Order Update • ${status}`,
         `#${order.order_ref} is now ${status.replace('_', ' ')}${remains > 0 ? ` (${remains} remaining)` : ''}.`);
+      if (cancelRefundPaise > 0) {
+        notify(user.id, 'wallet', 'Refund Added',
+          `₹${(cancelRefundPaise / 100).toFixed(2)} was returned to your wallet for order #${order.order_ref}.`);
+      }
+    }
+    // A supplier cancellation or failure counts against the SERVICE. Enough of
+    // them pauses it automatically; more of them quarantine it (admin review).
+    if (order.service_id && SUPPLIER_FAILURE_STATUSES.includes(status)) {
+      try {
+        evaluateServiceHealth(db, order.service_id, { orderId: order.id, now: update.now });
+      } catch (e) { console.error('[instasmm] service health update failed:', String(e.message).slice(0, 120)); }
     }
   }
 }
