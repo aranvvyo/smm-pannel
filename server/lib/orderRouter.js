@@ -268,8 +268,14 @@ function findValidCoupon(code) {
 // Returns queue for "Any" order's current provider interaction. Public face of
 // coupon verification used by GET /api/quote BEFORE payment.
 export function quoteOrder({ serviceId, quantity, couponCode, noProfit }) {
+  // Validate before touching the database: a missing or malformed id must be a
+  // clean refusal, never an internal driver error echoed to the customer.
+  const id = Number(serviceId);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    const e = new Error('Choose a service to get a price.'); e.code = 'BAD_SERVICE'; throw e;
+  }
   const db = getDb();
-  const service = db.prepare('SELECT * FROM services WHERE id=?').get(serviceId);
+  const service = db.prepare('SELECT * FROM services WHERE id=?').get(id);
   if (!service || service.status !== 1 || healthBlocked(service)) { const e = new Error('Service unavailable.'); e.code = 'BAD_SERVICE'; throw e; }
   const blocked = temporaryBlockFor(db, service);
   if (blocked) { const e = new Error(blocked.message); e.code = blocked.code; throw e; }

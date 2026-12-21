@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.jsx';
 import { useToast, Icon, ThemeToggle } from '../../ui.jsx';
 import { LogoMark } from '../../components/Logo.jsx';
@@ -27,6 +27,7 @@ const NAV = [
 export default function AdminLayout() {
   const { user, adminLogout } = useAuth();
   const nav = useNavigate();
+  const { pathname } = useLocation();
   const toast = useToast();
   // On mobile the sidebar is an off-canvas drawer toggled by the hamburger —
   // never a horizontal-scrolling bar.
@@ -76,7 +77,9 @@ export default function AdminLayout() {
             <Link to="/" className="muted" style={{ fontSize: '0.85rem' }}>View site <Icon name="arrowRight" size={13} stroke={2.2} style={{ verticalAlign: '-2px' }} /></Link>
           </div>
         </div>
-        <Outlet />
+        <div className="admin-page-stage" key={pathname}>
+          <Outlet />
+        </div>
       </main>
     </div>
   );

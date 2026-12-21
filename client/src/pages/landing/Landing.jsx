@@ -213,7 +213,7 @@ export default function Landing() {
           <p className="section-sub">A sample of what is inside — full catalog after login.</p>
         </div>
         {preview.length > 0 ? (
-          <div className="grid grid-4 home-grid" style={{ marginTop: 24 }}>
+          <div className="grid grid-4 home-grid stagger" style={{ marginTop: 24 }}>
             {preview.map((s) => {
               const c = CAT_COLORS[s.category] || CAT_COLORS.default;
               return (
@@ -246,7 +246,7 @@ export default function Landing() {
           <h2 className="section-title">Why InstaSMM</h2>
           <p className="section-sub">Everything you need to run your growth on autopilot.</p>
         </div>
-        <div className="grid grid-3 home-grid" style={{ marginTop: 24 }}>
+        <div className="grid grid-3 home-grid stagger" style={{ marginTop: 24 }}>
           {BENEFITS.map(({ icon, title, body }) => (
             <div key={title} className="card">
               <div className="svc-icon" style={{ marginBottom: 10, color: 'var(--accent-2)', background: 'rgba(var(--accent-rgb), 0.09)', border: '1px solid rgba(var(--accent-rgb), 0.26)' }}>
@@ -266,7 +266,7 @@ export default function Landing() {
           <h2 className="section-title">How it works</h2>
           <p className="section-sub">From sign-up to delivery in four steps.</p>
         </div>
-        <div className="grid grid-4 home-grid" style={{ marginTop: 24 }}>
+        <div className="grid grid-4 home-grid stagger" style={{ marginTop: 24 }}>
           {STEPS.map(({ n, icon, title, body }) => (
             <div key={n} className="card">
               <div className="steps-n">{n}</div>
@@ -287,7 +287,7 @@ export default function Landing() {
           <h2 className="section-title">Payments</h2>
           <p className="section-sub">Fast crypto deposits, credited to your INR wallet.</p>
         </div>
-        <div className="grid grid-3 home-grid" style={{ marginTop: 24, maxWidth: 880, marginLeft: 'auto', marginRight: 'auto' }}>
+        <div className="grid grid-3 home-grid stagger" style={{ marginTop: 24, maxWidth: 880, marginLeft: 'auto', marginRight: 'auto' }}>
           {PAYMENT_METHODS.map(({ icon, name, sub, tag }) => (
             <div key={name} className="card">
               <div className="flex between">
@@ -341,7 +341,7 @@ export default function Landing() {
           <h2 className="section-title">Built secure</h2>
           <p className="section-sub">Serious engineering behind a simple interface.</p>
         </div>
-        <div className="grid grid-4 home-grid" style={{ marginTop: 24 }}>
+        <div className="grid grid-4 home-grid stagger" style={{ marginTop: 24 }}>
           {SECURITY.map(({ icon, title, body }) => (
             <div key={title} className="card">
               <div className="svc-icon" style={{ marginBottom: 10, color: 'var(--success)' }}><Icon name={icon} size={19} stroke={1.7} /></div>

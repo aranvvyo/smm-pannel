@@ -13,7 +13,7 @@
 //   I10 a customer "I have paid" claim is RECORDED, never treated as
 //       proof — the wallet stays untouched
 //   I11 admin verification of the actual payment credits the wallet the
-//       CREDIT amount (₹100, never ₹100), atomically with the ledger
+//       CREDIT amount (₹100), atomically with the ledger
 //   I12 verification is idempotent — a second verify credits nothing
 //   I13 a denied deposit credits nothing and can never be verified
 //   I14 clients cannot verify (403) and cannot read or claim another
@@ -262,7 +262,7 @@ console.log('I10 — customer claims are recorded, never treated as proof');
 
 await t('I10: a customer "I have paid" claim is recorded, never treated as proof of payment', async () => {
   const before = walletBalance(clientUser.id);
-  const created = await call(clientInrRoutes, { method: 'POST', url: '/', body: { rupees: 50 }, cookies: clientCookies });
+  const created = await call(clientInrRoutes, { method: 'POST', url: '/', body: { rupees: 100 }, cookies: clientCookies });
   const id = created.body.deposit.id;
   const r = await call(clientInrRoutes, { method: 'POST', url: `/${id}/claim`, cookies: clientCookies });
   assert.strictEqual(r.statusCode, 200, JSON.stringify(r.body));
@@ -276,7 +276,7 @@ await t('I10: a customer "I have paid" claim is recorded, never treated as proof
 
 console.log('I11/I12 — admin verification credits the CREDIT amount, once');
 
-await t('I11: admin verification credits the wallet the CREDIT amount (₹100, never ₹100), atomically', async () => {
+await t('I11: admin verification credits the wallet the CREDIT amount (₹100), atomically', async () => {
   const before = walletBalance(clientUser.id);
   const created = await call(clientInrRoutes, { method: 'POST', url: '/', body: { rupees: 100 }, cookies: clientCookies });
   const id = created.body.deposit.id;
@@ -310,14 +310,14 @@ await t('I11: admin verification credits the wallet the CREDIT amount (₹100, n
 
 await t('I12: verification is idempotent — a second verify credits nothing', async () => {
   const before = walletBalance(clientUser.id);
-  const created = await call(clientInrRoutes, { method: 'POST', url: '/', body: { rupees: 25 }, cookies: clientCookies });
+  const created = await call(clientInrRoutes, { method: 'POST', url: '/', body: { rupees: 100 }, cookies: clientCookies });
   const id = created.body.deposit.id;
   const first = await call(adminInrRoutes, { method: 'POST', url: `/${id}/verify`, body: { reason: 'verified once', payment_ref: 'UTR-I12-000001' }, cookies: adminCookies });
   assert.strictEqual(first.statusCode, 200);
-  assert.strictEqual(walletBalance(clientUser.id), before + 2500);
+  assert.strictEqual(walletBalance(clientUser.id), before + 10000);
   const second = await call(adminInrRoutes, { method: 'POST', url: `/${id}/verify`, body: { reason: 'verified twice', payment_ref: 'UTR-I12-000001' }, cookies: adminCookies });
   assert.strictEqual(second.statusCode, 409);
-  assert.strictEqual(walletBalance(clientUser.id), before + 2500, 'the wallet may be credited exactly once');
+  assert.strictEqual(walletBalance(clientUser.id), before + 10000, 'the wallet may be credited exactly once');
   const txs = db.prepare('SELECT COUNT(*) c FROM transactions WHERE user_id=? AND ref_id=?').get(clientUser.id, id).c;
   assert.strictEqual(txs, 1, 'exactly one ledger entry may exist');
 });
@@ -326,7 +326,7 @@ console.log('I13 — denial is terminal and credits nothing');
 
 await t('I13: a denied deposit credits nothing and can never be verified afterwards', async () => {
   const before = walletBalance(clientUser.id);
-  const created = await call(clientInrRoutes, { method: 'POST', url: '/', body: { rupees: 75 }, cookies: clientCookies });
+  const created = await call(clientInrRoutes, { method: 'POST', url: '/', body: { rupees: 100 }, cookies: clientCookies });
   const id = created.body.deposit.id;
   const deny = await call(adminInrRoutes, { method: 'POST', url: `/${id}/deny`, body: { reason: 'No matching UPI payment found' }, cookies: adminCookies });
   assert.strictEqual(deny.statusCode, 200, JSON.stringify(deny.body));
@@ -341,7 +341,7 @@ console.log('I14/I15 — authorization boundaries and audit trail');
 
 await t('I14: clients cannot verify; other users\' deposits are invisible', async () => {
   const before = walletBalance(clientUser.id);
-  const created = await call(clientInrRoutes, { method: 'POST', url: '/', body: { rupees: 10 }, cookies: clientCookies });
+  const created = await call(clientInrRoutes, { method: 'POST', url: '/', body: { rupees: 100 }, cookies: clientCookies });
   const id = created.body.deposit.id;
   // A client session cannot reach the admin verification endpoints.
   const clientVerify = await call(adminInrRoutes, { method: 'POST', url: `/${id}/verify`, body: { reason: 'attempt' }, cookies: clientCookies });
@@ -364,7 +364,7 @@ await t('I14: clients cannot verify; other users\' deposits are invisible', asyn
 });
 
 await t('I15: verify and deny require a stated reason (audit trail)', async () => {
-  const created = await call(clientInrRoutes, { method: 'POST', url: '/', body: { rupees: 20 }, cookies: clientCookies });
+  const created = await call(clientInrRoutes, { method: 'POST', url: '/', body: { rupees: 100 }, cookies: clientCookies });
   const id = created.body.deposit.id;
   const noReason = await call(adminInrRoutes, { method: 'POST', url: `/${id}/verify`, body: {}, cookies: adminCookies });
   assert.strictEqual(noReason.statusCode, 400);

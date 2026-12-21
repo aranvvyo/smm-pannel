@@ -25,6 +25,8 @@ registerProviderAdapter('refillfixture',()=>({orderStatus:async()=>({status:upst
 let sequence=0;
 function order(status='COMPLETED'){
  const now=Date.now(),id=db.prepare(`INSERT INTO orders(order_ref,user_id,service_id,provider_id,provider_order_id,link,quantity,price_inr,base_cost_inr,status,remains,created_at,updated_at) VALUES (?,?,?,?,?,'https://example.invalid',100,1000,500,?,0,?,?) RETURNING id`).get('REFILL-'+Date.now()+'-'+(++sequence),user.id,service.id,provider.id,'supplier-'+Date.now()+'-'+sequence,status,now,now).id;
+ // The checkout debit: refund paths never pay out more than was actually paid.
+ db.prepare(`INSERT INTO transactions(user_id,type,amount_inr,balance_after,ref_id,meta_json,created_at) VALUES (?,'order',?,?,?,?,?)`).run(user.id,-1000,0,id,JSON.stringify({order:'REFILL'}),now);
  return db.prepare('SELECT * FROM orders WHERE id=?').get(id);
 }
 const app=express();app.use('/webhooks',webhooks);app.use(express.json());app.use(cookieParser());app.use('/api/orders',router);
