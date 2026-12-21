@@ -58,6 +58,8 @@ import webhooks from './routes/webhooks.js';
 import discordInteractionRoutes from './routes/discordInteractions.js';
 import youpiWebhook from './routes/youpi.js';
 import { initializeYoupi } from './lib/youpi.js';
+import autoInrWebhook from './routes/autoInr.js';
+import { initializeAutoInr } from './lib/autoInr.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -78,7 +80,9 @@ app.use('/webhooks', webhooks);
 // Discord button clicks (signature-checked over the raw body).
 app.use('/api/discord/interactions', discordInteractionRoutes);
 initializeYoupi(getDb());
+initializeAutoInr(getDb());
 app.use('/api/youpi-webhook', youpiWebhook);
+app.use('/api/auto-inr-webhook', autoInrWebhook);
 
 app.use(cookieParser());
 app.use(express.json({ limit: '1mb' }));

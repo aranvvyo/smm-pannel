@@ -6,6 +6,7 @@ import { config } from '../config.js';
 import { generateOrderId, buildUpiUri, GATEWAY_NAME } from './inrOrder.js';
 import { isUniqueViolation } from './pgDialect.js';
 import { youpiSettings } from './youpi.js';
+import { autoPaymentFor } from './autoInr.js';
 import { receivingUpiId } from './receivingUpi.js';
 // Single source of truth for the INR money math (shared with the client).
 import { inrCreditPaise, inrSurchargePaise, inrTotalPaise, INR_MIN_CREDIT_PAISE } from '../../client/src/lib/inrPayments.js';
@@ -50,9 +51,15 @@ export function toClientView(d) {
   const orderId = d.order_id || null;
   const expired = isInvoiceExpired(d);
   const youpi = youpiSettings().enabled ? getDb().prepare('SELECT checkout_url FROM youpi_payments WHERE deposit_id=?').get(d.id) : null;
+  const auto = autoPaymentFor(getDb(), d.id);
+  const autoOpen = auto && !auto.credited_at && Number(auto.expires_at) > Date.now() && ['pending', 'awaiting_verification'].includes(d.status);
   return {
     id: Number(d.id),
     gateway: GATEWAY_NAME,
+    // Automatic gateway: our own checkout shows the QR for this UPI link and the
+    // payment is confirmed without any manual step.
+    auto: Boolean(auto),
+    auto_expires_at: auto ? Number(auto.expires_at) : null,
     order_id: orderId,
     checkout_url: youpi?.checkout_url || null,
     credit_paise: Number(d.credit_paise),
@@ -62,6 +69,8 @@ export function toClientView(d) {
     // Documented UPI URI for the QR. Only for orders that carry an order id.
     // A misconfigured UPI id must never break listing pages: fail to null.
     upi_uri: (() => {
+      if (autoOpen) return auto.upi_intent;
+      if (auto) return null;
       if (!orderId || youpi || expired) return null;
       try {
         return buildUpiUri({ upiId: d.upi_id || receivingUpiId(), orderId, totalPaise: Number(d.total_paise) });

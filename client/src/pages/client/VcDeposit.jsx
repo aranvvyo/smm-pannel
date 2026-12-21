@@ -404,7 +404,44 @@ export default function VcDeposit() {
               )}
 
               {active.checkout_url && ['pending', 'awaiting_verification'].includes(active.status) && <a className="btn btn-primary" href={active.checkout_url} style={{ marginTop: 14 }}>Continue to UPI checkout</a>}
-              {active.status === 'pending' && !active.checkout_url && !active.expired && (
+              {active.auto && ['pending', 'awaiting_verification'].includes(active.status) && (
+                Date.now() < Number(active.auto_expires_at || 0) && active.upi_uri ? (
+                  <>
+                    <div className="qr-section" ref={qrRef} style={{ marginTop: 14 }}>
+                      {qrUrl ? (
+                        <img src={qrUrl} alt={`UPI QR code to pay ${fmtInr(Number(active.total_paise))}`} className="qr-img" />
+                      ) : (
+                        <div className="qr-placeholder">
+                          <Icon name="qr" size={32} stroke={1.3} />
+                          <span className="faint" style={{ fontSize: '0.8rem' }}>Preparing QR…</span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="vc-status pending" role="status" aria-live="polite" style={{ marginTop: 12 }}>
+                      <span className="dot pulse" style={{ background: 'var(--warn)' }} />
+                      <span>
+                        Pay exactly <b>{fmtInr(Number(active.total_paise))}</b> with any UPI app. Your wallet is credited
+                        automatically within moments of the payment — no need to press anything.
+                      </span>
+                    </div>
+                    <a className="btn btn-primary btn-lg" href={active.upi_uri} style={{ width: '100%', marginTop: 14 }}>
+                      Pay with UPI app
+                    </a>
+                    <p className="faint" style={{ fontSize: '0.8rem', marginTop: 10, lineHeight: 1.5 }}>
+                      This payment request is valid until {new Date(Number(active.auto_expires_at)).toLocaleTimeString('en-IN', { timeStyle: 'short' })}.
+                      Please pay the exact amount shown. If you already paid, keep this page open or check back shortly.
+                    </p>
+                  </>
+                ) : (
+                  <div className="vc-status" role="alert" style={{ marginTop: 14 }}>
+                    <span>
+                      This payment request has expired. If you already paid, wait a minute and refresh — it will be credited
+                      automatically; otherwise create a new deposit request.
+                    </span>
+                  </div>
+                )
+              )}
+              {active.status === 'pending' && !active.auto && !active.checkout_url && !active.expired && (
                 <>
                   <div className="qr-section" ref={qrRef} style={{ marginTop: 14 }}>
                     {qrUrl ? (
@@ -443,7 +480,7 @@ export default function VcDeposit() {
                 </>
               )}
 
-              {active.status === 'pending' && active.expired && (
+              {active.status === 'pending' && active.expired && !active.auto && (
                 <div className="vc-status" role="alert" style={{ marginTop: 14 }}>
                   <span>
                     This UPI invoice expired after 24 hours, so it can no longer be paid or claimed.
