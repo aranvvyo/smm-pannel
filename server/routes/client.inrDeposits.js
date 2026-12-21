@@ -6,6 +6,7 @@ import { verifyDepositOnce } from '../lib/inrVerification.js';
 import { ah, sendErr } from './_helpers.js';
 import { assertDepositsOpen } from '../lib/depositMaintenance.js';
 import { createYoupiPayment, youpiSettings } from '../lib/youpi.js';
+import { autoInrSettings, createAutoPayment, refreshAutoDeposit } from '../lib/autoInr.js';
 import { enqueueInrClaim } from '../lib/discordLogs.js';
 import { config } from '../config.js';
 import { fmtInr } from '../lib/money.js';
@@ -38,6 +39,17 @@ r.post('/', ah(async (req, res) => {
     return sendErr(res, 400, `The minimum INR deposit is ${fmtInr(INR_MIN_CREDIT_PAISE)}. For smaller amounts, use the crypto deposit.`);
   }
   if (!out.ok) return sendErr(res, 400, 'Enter a valid deposit amount in ₹.');
+  // Automatic INR gateway is the default whenever it is configured.
+  if (autoInrSettings().enabled) {
+    try {
+      await createAutoPayment(getDb(), out.deposit);
+      const fresh = getDb().prepare('SELECT * FROM inr_deposits WHERE id=? AND user_id=?').get(out.deposit.id, req.user.id);
+      return res.status(201).json({ deposit: toClientView(fresh) });
+    } catch (error) {
+      console.error('[auto-inr] create failed:', String(error?.message || error).slice(0, 120));
+      return sendErr(res, 502, 'Payment checkout is unavailable. Please retry later.');
+    }
+  }
   if (youpiSettings().enabled) {
     try {
       const payment = await createYoupiPayment(getDb(), out.deposit);
@@ -60,11 +72,17 @@ r.get('/', (req, res) => {
 });
 
 // GET /api/deposits/inr/:id — own record only.
-r.get('/:id', (req, res) => {
-  const row = getDb().prepare('SELECT * FROM inr_deposits WHERE id=? AND user_id=?').get(req.params.id, req.user.id);
+r.get('/:id', ah(async (req, res) => {
+  let row = getDb().prepare('SELECT * FROM inr_deposits WHERE id=? AND user_id=?').get(req.params.id, req.user.id);
   if (!row) return sendErr(res, 404, 'Deposit not found.');
+  // Own deposit only. A throttled server-side status check lets the wallet be
+  // credited within seconds even if the signed notice is delayed.
+  try {
+    const r2 = await refreshAutoDeposit(getDb(), row.id);
+    if (r2.credited) row = getDb().prepare('SELECT * FROM inr_deposits WHERE id=? AND user_id=?').get(req.params.id, req.user.id);
+  } catch (e) { console.error('[auto-inr] refresh failed:', String(e?.message || e).slice(0, 120)); }
   return res.json({ deposit: toClientView(row) });
-});
+}));
 
 // POST /api/deposits/inr/:id/claim — the customer states "I have paid".
 // This RECORDS the claim (status → awaiting_verification) and nothing
