@@ -179,6 +179,26 @@ function ensureColumns() {
   // later never alters an invoice a customer is already paying.
   add('inr_deposits', 'upi_id', 'TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_inr_deposits_order ON inr_deposits(order_id) WHERE order_id IS NOT NULL');
+
+  // Discord log columns added with the admin activity log. Additive only.
+  add('discord_outbox', 'channel_id', 'TEXT');
+  add('discord_outbox', 'order_id', 'TEXT');
+  add('discord_outbox', 'user_id', 'INTEGER');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS discord_activity (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      event TEXT NOT NULL,
+      action TEXT NOT NULL,
+      status TEXT NOT NULL,
+      guild_id TEXT,
+      channel_id TEXT,
+      actor TEXT,
+      detail TEXT,
+      error TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_discord_activity_created ON discord_activity(created_at);
+  `);
 }
 
 // PostgreSQL twin of ensureColumns: information_schema.columns
@@ -246,6 +266,25 @@ function ensureColumnsPg() {
   add('inr_deposits', 'expires_at', 'BIGINT');
   add('inr_deposits', 'upi_id', 'TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_inr_deposits_order ON inr_deposits(order_id) WHERE order_id IS NOT NULL');
+
+  add('discord_outbox', 'channel_id', 'TEXT');
+  add('discord_outbox', 'order_id', 'TEXT');
+  add('discord_outbox', 'user_id', 'INTEGER');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS discord_activity (
+      id BIGSERIAL PRIMARY KEY,
+      event TEXT NOT NULL,
+      action TEXT NOT NULL,
+      status TEXT NOT NULL,
+      guild_id TEXT,
+      channel_id TEXT,
+      actor TEXT,
+      detail TEXT,
+      error TEXT,
+      created_at BIGINT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_discord_activity_created ON discord_activity(created_at);
+  `);
 }
 
 // Ensure every defaultSetting key exists in the settings table (never drops

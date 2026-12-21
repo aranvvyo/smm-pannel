@@ -46,7 +46,7 @@ import adminDiscordLogsRoutes from './routes/admin.discordLogs.js';
 import adminIntegrationsRoutes from './routes/admin.integrations.js';
 import { applyRuntime as applyStudioProviderRuntime } from './lib/studioProviderAdmin.js';
 import { setSecurityListener } from './middleware/auth.js';
-import { onSecurityEvent, startDiscordWorker } from './lib/discordLogs.js';
+import { onSecurityEvent, startDiscordWorker, encryptStoredTokenIfPlain } from './lib/discordLogs.js';
 import { getBackupService } from './lib/dbBackupRuntime.js';
 import { applySeo, readIndexHtml } from './lib/seoMeta.js';
 import adminWithdrawRoutes from './routes/admin.withdraw.js';
@@ -209,6 +209,10 @@ startProviderAutoSync();
 // Discord logging. Every instance runs the worker; the outbox lease makes sure one
 // event is sent by one instance only. Startup failures never stop the server.
 try {
+  // Upgrade a token saved by an older version in plain text to an encrypted value.
+  if (encryptStoredTokenIfPlain(getDb(), process.env)) {
+    console.log('[discord-logs] saved bot token encrypted at rest.');
+  }
   setSecurityListener((e) => onSecurityEvent(getDb(), e));
   startDiscordWorker(getDb(), { env: process.env, instanceId: `${process.pid}-${Math.random().toString(36).slice(2, 8)}` });
 } catch (e) { console.error('[discord-logs] could not start:', String(e.message).slice(0, 160)); }

@@ -405,9 +405,28 @@ CREATE TABLE IF NOT EXISTS discord_outbox (
   last_error         TEXT,
   created_at         INTEGER NOT NULL,
   updated_at         INTEGER NOT NULL,
-  delivered_at       INTEGER
+  delivered_at       INTEGER,
+  channel_id         TEXT,                     -- channel used when the event was queued
+  order_id           TEXT,                     -- related order reference, when applicable
+  user_id            INTEGER                    -- related customer, when applicable
 );
 CREATE INDEX IF NOT EXISTS idx_discord_outbox_due ON discord_outbox(status, next_attempt_at);
+
+-- Discord connection and configuration activity (bot tests, guild checks, channel
+-- checks, admin changes, manual retries). Never holds a token or an auth header.
+CREATE TABLE IF NOT EXISTS discord_activity (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  event      TEXT NOT NULL,
+  action     TEXT NOT NULL,
+  status     TEXT NOT NULL,          -- ok | failed | info
+  guild_id   TEXT,
+  channel_id TEXT,
+  actor      TEXT,
+  detail     TEXT,
+  error      TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_discord_activity_created ON discord_activity(created_at);
 
 -- Discord interaction log: one row per inbound interaction id. The unique id makes a
 -- repeated delivery (Discord retry, double click) replay the first response, never act twice.

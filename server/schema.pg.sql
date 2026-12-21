@@ -441,9 +441,26 @@ CREATE TABLE IF NOT EXISTS discord_outbox (
   last_error         TEXT,
   created_at         BIGINT NOT NULL,
   updated_at         BIGINT NOT NULL,
-  delivered_at       BIGINT
+  delivered_at       BIGINT,
+  channel_id         TEXT,
+  order_id           TEXT,
+  user_id            INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_discord_outbox_due ON discord_outbox(status, next_attempt_at);
+
+CREATE TABLE IF NOT EXISTS discord_activity (
+  id         BIGSERIAL PRIMARY KEY,
+  event      TEXT NOT NULL,
+  action     TEXT NOT NULL,
+  status     TEXT NOT NULL,
+  guild_id   TEXT,
+  channel_id TEXT,
+  actor      TEXT,
+  detail     TEXT,
+  error      TEXT,
+  created_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_discord_activity_created ON discord_activity(created_at);
 
 -- Discord interaction log: one row per inbound interaction id. The unique id makes a
 -- repeated delivery (Discord retry, double click) replay the first response, never act twice.

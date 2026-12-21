@@ -67,13 +67,30 @@ await t('backup_* and discord_logs_* keys hidden from generic settings API', () 
 });
 
 console.log('== Bot token');
-await t('token is saved as pasted and works with no server key at all', () => {
+await t('token is encrypted at rest (AES-256-GCM); plain value is never stored', () => {
   const db = newDb();
-  D.saveBotToken(db, TOKEN, {});
+  D.saveBotToken(db, TOKEN, ENV);
   const stored = db.prepare("SELECT value FROM settings WHERE key='discord_logs_token_enc'").get().value;
-  assert.equal(stored, TOKEN);
-  const cfg = D.readConfig(db, {});
+  assert.ok(stored.startsWith('enc:v1:'));
+  assert.ok(!stored.includes(TOKEN));
+  const cfg = D.readConfig(db, ENV);
   assert.equal(cfg.bot.token_saved, true); assert.equal(cfg.bot.token_usable, true);
+  assert.ok(!JSON.stringify(cfg).includes('enc:v1:'));
+});
+await t('saving a token without the server encryption key is refused (503), nothing stored', () => {
+  const db = newDb();
+  assert.throws(() => D.saveBotToken(db, TOKEN, {}), (e) => e.status === 503);
+  assert.equal(db.prepare("SELECT COUNT(*) c FROM settings WHERE key='discord_logs_token_enc'").get().c, 0);
+});
+await t('a legacy plain-text token still reads and is encrypted in place at boot', () => {
+  const db = newDb();
+  db.prepare("INSERT INTO settings (key,value) VALUES ('discord_logs_token_enc', ?)").run(TOKEN);
+  assert.equal(D.readConfig(db, ENV).bot.token_usable, true);
+  assert.equal(D.encryptStoredTokenIfPlain(db, ENV), true);
+  const stored = db.prepare("SELECT value FROM settings WHERE key='discord_logs_token_enc'").get().value;
+  assert.ok(stored.startsWith('enc:v1:')); assert.ok(!stored.includes(TOKEN));
+  assert.equal(D.readConfig(db, ENV).bot.token_usable, true);
+  assert.equal(D.encryptStoredTokenIfPlain(db, ENV), false, 'second run is a no-op');
 });
 await t('an older encrypted token still reads when the key is present', () => {
   const db = newDb();

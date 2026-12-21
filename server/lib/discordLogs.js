@@ -5,9 +5,9 @@
 //   the state change it describes. A worker sends the rows to Discord later.
 //   A logging failure never throws into order, payment or login code.
 //
-//   - Bot token: pasted in the admin panel and stored as entered; never returned by any API.
-//     (An older encrypted value still reads if BACKUP_ENCRYPTION_KEY is set; see readSecret.)
-//     Stored only as ciphertext in the settings table. Never returned.
+//   - Bot token: pasted in the admin panel and encrypted at rest with AES-256-GCM
+//     (BACKUP_ENCRYPTION_KEY, see secretBox.js). Never returned by any API.
+//     An older plain-text value still reads and is encrypted on boot when a key is set.
 //   - Each event has a unique idempotency key, so a repeated call writes one row.
 //   - Profit uses the ledger (customer debit and refunds) and the supplier's
 //     reported charge. Estimated costs are never used.
@@ -15,7 +15,7 @@
 //     directly against node:sqlite.
 // ---------------------------------------------------------------------------
 import { randomUUID } from 'node:crypto';
-import { readSecret, secretKeyConfigured } from './secretBox.js';
+import { readSecret, secretKeyConfigured, encryptSecret } from './secretBox.js';
 import { discordJson, DiscordError, validChannelId, validBotToken } from './discordClient.js';
 
 export class DiscordLogError extends Error {
@@ -46,6 +46,16 @@ const K = {
   botStatus: 'discord_logs_bot_status',
   botCheckedAt: 'discord_logs_bot_checked_at',
   botError: 'discord_logs_bot_error',
+  botLastOk: 'discord_logs_bot_last_ok',
+  enabled: 'discord_logs_enabled',
+  guildId: 'discord_logs_guild_id',
+  guildName: 'discord_logs_guild_name',
+  guildStatus: 'discord_logs_guild_status',
+  guildCheckedAt: 'discord_logs_guild_checked_at',
+  guildError: 'discord_logs_guild_error',
+  lastSyncAt: 'discord_logs_last_sync_at',
+  dupes: 'discord_logs_dupes_prevented',
+  cfgVersion: 'discord_logs_cfg_version',
 };
 const chKey = (kind, field) => `discord_logs_${kind}_${field}`;
 
@@ -90,17 +100,29 @@ export function readConfig(db, env = process.env) {
       error: getS(db, chKey(kind, 'error')) || null,
     };
   }
+  const gId = getS(db, K.guildId) || '';
   return {
     key_configured: secretKeyConfigured(env),
     bot: {
+      enabled: getS(db, K.enabled) !== '0',
       token_saved: tokenSaved,
       token_usable: tokenSaved && tokenDecrypts(db, env),
       id: getS(db, K.botId) || null,
       username: getS(db, K.botName) || null,
       status: getS(db, K.botStatus) || (tokenSaved ? 'not_tested' : 'not_configured'),
       checked_at: num(getS(db, K.botCheckedAt)),
+      last_ok_at: num(getS(db, K.botLastOk)),
       error: getS(db, K.botError) || null,
     },
+    guild: {
+      id: gId || null,
+      valid: !gId || validChannelId(gId),
+      name: getS(db, K.guildName) || null,
+      status: getS(db, K.guildStatus) || (gId ? 'not_checked' : 'not_set'),
+      checked_at: num(getS(db, K.guildCheckedAt)),
+      error: getS(db, K.guildError) || null,
+    },
+    sync: { last_sync_at: num(getS(db, K.lastSyncAt)) },
     channels,
   };
 }
@@ -121,14 +143,38 @@ export function saveBotToken(db, rawToken, env = process.env) {
   if (!validBotToken(token)) {
     throw new DiscordLogError(400, 'That does not look like a Discord bot token. Paste the full token from the Developer Portal.');
   }
-  setS(db, K.token, token);
+  if (!secretKeyConfigured(env)) {
+    throw new DiscordLogError(503, 'The server has no encryption key, so the token cannot be stored safely. Add BACKUP_ENCRYPTION_KEY (32+ characters) to the server environment, restart, and try again.');
+  }
+  // Encrypted at rest. The plain token is never written to the database.
+  setS(db, K.token, encryptSecret(token, env));
   delS(db, K.botId);
   delS(db, K.botName);
   delS(db, K.botCheckedAt);
   delS(db, K.botError);
+  delS(db, K.botLastOk);
   setS(db, K.botStatus, 'not_tested');
   for (const kind of KIND_KEYS) { setS(db, chKey(kind, 'status'), 'not_checked'); delS(db, chKey(kind, 'error')); }
   return readConfig(db, env);
+}
+
+// A token saved by an older version in plain text is encrypted in place at boot.
+// Idempotent. Without a key the value is left alone (it still works).
+export function encryptStoredTokenIfPlain(db, env = process.env) {
+  const stored = getS(db, K.token);
+  if (!stored || String(stored).startsWith('enc:v1:')) return false;
+  if (!secretKeyConfigured(env)) return false;
+  setS(db, K.token, encryptSecret(stored, env));
+  return true;
+}
+
+// Admin switch: when off, notifications wait in the queue and the worker sends nothing.
+// The token and channel settings are kept, so turning it back on needs no re-entry.
+export function setBotEnabled(db, enabled, now = Date.now()) {
+  const on = toBool(enabled);
+  setS(db, K.enabled, on ? '1' : '0');
+  setS(db, K.cfgVersion, now);
+  return readConfig(db);
 }
 
 function loadToken(db, env) {
@@ -161,6 +207,8 @@ export async function testBot(db, env = process.env, opts = {}) {
     setS(db, K.botName, String(me.username ?? 'bot').slice(0, 80));
     setS(db, K.botStatus, 'connected');
     setS(db, K.botCheckedAt, now);
+    setS(db, K.botLastOk, now);
+    setS(db, K.lastSyncAt, now);
     delS(db, K.botError);
     return { ok: true, status: 'connected', username: String(me.username ?? '').slice(0, 80) };
   } catch (err) {
@@ -233,6 +281,12 @@ export async function checkChannel(db, kind, env = process.env, opts = {}) {
   const now = opts.now ?? Date.now();
   try {
     const ch = await discordJson({ method: 'GET', route: `/channels/${id}`, token, apiBase: opts.apiBase, fetchImpl: opts.fetchImpl });
+    const guildId = getS(db, K.guildId) || '';
+    if (guildId && ch?.guild_id && String(ch.guild_id) !== String(guildId)) {
+      const msg = 'This channel is in a different Discord server than the saved Server (Guild) ID.';
+      setChannelResult(db, kind, 'wrong_guild', msg, now);
+      return { ok: false, status: 'wrong_guild', error: msg };
+    }
     setChannelResult(db, kind, 'ok', null, now);
     return { ok: true, status: 'ok', channel_name: ch?.name ? String(ch.name).slice(0, 100) : null };
   } catch (err) {
@@ -434,6 +488,17 @@ export function buildTestEmbed(kind, now = Date.now()) {
   };
 }
 
+// ---- duplicates prevented ---------------------------------------------------
+// Counts events that were refused because the same event was already recorded.
+// Shown on the Discord health dashboard.
+function incrementDupes(db, n = 1) {
+  try {
+    const cur = Number(getS(db, K.dupes)) || 0;
+    setS(db, K.dupes, cur + n);
+  } catch { /* best effort */ }
+}
+export function noteDuplicate(db) { incrementDupes(db, 1); }
+
 // ---- enqueue ----------------------------------------------------------------
 function channelReady(db, kind) {
   return getS(db, chKey(kind, 'enabled')) === '1' && validChannelId(getS(db, chKey(kind, 'channel_id')) || '');
@@ -445,12 +510,18 @@ export function messageBody(payload) {
   return Array.isArray(payload?.embeds) ? payload : { embeds: [payload] };
 }
 
-function enqueue(db, { idemKey, kind, event, embed, now }) {
+function enqueue(db, { idemKey, kind, event, embed, now, orderId = null, userId = null }) {
+  const channelId = getS(db, chKey(kind, 'channel_id')) || null;
   const r = db.prepare(
-    `INSERT INTO discord_outbox (idem_key, kind, event, payload_json, status, attempts, next_attempt_at, created_at, updated_at)
-     VALUES (?,?,?,?,'pending',0,?,?,?) ON CONFLICT (idem_key) DO NOTHING`
-  ).run(idemKey, kind, event, JSON.stringify(embed), now, now, now);
-  return Number(r.changes) === 1;
+    `INSERT INTO discord_outbox (idem_key, kind, event, payload_json, status, attempts, next_attempt_at, created_at, updated_at, channel_id, order_id, user_id)
+     VALUES (?,?,?,?,'pending',0,?,?,?,?,?,?) ON CONFLICT (idem_key) DO NOTHING`
+  ).run(idemKey, kind, event, JSON.stringify(embed), now, now, now, channelId,
+    orderId === null || orderId === undefined ? null : String(orderId),
+    userId === null || userId === undefined ? null : Number(userId));
+  const inserted = Number(r.changes) === 1;
+  // The unique idempotency key stopped a duplicate. Count it for the health card.
+  if (!inserted) incrementDupes(db, 1);
+  return inserted;
 }
 
 function orderRow(db, orderId) {
@@ -494,7 +565,7 @@ export function enqueueOrderCreated(db, orderId, now = Date.now()) {
     status: o.status,
     created_at: o.created_at,
   });
-  return { queued: enqueue(db, { idemKey: `order:${o.id}`, kind: 'order', event: 'order_created', embed, now }) };
+  return { queued: enqueue(db, { idemKey: `order:${o.id}`, kind: 'order', event: 'order_created', embed, now, orderId: o.order_ref, userId: o.user_id }) };
 }
 
 // An INR deposit the customer marked "I Have Paid". The alert tells the owner
@@ -585,7 +656,7 @@ export function enqueueInrClaim(db, { depositId, upiId = '', now = Date.now() })
   });
   // One alert per deposit: a repeated claim click never posts twice.
   const message = { embeds: [embed], components: inrDecisionRow(d.id) };
-  return { queued: enqueue(db, { idemKey: `inr_claim:${d.id}`, kind: 'inr', event: 'inr_claim', embed: message, now }) };
+  return { queued: enqueue(db, { idemKey: `inr_claim:${d.id}`, kind: 'inr', event: 'inr_claim', embed: message, now, orderId: d.order_id, userId: d.user_id }) };
 }
 
 // ---- financial calculation (realized, from the ledger) ----------------------
@@ -682,6 +753,8 @@ export function recordOrderClosed(db, orderId, status, now = Date.now()) {
     event: status === 'COMPLETED' ? 'profit_completed' : 'order_closed',
     embed,
     now,
+    orderId: o.order_ref,
+    userId: o.user_id,
   });
   return { recorded: true, queued, financials: f };
 }
@@ -703,6 +776,7 @@ export function onSecurityEvent(db, entry, now = Date.now()) {
     event: entry.action,
     embed,
     now,
+    userId: entry.userId ?? null,
   });
   return { queued };
 }
@@ -732,6 +806,8 @@ export async function deliverDueEvents(db, opts = {}) {
   ).all(t, t, batch);
   if (!due.length) return summary;
 
+  // Admin switched the bot off: events wait in the queue. They are not dropped.
+  if (getS(db, K.enabled) === '0') return { ...summary, deferred: due.length };
   const token = usableToken(db, env);
   if (!token) {
     // Bot not connected: events wait. They are not dropped and not sent.
@@ -764,6 +840,7 @@ export async function deliverDueEvents(db, opts = {}) {
         `UPDATE discord_outbox SET status='delivered', discord_message_id=?, delivered_at=?, last_error=NULL,
                 lease_until=NULL, lease_owner=NULL, updated_at=? WHERE id=?`
       ).run(String(msg?.id ?? ''), now(), now(), row.id);
+      try { setS(db, K.lastSyncAt, now()); } catch { /* best effort */ }
       summary.delivered++;
     } catch (err) {
       const message = clip(err.message || 'Delivery failed.', 300);
@@ -816,6 +893,293 @@ export function pruneClosedFailures(db, now = Date.now(), keepMs = 90 * 24 * 60 
   return Number(r.changes);
 }
 
+// ---- guild (server) -----------------------------------------------------------
+export function saveGuild(db, input = {}, env = process.env) {
+  if (typeof input.guild_id === 'number') throw new DiscordLogError(400, 'Send the server ID as text, not a number.');
+  const id = String(input.guild_id ?? '').trim();
+  if (id && !validChannelId(id)) {
+    throw new DiscordLogError(400, 'Server (Guild) ID must be 17 to 20 digits. Right-click the server → Copy Server ID.');
+  }
+  setS(db, K.guildId, id);
+  delS(db, K.guildName);
+  delS(db, K.guildCheckedAt);
+  delS(db, K.guildError);
+  setS(db, K.guildStatus, id ? 'not_checked' : 'not_set');
+  return readConfig(db, env);
+}
+
+function mapGuildError(err) {
+  if (err.status === 401) return 'invalid_token';
+  if (err.status === 403) return 'no_access';
+  if (err.status === 404) return 'not_found';
+  if (!err.status || err.status === 429 || err.status >= 500) return 'unreachable';
+  return 'error';
+}
+
+export async function checkGuild(db, env = process.env, opts = {}) {
+  const id = getS(db, K.guildId) || '';
+  if (!validChannelId(id)) throw new DiscordLogError(400, 'Save a valid Server (Guild) ID first.');
+  const token = loadToken(db, env);
+  const now = opts.now ?? Date.now();
+  try {
+    const g = await discordJson({ method: 'GET', route: `/guilds/${id}`, token, apiBase: opts.apiBase, fetchImpl: opts.fetchImpl });
+    setS(db, K.guildName, String(g?.name ?? '').slice(0, 100));
+    setS(db, K.guildStatus, 'ok');
+    setS(db, K.guildCheckedAt, now);
+    delS(db, K.guildError);
+    return { ok: true, status: 'ok', name: String(g?.name ?? '').slice(0, 100) };
+  } catch (err) {
+    const status = mapGuildError(err);
+    const message = status === 'no_access' || status === 'not_found'
+      ? 'The bot is not in this server. Invite it, then check again.'
+      : err.message;
+    setS(db, K.guildStatus, status);
+    setS(db, K.guildCheckedAt, now);
+    setS(db, K.guildError, message);
+    return { ok: false, status, error: message };
+  }
+}
+
+// ---- activity log (connection and configuration events) ----------------------
+// Never stores a token, an authorization header or a full API response.
+export function recordActivity(db, { event, action, status = 'ok', guildId = null, channelId = null, actor = null, detail = null, error = null, now = Date.now() }) {
+  try {
+    db.prepare(
+      `INSERT INTO discord_activity (event, action, status, guild_id, channel_id, actor, detail, error, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?)`
+    ).run(String(event).slice(0, 60), String(action).slice(0, 200), String(status).slice(0, 20),
+      guildId ? String(guildId).slice(0, 32) : null, channelId ? String(channelId).slice(0, 32) : null,
+      actor ? String(actor).slice(0, 120) : null, detail ? String(detail).slice(0, 500) : null,
+      error ? String(error).slice(0, 500) : null, now);
+    return true;
+  } catch { return false; }
+}
+
+// ---- unified event log -------------------------------------------------------
+const ACTION_LABELS = {
+  order_created: 'New order notification',
+  profit_completed: 'Profit report',
+  order_closed: 'Order closed notice',
+  inr_claim: 'INR payment claim',
+};
+const SUCCESS = ['delivered', 'handled', 'ok'];
+const FAILED = ['failed', 'error', 'skipped', 'rejected'];
+const PENDING = ['pending', 'sending'];
+const SOURCES = ['notification', 'command', 'connection'];
+const FILTERS = ['all', 'notification', 'command', 'connection', 'success', 'failed', 'pending'];
+const STATUS_GROUP = { success: SUCCESS, failed: FAILED, pending: PENDING };
+const clampInt = (v, min, max, dflt) => {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return dflt;
+  return Math.min(max, Math.max(min, Math.trunc(n)));
+};
+
+function currentChannel(db, kind) {
+  try { return getS(db, chKey(kind, 'channel_id')) || null; } catch { return null; }
+}
+
+// One page of the unified Discord log, newest first. Bounded read (2000 recent rows
+// per source) so the admin page stays fast on a large queue.
+export function listDiscordEvents(db, query = {}, env = process.env) {
+  const type = String(query.type || 'all').toLowerCase();
+  if (!FILTERS.includes(type)) throw new DiscordLogError(400, 'Unknown log filter.');
+  const page = clampInt(query.page, 1, 100000, 1);
+  const limit = clampInt(query.limit, 1, 100, 25);
+  const from = query.from === undefined || query.from === '' ? null : Number(query.from);
+  const to = query.to === undefined || query.to === '' ? null : Number(query.to);
+  if (from !== null && !Number.isFinite(from)) throw new DiscordLogError(400, 'The start date is not valid.');
+  if (to !== null && !Number.isFinite(to)) throw new DiscordLogError(400, 'The end date is not valid.');
+  if (from !== null && to !== null && from > to) throw new DiscordLogError(400, 'The start date is after the end date.');
+  const search = String(query.search || '').trim().toLowerCase().slice(0, 100);
+  const wantSource = SOURCES.includes(type) ? type : null;
+  const statuses = STATUS_GROUP[type] || null;
+  const cfg = readConfig(db, env);
+  const guildId = cfg.guild.id;
+  const items = [];
+
+  const keep = (it) => {
+    if (from !== null && it.created_at < from) return false;
+    if (to !== null && it.created_at > to) return false;
+    if (statuses && !statuses.includes(it.status)) return false;
+    if (search) {
+      const hay = [it.event, it.action, it.status, it.order_id, it.user_id, it.channel_id, it.guild_id, it.error, it.actor, it.event_id]
+        .filter((v) => v !== null && v !== undefined).join(' ').toLowerCase();
+      if (!hay.includes(search)) return false;
+    }
+    return true;
+  };
+
+  if (!wantSource || wantSource === 'notification') {
+    const rows = db.prepare(
+      `SELECT id, idem_key, kind, event, status, attempts, channel_id, order_id, user_id, last_error, created_at, updated_at, delivered_at
+       FROM discord_outbox ORDER BY id DESC LIMIT 2000`
+    ).all();
+    for (const r of rows) {
+      const status = String(r.status);
+      const it = {
+        source: 'notification',
+        event_id: `outbox:${r.id}`,
+        raw_id: Number(r.id),
+        event: r.event,
+        action: ACTION_LABELS[r.event] || AUTH_EVENTS[r.event]?.label || `Notification (${r.kind})`,
+        status,
+        created_at: Number(r.created_at),
+        last_attempt_at: Number(r.updated_at),
+        delivered_at: r.delivered_at == null ? null : Number(r.delivered_at),
+        attempts: Number(r.attempts) || 0,
+        retry_count: Math.max(0, (Number(r.attempts) || 0) - (status === 'delivered' ? 1 : 0)),
+        guild_id: guildId,
+        channel_id: r.channel_id || currentChannel(db, r.kind),
+        order_id: r.order_id || null,
+        user_id: r.user_id == null ? null : Number(r.user_id),
+        actor: null,
+        error: r.last_error || null,
+        can_retry: status === 'failed' || status === 'skipped',
+      };
+      if (keep(it)) items.push(it);
+    }
+  }
+
+  if (!wantSource || wantSource === 'command') {
+    const rows = db.prepare(
+      `SELECT id, interaction_id, type, custom_id, actor, outcome, latency_ms, created_at
+       FROM discord_interaction_log ORDER BY id DESC LIMIT 2000`
+    ).all();
+    for (const r of rows) {
+      const it = {
+        source: 'command',
+        event_id: `interaction:${r.interaction_id}`,
+        raw_id: Number(r.id),
+        event: r.custom_id || `interaction_type_${r.type}`,
+        action: r.custom_id ? `Button: ${r.custom_id}` : `Interaction type ${r.type}`,
+        status: r.outcome === 'duplicate' ? 'duplicate' : r.outcome === 'handled' ? 'handled' : String(r.outcome),
+        created_at: Number(r.created_at),
+        last_attempt_at: Number(r.created_at),
+        attempts: 0,
+        retry_count: 0,
+        guild_id: guildId,
+        channel_id: null,
+        order_id: null,
+        user_id: null,
+        actor: r.actor || null,
+        error: r.outcome === 'error' ? 'The handler failed. See server logs.' : null,
+        can_retry: false,
+      };
+      if (keep(it)) items.push(it);
+    }
+  }
+
+  if (!wantSource || wantSource === 'connection') {
+    const rows = db.prepare(
+      `SELECT id, event, action, status, guild_id, channel_id, actor, detail, error, created_at
+       FROM discord_activity ORDER BY id DESC LIMIT 2000`
+    ).all();
+    for (const r of rows) {
+      const it = {
+        source: 'connection',
+        event_id: `activity:${r.id}`,
+        raw_id: Number(r.id),
+        event: r.event,
+        action: r.action,
+        status: r.status,
+        created_at: Number(r.created_at),
+        last_attempt_at: Number(r.created_at),
+        attempts: 0,
+        retry_count: 0,
+        guild_id: r.guild_id || guildId,
+        channel_id: r.channel_id || null,
+        order_id: null,
+        user_id: null,
+        actor: r.actor || null,
+        error: r.error || null,
+        detail: r.detail || null,
+        can_retry: false,
+      };
+      if (keep(it)) items.push(it);
+    }
+  }
+
+  items.sort((a, b) => (b.created_at - a.created_at) || (b.raw_id - a.raw_id));
+  const total = items.length;
+  const pages = Math.max(1, Math.ceil(total / limit));
+  const start = (page - 1) * limit;
+  return { items: items.slice(start, start + limit), total, page, pages, limit, filter: type };
+}
+
+// ---- health -----------------------------------------------------------------
+function one(db, sql, ...args) { return db.prepare(sql).get(...args) || {}; }
+
+export function healthSnapshot(db, env = process.env, now = Date.now()) {
+  const cfg = readConfig(db, env);
+  const counts = one(db,
+    `SELECT COUNT(*) total,
+            SUM(CASE WHEN status='delivered' THEN 1 ELSE 0 END) delivered,
+            SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END) failed,
+            SUM(CASE WHEN status IN ('pending','sending') THEN 1 ELSE 0 END) pending,
+            SUM(CASE WHEN status='skipped' THEN 1 ELSE 0 END) skipped
+     FROM discord_outbox`);
+  const lastDelivered = one(db, "SELECT MAX(delivered_at) m FROM discord_outbox WHERE status='delivered'").m;
+  const lastError = one(db, "SELECT last_error, updated_at FROM discord_outbox WHERE last_error IS NOT NULL ORDER BY updated_at DESC LIMIT 1");
+  const failedCount = Number(counts.failed) || 0;
+  const pendingCount = Number(counts.pending) || 0;
+
+  const badGuild = ['not_found', 'no_access', 'wrong_guild', 'error', 'invalid_token'].includes(cfg.guild.status);
+  const actionNeeded = ['invalid_token', 'error'].includes(cfg.bot.status) || badGuild;
+  let status = 'healthy';
+  if (!cfg.bot.enabled) status = 'disabled';
+  else if (!cfg.bot.token_saved) status = 'not_configured';
+  else if (actionNeeded) status = 'action_needed';
+  else if (cfg.bot.status !== 'connected' || (cfg.guild.id && cfg.guild.status !== 'ok')) status = 'degraded';
+  else if (failedCount > 0) status = 'degraded';
+
+  const lastOk = lastDelivered ? Number(lastDelivered) : null;
+  return {
+    status,
+    checked_at: now,
+    bot_online: cfg.bot.status === 'connected',
+    api_connectivity: cfg.bot.status === 'connected' ? 'connected'
+      : cfg.bot.status === 'invalid_token' ? 'auth_failed'
+        : cfg.bot.status === 'unreachable' ? 'unreachable' : 'unknown',
+    guild_connected: cfg.guild.id ? cfg.guild.status === 'ok' : null,
+    key_configured: cfg.key_configured,
+    events_processed: Number(counts.total) || 0,
+    events_delivered: Number(counts.delivered) || 0,
+    failed_events: failedCount,
+    skipped_events: Number(counts.skipped) || 0,
+    pending_notifications: pendingCount,
+    duplicates_prevented: Number(getS(db, K.dupes)) || 0,
+    last_successful_event: lastOk || cfg.bot.last_ok_at || null,
+    last_sync_at: cfg.sync.last_sync_at || null,
+    last_error: cfg.bot.error || cfg.guild.error || (lastError.last_error
+      ? { message: String(lastError.last_error), at: Number(lastError.updated_at) }
+      : null),
+  };
+}
+
+// ---- manual retry of a failed event -----------------------------------------
+// Only failed or skipped notifications can be retried. A delivered row can never be
+// sent again, so a retry cannot create a duplicate message.
+export function retryFailedEvent(db, eventId, now = Date.now()) {
+  const m = /^outbox:(\d{1,12})$/.exec(String(eventId || ''));
+  if (!m) throw new DiscordLogError(400, 'Only a failed notification can be retried.');
+  const id = Number(m[1]);
+  const row = db.prepare('SELECT id, status FROM discord_outbox WHERE id=?').get(id);
+  if (!row) throw new DiscordLogError(404, 'Event not found.');
+  if (!['failed', 'skipped'].includes(String(row.status))) {
+    throw new DiscordLogError(409, 'This event is not in the failed queue. It was not sent again.');
+  }
+  db.prepare(
+    `UPDATE discord_outbox SET status='pending', attempts=0, next_attempt_at=?, last_error=NULL,
+            lease_until=NULL, lease_owner=NULL, updated_at=? WHERE id=?`
+  ).run(now, now, id);
+  return { ok: true, id, status: 'pending' };
+}
+
+export function pruneActivity(db, now = Date.now(), keepMs = 90 * 24 * 60 * 60 * 1000) {
+  try { return Number(db.prepare('DELETE FROM discord_activity WHERE created_at < ?').run(now - keepMs).changes); }
+  catch { return 0; }
+}
+
 import { pruneInteractions } from './discordInteractionLog.js';
 let workerTimer = null;
 export function startDiscordWorker(db, opts = {}) {
@@ -824,7 +1188,7 @@ export function startDiscordWorker(db, opts = {}) {
   let last = 0;
   const run = () => {
     deliverDueEvents(db, opts).catch((e) => console.error('[discord-logs] worker error:', clip(e.message, 200)));
-    if (Date.now() - last > 60 * 60 * 1000) { last = Date.now(); try { pruneDelivered(db); pruneClosedFailures(db); pruneInteractions(db); } catch { /* best effort */ } }
+    if (Date.now() - last > 60 * 60 * 1000) { last = Date.now(); try { pruneDelivered(db); pruneClosedFailures(db); pruneInteractions(db); pruneActivity(db); } catch { /* best effort */ } }
   };
   workerTimer = setInterval(run, interval);
   workerTimer.unref?.();

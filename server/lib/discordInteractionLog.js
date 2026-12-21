@@ -36,6 +36,14 @@ export function runLogged(payload, handler, db = getDb(), clock = Date.now) {
   const id = payload?.id;
   const prior = findInteraction(db, id);
   if (prior) {
+    // Discord delivered the same interaction again. Replay the first response and
+    // count the duplicate that was prevented (shown on the health card).
+    try {
+      db.prepare(
+        `INSERT INTO settings (key,value) VALUES ('discord_logs_dupes_prevented','1')
+         ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1`
+      ).run();
+    } catch { /* best effort */ }
     try { return prior.response_json ? JSON.parse(prior.response_json) : { type: 6 }; } catch { return { type: 6 }; }
   }
   const actor = payload?.member?.user?.id || payload?.user?.id || null;
