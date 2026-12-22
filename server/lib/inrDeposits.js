@@ -47,6 +47,34 @@ import { INR_INVOICE_WINDOW_MS, invoiceExpiresAt, isInvoiceExpired } from './inr
 //   INR currency, and no prior credit for that order_id.
 // ---------------------------------------------------------------------------
 
+// Parameters that can name or link the payment partner. They are removed from
+// every URI sent to a browser: the page shows our own QR and nothing else.
+const HIDDEN_UPI_PARAMS = new Set(['pn', 'url', 'sign', 'orgid']);
+const PARTNER_MARK = /(famgateway|fampay|\bhttps?:)/i;
+
+// Strip partner branding from a UPI payment URI before it leaves the server.
+// The QR still carries the data it needs (payee VPA, amount, our order id); the
+// payee name becomes our own brand and no partner link survives.
+export function publicUpiUri(uri) {
+  const s = String(uri || '');
+  const q = s.indexOf('?');
+  if (q < 0) return '';
+  const out = [];
+  let hadName = false;
+  for (const part of s.slice(q + 1).split('&')) {
+    if (!part) continue;
+    const key = part.split('=')[0].toLowerCase();
+    if (key === 'pn') { hadName = true; continue; }
+    if (HIDDEN_UPI_PARAMS.has(key)) continue;
+    let value = '';
+    try { value = decodeURIComponent(part.split('=').slice(1).join('=')); } catch { value = part; }
+    if (PARTNER_MARK.test(value)) continue;
+    out.push(part);
+  }
+  if (hadName) out.push(`pn=${encodeURIComponent(GATEWAY_NAME)}`);
+  return `${s.slice(0, q)}?${out.join('&')}`;
+}
+
 export function toClientView(d) {
   const orderId = d.order_id || null;
   const expired = isInvoiceExpired(d);
@@ -69,7 +97,7 @@ export function toClientView(d) {
     // Documented UPI URI for the QR. Only for orders that carry an order id.
     // A misconfigured UPI id must never break listing pages: fail to null.
     upi_uri: (() => {
-      if (autoOpen) return auto.upi_intent;
+      if (autoOpen) return publicUpiUri(auto.upi_intent) || null;
       if (auto) return null;
       if (!orderId || youpi || expired) return null;
       try {

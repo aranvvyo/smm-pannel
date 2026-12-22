@@ -420,13 +420,10 @@ export default function VcDeposit() {
                     <div className="vc-status pending" role="status" aria-live="polite" style={{ marginTop: 12 }}>
                       <span className="dot pulse" style={{ background: 'var(--warn)' }} />
                       <span>
-                        Pay exactly <b>{fmtInr(Number(active.total_paise))}</b> with any UPI app. Your wallet is credited
+                        Scan this QR with any UPI app and pay exactly <b>{fmtInr(Number(active.total_paise))}</b>. Your wallet is credited
                         automatically within moments of the payment — no need to press anything.
                       </span>
                     </div>
-                    <a className="btn btn-primary btn-lg" href={active.upi_uri} style={{ width: '100%', marginTop: 14 }}>
-                      Pay with UPI app
-                    </a>
                     <p className="faint" style={{ fontSize: '0.8rem', marginTop: 10, lineHeight: 1.5 }}>
                       This payment request is valid until {new Date(Number(active.auto_expires_at)).toLocaleTimeString('en-IN', { timeStyle: 'short' })}.
                       Please pay the exact amount shown. If you already paid, keep this page open or check back shortly.

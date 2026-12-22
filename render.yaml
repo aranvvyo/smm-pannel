@@ -45,6 +45,14 @@ services:
       # it: a changed key makes saved tokens unreadable until they are entered again.
       - key: BACKUP_ENCRYPTION_KEY
         sync: false
+      # Automatic INR (UPI) gateway. Without the key the automatic gateway stays
+      # off and INR deposits fall back to the manual claim/verify workflow.
+      # The gateway's name, links and watermark are never sent to the browser.
+      - key: FAMGATEWAY_API_KEY
+        sync: false
+      # "false" turns automatic wallet crediting off (default: on).
+      - key: FAMGATEWAY_AUTO_CREDIT
+        sync: false
       # Creator Studio public social data (Instagram, TikTok, YouTube profiles,
       # posts, thumbnails and metrics). Server-side only. Get a key at
       # https://scrapecreators.com — the free start is 100 credits, no card.
