@@ -97,8 +97,13 @@ export function toClientView(d) {
     // Documented UPI URI for the QR. Only for orders that carry an order id.
     // A misconfigured UPI id must never break listing pages: fail to null.
     upi_uri: (() => {
-      if (autoOpen) return publicUpiUri(auto.upi_intent) || null;
-      if (auto) return null;
+      if (autoOpen) {
+        // The gateway QR link, cleaned of partner branding. If nothing usable
+        // survives the cleanup, fall through to our own documented UPI URI so
+        // the customer still gets a QR for this order instead of a dead end.
+        const fromGateway = publicUpiUri(auto.upi_intent);
+        if (fromGateway) return fromGateway;
+      } else if (auto) return null;
       if (!orderId || youpi || expired) return null;
       try {
         return buildUpiUri({ upiId: d.upi_id || receivingUpiId(), orderId, totalPaise: Number(d.total_paise) });
