@@ -36,7 +36,7 @@ r.post('/', ah(async (req, res) => {
   const invoiceRef = String(req.body?.invoice_ref || '').trim().slice(0, 200) || null;
   const out = createInrDeposit({ userId: req.user.id, rupees: req.body?.rupees, invoiceRef });
   if (!out.ok && out.reason === 'below-minimum') {
-    return sendErr(res, 400, `The minimum INR deposit is ${fmtInr(INR_MIN_CREDIT_PAISE)}. For smaller amounts, use the crypto deposit.`);
+    return sendErr(res, 400, `The minimum INR deposit is ${fmtInr(INR_MIN_CREDIT_PAISE)}.`);
   }
   if (!out.ok) return sendErr(res, 400, 'Enter a valid deposit amount in ₹.');
   // Automatic INR gateway is the default whenever it is configured.

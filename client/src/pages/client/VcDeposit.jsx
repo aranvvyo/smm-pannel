@@ -128,7 +128,7 @@ export default function VcDeposit() {
   const creditPaise = useMemo(() => inrCreditPaise(rupees) || 0, [rupees]);
   const surchargePaise = inrSurchargePaise(creditPaise);
   const finalPaise = inrTotalPaise(creditPaise);
-  // Minimum wallet credit, shared with the server (₹100.00).
+  // Minimum wallet credit, shared with the server (₹1.00).
   const valid = creditPaise >= INR_MIN_CREDIT_PAISE;
 
   const load = async () => {
@@ -193,7 +193,7 @@ export default function VcDeposit() {
     if (inrOff) return;
     if (!valid) {
       setErr(creditPaise > 0
-        ? `The minimum INR deposit is ${fmtInr(INR_MIN_CREDIT_PAISE)}. For less, use the crypto deposit.`
+        ? `The minimum INR deposit is ${fmtInr(INR_MIN_CREDIT_PAISE)}.`
         : 'Enter a valid amount in ₹ (up to 2 decimal places).');
       return;
     }
@@ -352,17 +352,14 @@ export default function VcDeposit() {
                 className="input"
                 type="number"
                 inputMode="decimal"
-                min="100"
+                min="1"
                 step="0.01"
                 placeholder="0"
                 value={rupees}
                 onChange={(e) => setRupees(e.target.value)}
               />
               <p className="faint" style={{ fontSize: '0.82rem', marginTop: 8 }}>
-                Minimum deposit ₹100.00. No maximum limit.
-              </p>
-              <p className="faint" style={{ fontSize: '0.82rem', marginTop: 6, lineHeight: 1.5 }}>
-                Want to add less than ₹100? <Link to="/deposit" style={{ color: 'var(--accent-2)', fontWeight: 600 }}>Use the crypto deposit</Link>.
+                Minimum deposit ₹1.00. No maximum limit.
               </p>
               {err && <div className="field-error"><Icon name="alert" size={15} /> {err}</div>}
 

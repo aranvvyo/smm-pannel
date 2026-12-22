@@ -18,8 +18,8 @@
 // The check is on the CREDIT amount; with 0% surcharge the total equals it.
 // ---------------------------------------------------------------------------
 
-// Minimum wallet credit in integer paise (₹100.00).
-export const INR_MIN_CREDIT_PAISE = 10000;
+// Minimum wallet credit in integer paise (₹1.00).
+export const INR_MIN_CREDIT_PAISE = 100;
 
 // Customer surcharge in basis points (1000 bp = 10%). Currently 0%: no surcharge.
 export const SURCHARGE_BPS = 0;
