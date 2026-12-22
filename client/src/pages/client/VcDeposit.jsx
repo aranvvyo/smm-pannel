@@ -40,16 +40,19 @@ const INR_STATUS = {
   expired: ['badge-danger', 'var(--danger)', 'Expired (24h)'],
 };
 
-// The whole journey at a glance. `step` is 1 (choose amount) to 4 (credited).
-const FLOW = ['Choose amount', 'Pay by UPI', 'Admin checks', 'Wallet credited'];
-function FlowSteps({ step, denied }) {
+// The whole journey at a glance. `step` is the 1-based position.
+// Automatic gateway deposits credit themselves, so there is no admin step.
+const FLOW_AUTO = ['Choose amount', 'Pay by UPI', 'Wallet credited'];
+const FLOW_MANUAL = ['Choose amount', 'Pay by UPI', 'Admin checks', 'Wallet credited'];
+function FlowSteps({ steps, step, denied }) {
   return (
-    <ol className="vc-flow" aria-label="Deposit steps">
-      {FLOW.map((label, i) => {
+    <ol className="vc-flow" style={{ '--vc-flow-cols': steps.length }} aria-label="Deposit steps">
+      {steps.map((label, i) => {
         const n = i + 1;
-        const done = n < step || (n === step && step === 4);
-        const current = n === step && step < 4;
-        const cls = `vc-flow-step${done ? ' done' : ''}${current ? ' current' : ''}${denied && n === 3 ? ' failed' : ''}`;
+        const done = n < step || (n === step && step === steps.length);
+        const current = n === step && step < steps.length;
+        const failedAt = steps.length;
+        const cls = `vc-flow-step${done ? ' done' : ''}${current ? ' current' : ''}${denied && n === failedAt ? ' failed' : ''}`;
         return (
           <li key={label} className={cls} aria-current={current ? 'step' : undefined}>
             <span className="vc-flow-dot" aria-hidden="true">{done ? '✓' : n}</span>
@@ -254,10 +257,13 @@ export default function VcDeposit() {
   const showTotal = valid ? finalPaise : (active ? Number(active.total_paise) : 0);
   const showAny = !!active || valid;
 
+  // Automatic gateway deposits use 3 steps; manual legacy deposits use 4.
+  const autoPath = !active || !!active.auto;
+  const steps = autoPath ? FLOW_AUTO : FLOW_MANUAL;
   const flowStep = !active ? 1
     : active.status === 'pending' ? 2
-    : active.status === 'awaiting_verification' ? 3
-    : active.status === 'verified' ? 4
+    : active.status === 'awaiting_verification' ? (autoPath ? 3 : 3)
+    : active.status === 'verified' ? (autoPath ? 3 : 4)
     : 3;
 
   const st = (s) => {
@@ -293,7 +299,7 @@ export default function VcDeposit() {
         </ul>
       </div>
       <DepositMaintenanceBanner status={maint.inr} label="INR" />
-      <FlowSteps step={flowStep} denied={active?.status === 'denied'} />
+      <FlowSteps steps={steps} step={flowStep} denied={active?.status === 'denied'} />
 
       <div className="vc-grid">
         {/* Left — display-only 3D payment card preview + amount picker */}
