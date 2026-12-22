@@ -3,7 +3,7 @@ import { getDb } from '../db.js';
 import { notify } from './notifier.js';
 import { fmtInr } from './money.js';
 import { config } from '../config.js';
-import { generateOrderId, buildUpiUri, GATEWAY_NAME } from './inrOrder.js';
+import { generateOrderId, buildUpiUri, GATEWAY_NAME, isValidUpiId } from './inrOrder.js';
 import { isUniqueViolation } from './pgDialect.js';
 import { youpiSettings } from './youpi.js';
 import { autoPaymentFor } from './autoInr.js';
@@ -55,12 +55,15 @@ const PARTNER_MARK = /(famgateway|fampay|\bhttps?:)/i;
 // Strip partner branding from a UPI payment URI before it leaves the server.
 // The QR still carries the data it needs (payee VPA, amount, our order id); the
 // payee name becomes our own brand and no partner link survives.
+// Returns '' when the cleaned URI has no valid payee VPA: such a link cannot be
+// paid, so no QR is shown for it at all.
 export function publicUpiUri(uri) {
   const s = String(uri || '');
   const q = s.indexOf('?');
   if (q < 0) return '';
   const out = [];
   let hadName = false;
+  let payee = '';
   for (const part of s.slice(q + 1).split('&')) {
     if (!part) continue;
     const key = part.split('=')[0].toLowerCase();
@@ -69,8 +72,10 @@ export function publicUpiUri(uri) {
     let value = '';
     try { value = decodeURIComponent(part.split('=').slice(1).join('=')); } catch { value = part; }
     if (PARTNER_MARK.test(value)) continue;
+    if (key === 'pa') payee = value;
     out.push(part);
   }
+  if (!isValidUpiId(payee)) return '';
   if (hadName) out.push(`pn=${encodeURIComponent(GATEWAY_NAME)}`);
   return `${s.slice(0, q)}?${out.join('&')}`;
 }
@@ -97,13 +102,12 @@ export function toClientView(d) {
     // Documented UPI URI for the QR. Only for orders that carry an order id.
     // A misconfigured UPI id must never break listing pages: fail to null.
     upi_uri: (() => {
-      if (autoOpen) {
-        // The gateway QR link, cleaned of partner branding. If nothing usable
-        // survives the cleanup, fall through to our own documented UPI URI so
-        // the customer still gets a QR for this order instead of a dead end.
-        const fromGateway = publicUpiUri(auto.upi_intent);
-        if (fromGateway) return fromGateway;
-      } else if (auto) return null;
+      // A gateway payment shows the gateway's own QR link and nothing else. Our
+      // own UPI URI would pay a different payee, so it can never confirm this
+      // order automatically; showing it would promise a credit that cannot
+      // happen. No usable link means no QR.
+      if (autoOpen) return publicUpiUri(auto.upi_intent) || null;
+      if (auto) return null;
       if (!orderId || youpi || expired) return null;
       try {
         return buildUpiUri({ upiId: d.upi_id || receivingUpiId(), orderId, totalPaise: Number(d.total_paise) });

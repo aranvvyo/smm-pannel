@@ -434,7 +434,8 @@ export default function VcDeposit() {
 
               {active.checkout_url && ['pending', 'awaiting_verification'].includes(active.status) && <a className="btn btn-primary" href={active.checkout_url} style={{ marginTop: 14 }}>Continue to UPI checkout</a>}
               {active.auto && ['pending', 'awaiting_verification'].includes(active.status) && (
-                Date.now() < Number(active.auto_expires_at || 0) && active.upi_uri ? (
+                Date.now() < Number(active.auto_expires_at || 0) ? (
+                  active.upi_uri ? (
                   <>
                     <div className="qr-section" ref={qrRef} style={{ marginTop: 14 }}>
                       {qrUrl ? (
@@ -458,6 +459,14 @@ export default function VcDeposit() {
                       Please pay the exact amount shown. If you already paid, keep this page open or check back shortly.
                     </p>
                   </>
+                  ) : (
+                    <div className="vc-status" role="alert" style={{ marginTop: 14 }}>
+                      <span>
+                        The payment QR for this request is not available, so it cannot be paid or credited automatically.
+                        Do not send any money for this request. Create a new deposit request to pay.
+                      </span>
+                    </div>
+                  )
                 ) : (
                   <div className="vc-status" role="alert" style={{ marginTop: 14 }}>
                     <span>
