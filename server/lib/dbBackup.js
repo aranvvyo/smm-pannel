@@ -40,7 +40,7 @@ const DISCORD_TIMEOUT_MS = 60 * 1000;
 const DISCORD_MAX_UPLOAD_BYTES = 10 * 1024 * 1024 - 256 * 1024; // default bot limit, minus payload margin
 const RETRY_AFTER_CAP_MS = 30 * 1000;
 const TMP_MAX_AGE_MS = 60 * 60 * 1000;
-const FILE_RE = /^instasmm-db-[0-9TZ-]+-(automatic|manual)\.dump$/;
+const FILE_RE = /^(instasmm-db-[0-9TZ-]+-(automatic|manual)|instasmm-\d{8}-\d{6})\.dump$/;
 
 import { DEFAULT_API_BASE, USER_AGENT, describeDiscordStatus, validChannelId, validBotToken } from './discordClient.js';
 export { DEFAULT_API_BASE, describeDiscordStatus, validChannelId, validBotToken };
@@ -100,6 +100,31 @@ export function formatSize(bytes) {
 export function utcFileStamp(ms) {
   return new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z').replace('T', '-');
 }
+
+// The message people see in the channel: a purple card with Status / Trigger /
+// Created / Size, the .dump file and a one-line footer (Discord components v2).
+export function buildBackupMessage(v) {
+  const reason = v.trigger === 'manual' ? 'Manual · Admin request'
+    : `Automatic · ${v.frequencyHours === 1 ? 'every hour' : `every ${v.frequencyHours} hours`}`;
+  const ts = Math.floor(Number(v.createdAt) / 1000);
+  return {
+    flags: 1 << 15,
+    allowed_mentions: { parse: [] },
+    components: [{
+      type: 17,
+      accent_color: 0x8B5CF6,
+      components: [
+        { type: 10, content: '## 💾 InstaSMM · Database Backup' },
+        { type: 10, content: `**Status** · <a:comp:1562324263715872788> Complete\n**Trigger** · ${reason}\n**Created** · <t:${ts}:F>\n**Size** · ${(Number(v.sizeBytes) / 1024 / 1024).toFixed(2)} MB` },
+        { type: 14 },
+        { type: 13, file: { url: `attachment://${v.fileName}` } },
+        { type: 10, content: '-# PostgreSQL archive • Hourly protection • InstaSMM' },
+      ],
+    }],
+  };
+}
+
+export const BACKUP_FAILED_NOTICE = { content: '⚠️ InstaSMM database backup failed. Check the backup service logs.', allowed_mentions: { parse: [] } };
 
 export function buildBackupEmbed(v, { timezone = 'Asia/Kolkata' } = {}) {
   const isManual = v.trigger === 'manual';
@@ -401,7 +426,7 @@ export function createDbBackupService(deps) {
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
         const form = new FormData();
-        const payload = { embeds: [embed] };
+        const payload = (embed.components || embed.content) ? { ...embed } : { embeds: [embed] };
         if (filePath) {
           payload.attachments = [{ id: 0, filename: fileName }];
           const bytes = readFileSync(filePath);
@@ -428,6 +453,14 @@ export function createDbBackupService(deps) {
       throw new BackupError(500, 'The saved Discord token is in an older encrypted form and cannot be read. Paste the token again.');
     }
     return { token, channelId: c.channel_id, frequencyHours: c.frequency_hours };
+  }
+
+  // When GUILD (or BACKUP_GUILD_ID) is set, the channel must belong to that server.
+  async function assertGuild(token, channelId) {
+    const want = String(env.BACKUP_GUILD_ID || env.GUILD || '').trim();
+    if (!want) return;
+    const ch = await discordRequest('GET', `/channels/${encodeURIComponent(channelId)}`, token);
+    if (String(ch?.guild_id || '') !== want) throw new DiscordError('The backup channel is not in the configured Discord server (GUILD).');
   }
 
   async function testDiscord() {
@@ -492,7 +525,7 @@ export function createDbBackupService(deps) {
       }
 
       stage = 'finalize';
-      fileName = `instasmm-db-${utcFileStamp(startedAt)}-${trigger}.dump`;
+      fileName = `instasmm-${utcFileStamp(startedAt).replace('Z', '').replace('-', '-')}.dump`;
       finalPath = path.join(backupDir, fileName);
       renameSync(partialPath, finalPath);
       chmodSync(finalPath, 0o600);
@@ -508,13 +541,13 @@ export function createDbBackupService(deps) {
         token = cfg.token;
         patchRow(rowId, { delivery_status: 'uploading', delivery_attempts: 1 });
         const created = now();
-        const embed = buildBackupEmbed({
-          status: 'delivered', trigger, createdAt: created, sizeBytes: size, fileName,
-          durationMs: now() - startedAt, frequencyHours: cfg.frequencyHours,
-        }, { timezone });
+        const embed = buildBackupMessage({
+          trigger, createdAt: created, sizeBytes: size, fileName, frequencyHours: cfg.frequencyHours,
+        });
         if (size > maxUploadBytes) {
           throw new DiscordError(`Backup is ${formatSize(size)}, above the Discord upload limit for this bot. The file is kept locally; it is not delivered.`);
         }
+        await assertGuild(cfg.token, cfg.channelId);
         const sent = await postToChannel({ token: cfg.token, channelId: cfg.channelId, embed, filePath: finalPath, fileName });
         delivery = { messageId: sent.messageId };
         unlinkSafe(finalPath);
@@ -554,10 +587,7 @@ export function createDbBackupService(deps) {
       const c = readConfig();
       if (!c.configured) return;
       const { token, channelId, frequencyHours } = resolveDelivery();
-      const embed = buildBackupEmbed({
-        status: 'failed', trigger, createdAt: now(), sizeBytes: null, fileName: null,
-        durationMs: now() - startedAt, frequencyHours, errorText: scrub(message, secrets.concat([token])),
-      }, { timezone });
+      const embed = BACKUP_FAILED_NOTICE;
       await postToChannel({ token, channelId, embed, maxAttempts: 1 });
     } catch (err) {
       log(`[db-backup] could not send the failure notice for #${rowId}: ${scrub(err.message, secrets)}`);
@@ -604,10 +634,10 @@ export function createDbBackupService(deps) {
     const size = Number(row.size_bytes || statSync(filePath).size);
     try {
       if (size > maxUploadBytes) throw new DiscordError(`Backup is ${formatSize(size)}, above the Discord upload limit for this bot.`);
-      const embed = buildBackupEmbed({
-        status: 'delivered', trigger: row.trigger, createdAt: now(), sizeBytes: size, fileName: row.file_name,
-        durationMs: row.duration_ms, frequencyHours: cfg.frequencyHours,
-      }, { timezone });
+      const embed = buildBackupMessage({
+        trigger: row.trigger, createdAt: now(), sizeBytes: size, fileName: row.file_name, frequencyHours: cfg.frequencyHours,
+      });
+      await assertGuild(cfg.token, cfg.channelId);
       const sent = await postToChannel({ token: cfg.token, channelId: cfg.channelId, embed, filePath, fileName: row.file_name });
       unlinkSafe(filePath);
       patchRow(row.id, { status: 'delivered', delivery_status: 'delivered', delivered_at: now(), discord_message_id: sent.messageId || null, error: null, finished_at: now() });
