@@ -180,8 +180,12 @@ export function createDbBackupService(deps) {
 
   function readConfig() {
     const freq = Number(getSetting('backup_frequency_hours') || 1);
-    const channel = String(getSetting('backup_channel_id') || '');
-    const tokenEnc = getSetting('backup_token_enc');
+    // Admin-panel values win; the server environment is the fallback so the
+    // schedule keeps working on a fresh deploy (BACKUP_CHANNEL_ID / DATABASECHANNEL,
+    // BACKUP_DISCORD_TOKEN / DISCORDTOKEN). The token is never stored or returned.
+    const channel = String(getSetting('backup_channel_id') || env.BACKUP_CHANNEL_ID || env.DATABASECHANNEL || '').trim();
+    const envToken = String(env.BACKUP_DISCORD_TOKEN || env.DISCORDTOKEN || '').trim();
+    const tokenEnc = getSetting('backup_token_enc') || (validBotToken(envToken) ? envToken : '');
     const keyOk = secretKeyConfigured(env);
     const tokenSaved = Boolean(tokenEnc);
     const channelValid = validChannelId(channel);

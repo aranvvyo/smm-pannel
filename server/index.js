@@ -48,6 +48,7 @@ import { applyRuntime as applyStudioProviderRuntime } from './lib/studioProvider
 import { setSecurityListener } from './middleware/auth.js';
 import { onSecurityEvent, startDiscordWorker, encryptStoredTokenIfPlain } from './lib/discordLogs.js';
 import { getBackupService } from './lib/dbBackupRuntime.js';
+import { startKeepAlive } from './lib/keepAlive.js';
 import { applySeo, readIndexHtml } from './lib/seoMeta.js';
 import adminWithdrawRoutes from './routes/admin.withdraw.js';
 import adminSupplierQueueRoutes from './routes/admin.supplierQueue.js';
@@ -62,6 +63,7 @@ import autoInrWebhook from './routes/autoInr.js';
 import { initializeAutoInr } from './lib/autoInr.js';
 
 const app = express();
+app.get('/healthz', (_req, res) => res.type('text/plain').set('Cache-Control', 'no-store').send('ok'));
 app.disable('x-powered-by');
 
 // Baseline security headers (dependency-free, applied to every
@@ -231,6 +233,7 @@ try {
 } catch (err) {
   console.warn('[instasmm] database backup scheduler not started:', String(err?.message || '').slice(0, 200));
 }
+startKeepAlive();
 setupPaymentSimulator();
 setupApironeMonitor();
 // Returns null unless automatic INR crediting is allowed (contract confirmed AND
