@@ -17,8 +17,9 @@ import DepositMaintenanceBanner from '../../lib/DepositMaintenanceBanner.jsx';
 // payment URI; this page shows the QR and the total to pay. The customer
 // pays, then presses "I Have Paid", which RECORDS A CLAIM ONLY.
 //
-// The wallet is credited only when an authorized admin verifies the real
-// payment (Admin → Deposits → INR), exactly once, with the CREDIT amount.
+// The wallet is credited only when the payment gateway confirms the real
+// payment automatically (webhook, plus status polling), exactly once, with
+// the CREDIT amount.
 // Automatic verification is not implemented: the provider's verification
 // contract is undocumented, so no automatic crediting exists anywhere.
 //
@@ -34,16 +35,15 @@ const PRESETS = [500, 1000, 2500, 5000, 10000];
 
 const INR_STATUS = {
   pending: ['badge-warn', 'var(--warn)', 'Awaiting payment'],
-  awaiting_verification: ['badge-info', 'var(--info)', 'Admin checking'],
+  awaiting_verification: ['badge-info', 'var(--info)', 'Payment confirming'],
   verified: ['badge-success', 'var(--success)', 'Verified — credited'],
   denied: ['badge-danger', 'var(--danger)', 'Not verified'],
   expired: ['badge-danger', 'var(--danger)', 'Expired (24h)'],
 };
 
 // The whole journey at a glance. `step` is the 1-based position.
-// Automatic gateway deposits credit themselves, so there is no admin step.
+// The gateway deposit credits itself, so there is no admin step.
 const FLOW_AUTO = ['Choose amount', 'Pay by UPI', 'Wallet credited'];
-const FLOW_MANUAL = ['Choose amount', 'Pay by UPI', 'Admin checks', 'Wallet credited'];
 function FlowSteps({ steps, step, denied }) {
   return (
     <ol className="vc-flow" style={{ '--vc-flow-cols': steps.length }} aria-label="Deposit steps">
@@ -64,11 +64,11 @@ function FlowSteps({ steps, step, denied }) {
   );
 }
 
-// Three-step progress for a claimed deposit: claimed → admin checking → credited.
+// Three-step progress for a claimed deposit: claimed → confirming → credited.
 function ReviewTrack({ status }) {
   const steps = [
     { label: 'Payment claimed', done: true, current: false },
-    { label: 'Admin checking', done: status === 'verified', current: status === 'awaiting_verification' },
+    { label: 'Payment confirming', done: status === 'verified', current: status === 'awaiting_verification' },
     { label: 'Wallet credited', done: status === 'verified', current: false },
   ];
   return (
@@ -224,7 +224,7 @@ export default function VcDeposit() {
       const d = await post(`/api/deposits/inr/${active.id}/claim`);
       setActive(d.deposit);
       setHist((h) => h.map((x) => (x.id === d.deposit.id ? d.deposit : x)));
-      toast('Payment claimed. Our admin is checking it now. Please be patient.', 'success');
+      toast('Payment claimed. We are confirming it now.', 'success');
     } catch (x) {
       if (isDepositMaintenanceError(x)) maint.markMaintenance('inr', x.message);
       setErr(isDepositMaintenanceError(x) ? x.message : depositErrorMessage(x));
@@ -257,13 +257,10 @@ export default function VcDeposit() {
   const showTotal = valid ? finalPaise : (active ? Number(active.total_paise) : 0);
   const showAny = !!active || valid;
 
-  // Automatic gateway deposits use 3 steps; manual legacy deposits use 4.
-  const autoPath = !active || !!active.auto;
-  const steps = autoPath ? FLOW_AUTO : FLOW_MANUAL;
+  // Automatic gateway deposits use 3 steps. No admin step is shown.
+  const steps = FLOW_AUTO;
   const flowStep = !active ? 1
     : active.status === 'pending' ? 2
-    : active.status === 'awaiting_verification' ? (autoPath ? 3 : 3)
-    : active.status === 'verified' ? (autoPath ? 3 : 4)
     : 3;
 
   const st = (s) => {
@@ -507,7 +504,7 @@ export default function VcDeposit() {
                   </button>
                   <p className="faint" style={{ fontSize: '0.78rem', marginTop: 6, lineHeight: 1.5 }}>
                     "I Have Paid" only records your claim — it never verifies or credits anything.
-                    An authorized admin must verify the actual payment before your wallet is credited.
+                    The gateway confirms your payment and credits your wallet automatically.
                   </p>
                 </>
               )}
@@ -527,9 +524,9 @@ export default function VcDeposit() {
                   <div className="vc-status pending" role="status" aria-live="polite">
                     <span className="dot pulse" style={{ background: 'var(--warn)' }} />
                     <span>
-                      <b>Admin is checking your payment.</b> Each payment is checked by hand, so please be
-                      patient. You do not need to pay or press "I Have Paid" again. Your wallet is credited
-                      only after the payment is confirmed.
+                      <b>We are confirming your payment.</b> The gateway checks it automatically, so please wait.
+                      You do not need to pay or press "I Have Paid" again. Your wallet is credited
+                      as soon as the payment is confirmed.
                     </span>
                   </div>
                 </>
