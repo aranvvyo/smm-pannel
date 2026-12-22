@@ -111,6 +111,7 @@ export default function VcDeposit() {
   const [busy, setBusy] = useState(false);          // creating a request
   const [claimBusy, setClaimBusy] = useState(false); // recording a claim
   const [err, setErr] = useState('');
+  const [agreed, setAgreed] = useState(false);      // customer accepted the no-chargeback rule
   const [qrUrl, setQrUrl] = useState('');           // QR image for the server's UPI URI
   // Maintenance switch for INR. Blocks only starting a request or recording a claim.
   const maint = useDepositMaintenance();
@@ -282,6 +283,15 @@ export default function VcDeposit() {
       <p className="faint" style={{ fontSize: '0.85rem', marginTop: -8 }}>
         Deposits are generally non-withdrawable. Read the <Link to="/refund-policy" className="muted">Refund &amp; Payment Policy</Link> before paying.
       </p>
+
+      {/* Payment warning — always visible before the customer pays. */}
+      <div className="vc-warn-note" role="note" aria-label="Payment warning">
+        <ul>
+          <li>Do not use our QR to receive funds from clients.</li>
+          <li>Accounts will be suspended for policy violations.</li>
+          <li>Fraudulent payments will result in legal action.</li>
+        </ul>
+      </div>
       <DepositMaintenanceBanner status={maint.inr} label="INR" />
       <FlowSteps step={flowStep} denied={active?.status === 'denied'} />
 
@@ -352,9 +362,28 @@ export default function VcDeposit() {
                 Want to add less than ₹100? <Link to="/deposit" style={{ color: 'var(--accent-2)', fontWeight: 600 }}>Use the crypto deposit</Link>.
               </p>
               {err && <div className="field-error"><Icon name="alert" size={15} /> {err}</div>}
-              <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: 16 }} disabled={busy || !valid || inrOff}>
-                {busy ? 'Requesting…' : 'Request deposit'}
+
+              <label className="vc-consent" htmlFor="vc-consent">
+                <input
+                  id="vc-consent"
+                  type="checkbox"
+                  checked={agreed}
+                  onChange={(e) => setAgreed(e.target.checked)}
+                  disabled={inrOff}
+                />
+                <span>
+                  I understand after the funds are added I will not ask for a fraudulent dispute or charge-back.
+                </span>
+              </label>
+
+              <button type="submit" className="btn btn-primary btn-lg" style={{ width: '100%', marginTop: 14 }} disabled={busy || !valid || inrOff || !agreed}>
+                {busy ? 'Requesting…' : 'PAY'}
               </button>
+              {!agreed && (
+                <p className="faint" style={{ fontSize: '0.78rem', marginTop: 8, lineHeight: 1.5 }}>
+                  Tick the box above to enable the PAY button.
+                </p>
+              )}
               <p className="faint" style={{ fontSize: '0.78rem', marginTop: 8, lineHeight: 1.5 }}>
                 After you request a deposit, pay with any UPI app. Your wallet receives the amount shown as credit.
               </p>
