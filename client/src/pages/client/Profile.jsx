@@ -8,7 +8,7 @@ export default function ProfilePage() {
   const { user, updateAvatar } = useAuth();
   const toast = useToast();
   const [todaySpent, setTodaySpent] = useState(null);
-  const [pw, setPw] = useState({ new_password: '', confirm: '' });
+  const [pw, setPw] = useState({ current_password: '', new_password: '', confirm: '' });
   const [busy, setBusy] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState('');
 
@@ -42,11 +42,15 @@ export default function ProfilePage() {
 
   const changePassword = async (e) => {
     e.preventDefault();
-    if (pw.new_password.length < 6) { toast('New password must be at least 6 characters.', 'error'); return; }
+    if (!pw.current_password) { toast('Enter your current password.', 'error'); return; }
+    if (pw.new_password.length < 8) { toast('New password must be at least 8 characters.', 'error'); return; }
     if (pw.new_password !== pw.confirm) { toast('Passwords do not match.', 'error'); return; }
     setBusy(true);
     try {
-      await api('/api/auth/password', { method: 'POST', body: { new_password: pw.new_password, confirm: pw.confirm } });
+      await api('/api/auth/password', {
+        method: 'POST',
+        body: { current_password: pw.current_password, new_password: pw.new_password, confirm: pw.confirm },
+      });
       toast('Password updated. Please sign in again.', 'success');
       // All sessions were invalidated server-side — force a fresh login.
       window.location.href = '/login';
@@ -123,18 +127,28 @@ export default function ProfilePage() {
         </div>
       </div>
 
-      {/* Password change — does NOT require the old password (account recovery
-          flow). scrypt-hashed server-side; all sessions are revoked so the user
-          signs in again with the new password. */}
+      {/* Password change — the CURRENT password is required, so a stolen
+          session cannot lock the owner out. scrypt-hashed server-side; all
+          sessions are revoked so the user signs in again. */}
       <div className="card" style={{ maxWidth: 560 }}>
         <h2 className="card-title"><Icon name="lock" size={16} stroke={2} /> Change password</h2>
         <form onSubmit={changePassword} className="stack">
+          <label className="field">
+            <span className="field-label">Current password</span>
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={pw.current_password}
+              onChange={(e) => setPw((s) => ({ ...s, current_password: e.target.value }))}
+              placeholder="Your password now"
+            />
+          </label>
           <label className="field">
             <span className="field-label">New password</span>
             <input
               type="password"
               autoComplete="new-password"
-              minLength={6}
+              minLength={8}
               value={pw.new_password}
               onChange={(e) => setPw((s) => ({ ...s, new_password: e.target.value }))}
               placeholder="At least 6 characters"

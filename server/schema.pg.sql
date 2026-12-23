@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
   user_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   ip         TEXT,
+  user_agent TEXT,
   expires_at BIGINT NOT NULL,
   created_at BIGINT NOT NULL
 );
@@ -259,6 +260,7 @@ CREATE TABLE IF NOT EXISTS security_logs (
   action     TEXT NOT NULL,              -- login|failed_login|logout|ban|unban|admin_credit|...
   ip         TEXT,
   detail     TEXT,                       -- optional audit context (reason, references)
+  ua         TEXT,
   created_at BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_sec_logs ON security_logs(created_at);

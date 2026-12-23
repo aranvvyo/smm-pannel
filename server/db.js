@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
-import { hashPassword } from './lib/passwords.js';
+import { hashPassword, verifyPassword } from './lib/passwords.js';
 import { createPgBridge } from './lib/pgSync.js';
 import { isUniqueViolation } from './lib/pgDialect.js';
 
@@ -57,6 +57,7 @@ export function getDb() {
   ensureDefaults();
   seedIfEmpty();
   cleanupDemoProviders();
+  enforceAccountSafety();
   return db;
 }
 
@@ -164,6 +165,10 @@ function ensureColumns() {
   // amounts — for events that require one. Additive only; existing
   // rows keep NULL and every pre-existing caller is unaffected.
   add('security_logs', 'detail', 'TEXT');
+  // Browser/user-agent string for admin sign-ins (Admin → Security).
+  add('security_logs', 'ua', 'TEXT');
+  // Device label for a live session, so the Security page can show what it is.
+  add('sessions', 'user_agent', 'TEXT');
 
   // Environment-managed SMM supplier flag (see lib/managedProvider.js).
   // Additive only — existing rows default to 0 (admin-managed), which is
@@ -258,6 +263,8 @@ function ensureColumnsPg() {
 
   add('withdrawals', 'tx_hash', 'TEXT');
   add('security_logs', 'detail', 'TEXT');
+  add('security_logs', 'ua', 'TEXT');
+  add('sessions', 'user_agent', 'TEXT');
   add('providers', 'env_managed', 'BIGINT NOT NULL DEFAULT 0');
 
   // INSTA SMM GATEWAY order id — unique, NULL for legacy manual deposits.
@@ -421,6 +428,43 @@ function ensureServiceIdNullable() {
 }
 
 // ---------------------------------------------------------------------------
+// Production account safety. Runs on every production boot:
+//  1) Admin emails refused by config.js (placeholder/test credentials) lose
+//     their session and are demoted + disabled. Their rows are kept as
+//     evidence — nothing is deleted.
+//  2) A demo account that still uses the published demo password is disabled.
+// Both cases are written to security_logs.
+// ---------------------------------------------------------------------------
+function enforceAccountSafety() {
+  if (process.env.NODE_ENV !== 'production') return;
+  const note = (userId, email, action, detail) => {
+    try {
+      db.prepare('INSERT INTO security_logs (user_id, email, action, ip, detail, created_at) VALUES (?,?,?,?,?,?)')
+        .run(userId || null, email || null, action, 'boot', detail, Date.now());
+    } catch { /* audit failure must not stop the boot */ }
+  };
+
+  for (const email of config.disabledPlaceholderAdmins || []) {
+    const u = db.prepare('SELECT id, email FROM users WHERE email=?').get(email);
+    if (!u) continue;
+    db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id);
+    db.prepare("UPDATE users SET role='client', status='banned' WHERE id=?").run(u.id);
+    note(u.id, u.email, 'admin_disabled_insecure_credentials',
+      'Placeholder/test admin credentials were refused in production; account disabled.');
+    console.warn(`[security] Admin account disabled (test credentials in production): ${u.email}`);
+  }
+
+  const demo = db.prepare("SELECT id, email, password_hash, status FROM users WHERE email='demo@instasmm.store'").get();
+  if (demo && demo.status !== 'banned' && verifyPassword('demo123', demo.password_hash)) {
+    db.prepare("UPDATE users SET status='banned' WHERE id=?").run(demo.id);
+    db.prepare('DELETE FROM sessions WHERE user_id=?').run(demo.id);
+    note(demo.id, demo.email, 'demo_account_disabled',
+      'The demo account still used the published default password and was disabled.');
+    console.warn('[security] Demo account demo@instasmm.store used the published password and was disabled.');
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Seeding — runs only when the users table is empty (first boot).
 // ---------------------------------------------------------------------------
 function seedIfEmpty() {
@@ -457,8 +501,13 @@ function seedIfEmpty() {
     `INSERT INTO users (email, password_hash, role, name, wallet_balance, total_spent_inr, status, no_profit, created_at)
      VALUES (?,?,?,?,?,?,?,?,?)`
   );
+  // The demo login (a KNOWN password) is a TEST fixture only. A production
+  // first boot must not create it: that would publish a working account.
+  const seedDemo = process.env.SMM_TEST === '1' || process.env.NODE_ENV !== 'production';
   const demoBalance = process.env.SMM_TEST === '1' ? 50000 : 0;
-  const demoId = Number(insDemo.run('demo@instasmm.store', hashPassword('demo123'), 'client', 'Demo User', demoBalance, 0, 'active', 0, now).lastInsertRowid);
+  const demoId = seedDemo
+    ? Number(insDemo.run('demo@instasmm.store', hashPassword('demo123'), 'client', 'Demo User', demoBalance, 0, 'active', 0, now).lastInsertRowid)
+    : null;
   const insCoupon = db.prepare(
     `INSERT INTO coupons (code, type, value, min_order_inr, starts_at, expires_at, active, usage_limit, used_count, created_at)
      VALUES (?,?,?,?,?,?,1,?,0,?)`
@@ -529,18 +578,22 @@ function seedIfEmpty() {
 
   // Welcome notification goes to the DEMO CLIENT's real row id — with
   // admin accounts seeded first, the demo client is no longer id 2.
-  db.prepare(
-    `INSERT INTO notifications (user_id, type, title, body, created_at)
-     VALUES (?, 'admin', 'Welcome to InstaSMM', 'Your account is ready. Top up your wallet and place your first order!', ?)`
-  ).run(demoId, now);
+  if (demoId !== null) {
+    db.prepare(
+      `INSERT INTO notifications (user_id, type, title, body, created_at)
+       VALUES (?, 'admin', 'Welcome to InstaSMM', 'Your account is ready. Top up your wallet and place your first order!', ?)`
+    ).run(demoId, now);
+  }
 
   console.log('[instasmm] Seed complete.');
   if (process.env.SMM_TEST === '1') {
     // Credentials are printed ONLY in the isolated test environment —
     // never to production logs.
     console.log('[instasmm]   Demo client : demo@instasmm.store / demo123');
-  } else {
+  } else if (seedDemo) {
     console.log('[instasmm]   Demo client : demo@instasmm.store (starts at ₹0.00 — no free credit)');
+  } else {
+    console.log('[instasmm]   Demo client: not created (production)');
   }
   console.log('[instasmm]   Admins      : see server/config.js');
   console.log('[instasmm]   Demo coupons: WELCOME10 (10%), SAVE100 (₹100 off)');

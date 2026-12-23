@@ -31,6 +31,15 @@ const KIND = {
   deny_inr_deposit: ['Deny INR deposit', 'var(--danger)'],
   dismiss_deposit: ['Dismiss deposit', 'var(--danger)'],
   update_settings: ['Update settings', 'var(--warn)'],
+  failed_admin_totp: ['Wrong 2FA code', 'var(--danger)'],
+  admin_login_rate_limited: ['Admin login rate limited', 'var(--warn)'],
+  admin_totp_misconfigured: ['Admin 2FA misconfigured', 'var(--danger)'],
+  admin_disabled_insecure_credentials: ['Unsafe admin disabled', 'var(--danger)'],
+  demo_account_disabled: ['Demo account disabled', 'var(--warn)'],
+  revoke_session: ['Session revoked', 'var(--warn)'],
+  revoke_all_sessions: ['All sessions revoked', 'var(--danger)'],
+  password_change: ['Password changed', 'var(--info)'],
+  failed_password_change: ['Failed password change', 'var(--danger)'],
 };
 
 export default function AdminLogs() {

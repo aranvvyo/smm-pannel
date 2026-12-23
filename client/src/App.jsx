@@ -52,6 +52,7 @@ import AdminDeposits from './pages/admin/Deposits.jsx';
 import AdminWithdraw from './pages/admin/Withdraw.jsx';
 import AdminTickets from './pages/admin/Tickets.jsx';
 import AdminLogs from './pages/admin/Logs.jsx';
+import AdminSecurity from './pages/admin/AdminSecurity.jsx';
 import AdminSettings from './pages/admin/Settings.jsx';
 import DiscordIntegration from './pages/admin/DiscordIntegration.jsx';
 import ScrapeCreatorsIntegration from './pages/admin/ScrapeCreatorsIntegration.jsx';
@@ -119,6 +120,7 @@ export default function App() {
           <Route path="/admin/withdrawals" element={<AdminWithdraw />} />
           <Route path="/admin/tickets" element={<AdminTickets />} />
           <Route path="/admin/logs" element={<AdminLogs />} />
+          <Route path="/admin/security" element={<AdminSecurity />} />
           <Route path="/admin/settings" element={<AdminSettings />} />
           <Route path="/admin/discord" element={<DiscordIntegration />} />
           <Route path="/admin/integrations/scrapecreators" element={<ScrapeCreatorsIntegration />} />

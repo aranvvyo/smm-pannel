@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   ip         TEXT,
+  user_agent TEXT,                       -- device/browser label for Admin -> Security
   expires_at INTEGER NOT NULL,
   created_at INTEGER NOT NULL
 );
@@ -225,6 +226,7 @@ CREATE TABLE IF NOT EXISTS security_logs (
   action     TEXT NOT NULL,              -- login|failed_login|logout|ban|unban|admin_credit|...
   ip         TEXT,
   detail     TEXT,                       -- optional audit context (reason, references)
+  ua         TEXT,                       -- browser/device for admin sign-ins
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_sec_logs ON security_logs(created_at);

@@ -3,7 +3,8 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import { existsSync } from 'node:fs';
 import { config } from './config.js';
-import { getDb } from './db.js';
+import { getDb, getSetting, setSetting } from './db.js';
+import { createHash } from 'node:crypto';
 import { startOrderTicker } from './lib/orderRouter.js';
 import { startProviderAutoSync } from './lib/providerAutoSync.js';
 import { setupPaymentSimulator, setupApironeMonitor } from './lib/apirone.js';
@@ -51,6 +52,7 @@ import { getBackupService } from './lib/dbBackupRuntime.js';
 import { startKeepAlive } from './lib/keepAlive.js';
 import { applySeo, readIndexHtml } from './lib/seoMeta.js';
 import adminWithdrawRoutes from './routes/admin.withdraw.js';
+import adminSecurityRoutes from './routes/admin.security.js';
 import adminSupplierQueueRoutes from './routes/admin.supplierQueue.js';
 import adminInrDepositRoutes from './routes/admin.inrDeposits.js';
 import adminDepositMaintenanceRoutes from './routes/admin.depositMaintenance.js';
@@ -74,6 +76,17 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  if (config.nodeEnv === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
+  }
+  next();
+});
+
+// Session-carrying responses must never be cached by a proxy or the browser.
+app.use(['/api/admin', '/api/auth'], (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
   next();
 });
 
@@ -161,6 +174,7 @@ app.use('/api/admin/settings', adminSettingsRoutes);
 app.use('/api/admin/backup', adminBackupRoutes);
 app.use('/api/admin/discord-logs', adminDiscordLogsRoutes);
 app.use('/api/admin/integrations/scrapecreators', adminIntegrationsRoutes);
+app.use('/api/admin/security', adminSecurityRoutes);
 app.use('/api/admin/withdrawals', adminWithdrawRoutes);
 app.use('/api/admin/supplier-queue', adminSupplierQueueRoutes);
 
@@ -197,6 +211,35 @@ app.use((err, req, res, next) => {
 
 // --- boot ---
 getDb(); // ensure schema + seed
+
+// Changing an admin password on the host must sign every admin out: the
+// fingerprint (a hash, never the password) is compared at each boot.
+try {
+  const fingerprint = createHash('sha256')
+    .update(Object.entries(config.admins).sort(([a], [b]) => a.localeCompare(b)).map(([e, p]) => `${e}:${p}`).join('|'))
+    .digest('hex').slice(0, 32);
+  const previous = getSetting('admin_credential_fingerprint');
+  if (previous && previous !== fingerprint) {
+    const info = getDb().prepare("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE role='admin')").run();
+    console.log(`[security] Admin credentials changed — ${Number(info?.changes ?? 0)} admin session(s) revoked.`);
+  }
+  if (!previous || previous !== fingerprint) setSetting('admin_credential_fingerprint', fingerprint);
+} catch (e) {
+  console.warn('[security] Admin credential fingerprint check skipped:', String(e?.message || '').slice(0, 160));
+}
+
+// Security posture at boot. Never prints a password — only the status.
+if (!Object.keys(config.admins).length) {
+  console.error('[security] No admin account is configured. Set ADMIN_EMAIL_1 / ADMIN_PASSWORD_1 in the host environment.');
+}
+if (config.disabledPlaceholderAdmins?.length) {
+  console.error(`[security] ${config.disabledPlaceholderAdmins.length} admin account(s) were refused because they used test/placeholder credentials: ${config.disabledPlaceholderAdmins.join(', ')}. Set a real email and a strong password.`);
+}
+if (config.adminTotpSecret) {
+  console.log('[security] Admin two-factor authentication is ON (TOTP).');
+} else {
+  console.log('[security] Admin two-factor authentication is OFF. Set ADMIN_TOTP_SECRET to turn it on.');
+}
 // ScrapeCreators key saved in the admin panel (encrypted) takes effect at boot,
 // before any Creator Studio request. Falls back to SCRAPECREATORS_API_KEY.
 try { applyStudioProviderRuntime(getDb()); }

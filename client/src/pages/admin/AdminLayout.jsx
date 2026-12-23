@@ -19,6 +19,7 @@ const NAV = [
   ['/admin/withdrawals', 'send', 'Withdraw'],
   ['/admin/tickets', 'support', 'Tickets'],
   ['/admin/logs', 'shield', 'Audit Logs'],
+  ['/admin/security', 'lock', 'Security'],
   ['/admin/settings', 'settings', 'Settings'],
   ['/admin/discord', 'bell', 'Discord'],
   ['/admin/integrations/scrapecreators', 'plug', 'Integrations'],

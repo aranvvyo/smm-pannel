@@ -38,8 +38,8 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
-  const adminLogin = async (email, password) => {
-    const data = await post('/api/admin/auth/login', { email, password });
+  const adminLogin = async (email, password, totp) => {
+    const data = await post('/api/admin/auth/login', { email, password, totp });
     setUser(data.user);
     return data.user;
   };

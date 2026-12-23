@@ -6,6 +6,7 @@ import {
   currentUser, requireAdmin, clientIp, rateLimitIp, logSecurity,
   startSession, logout, checkRateLimit, recordAttempt, clearAttempts,
 } from '../middleware/auth.js';
+import { verifyTotp, isValidTotpSecret } from '../lib/security.js';
 import { sendErr } from './_helpers.js';
 
 const r = Router();
@@ -19,33 +20,42 @@ function safeEqual(a, b) {
   return timingSafeEqual(ab, bb);
 }
 
+// A broad per-email bucket in addition to the per-address one: an attacker who
+// rotates IP addresses still cannot hammer one admin account.
+const EMAIL_WINDOW_MAX = 20;
+
 // POST /api/admin/auth/login — admin-only gateway. The credential list is the
 // hardcoded config — the DB can never elevate a client to an admin.
 r.post('/login', (req, res) => {
-  const { email, password } = req.body || {};
+  const { email, password, totp } = req.body || {};
   const ip = clientIp(req);
+  const ua = String(req.headers['user-agent'] || '').slice(0, 255);
   const clean = String(email || '').trim().toLowerCase();
 
   // Admin credentials are high-value: the same 5-attempts / 15-min
   // throttle as client login, keyed on the UNSPOOFABLE socket
   // address (X-Forwarded-For must never gate a security decision).
   const throttleKey = `adm:${clean}|${rateLimitIp(req)}`;
+  const emailKey = `adm-email:${clean}`;
 
   // Admin access is locked to the config list — a non-listed email
   // (including an existing CLIENT account) can never authenticate
   // here, and a client's DB password must never promote a row: the
   // DB role column can never widen privilege.
-  const listed = typeof config.admins[clean] === 'string';
+  const listed = Object.hasOwn(config.admins, clean);
   const db = getDb();
   const user = db.prepare('SELECT * FROM users WHERE email=?').get(clean);
 
+  const throttled = () => !checkRateLimit(throttleKey) || !checkRateLimit(emailKey, EMAIL_WINDOW_MAX);
+
   if (!listed) {
-    if (!checkRateLimit(throttleKey)) {
-      logSecurity(null, clean, 'admin_login_rate_limited', ip);
+    if (throttled()) {
+      logSecurity(null, clean, 'admin_login_rate_limited', ip, null, ua);
       return sendErr(res, 429, 'Too many attempts. Try again in a few minutes.');
     }
     recordAttempt(throttleKey);
-    logSecurity(user?.id || null, clean, 'failed_admin_login', ip);
+    recordAttempt(emailKey);
+    logSecurity(user?.id || null, clean, 'failed_admin_login', ip, null, ua);
     return sendErr(res, 403, 'Forbidden.');
   }
 
@@ -59,7 +69,39 @@ r.post('/login', (req, res) => {
   // full bucket answers 429 exactly as before.
   const passwordOk = safeEqual(password, config.admins[clean]);
 
-  if (passwordOk) {
+  if (!passwordOk) {
+    if (throttled()) {
+      logSecurity(null, clean, 'admin_login_rate_limited', ip, null, ua);
+      return sendErr(res, 429, 'Too many attempts. Try again in a few minutes.');
+    }
+    recordAttempt(throttleKey);
+    recordAttempt(emailKey);
+    logSecurity(user?.id || null, clean, 'failed_admin_login', ip, null, ua);
+    return sendErr(res, 401, 'Invalid admin credentials.');
+  }
+
+  // Optional second factor. Enabled only when a valid base-32 secret is set.
+  if (config.adminTotpSecret) {
+    if (!isValidTotpSecret(config.adminTotpSecret)) {
+      logSecurity(user?.id || null, clean, 'admin_totp_misconfigured', ip, null, ua);
+      return sendErr(res, 503, 'Two-factor authentication is misconfigured on the server.', 'totp_misconfigured');
+    }
+    if (!verifyTotp(config.adminTotpSecret, totp)) {
+      const missing = !String(totp || '').trim();
+      if (!throttled()) {
+        logSecurity(null, clean, 'admin_login_rate_limited', ip, null, ua);
+        return sendErr(res, 429, 'Too many attempts. Try again in a few minutes.');
+      }
+      recordAttempt(throttleKey);
+      recordAttempt(emailKey);
+      logSecurity(user?.id || null, clean, 'failed_admin_totp', ip, null, ua);
+      return missing
+        ? sendErr(res, 401, 'Enter the 6-digit code from your authenticator app.', 'totp_required')
+        : sendErr(res, 401, 'That authenticator code is not valid.', 'totp_invalid');
+    }
+  }
+
+  {
     let admin = user;
     if (!admin) {
       // First-ever login for a listed admin: create the account
@@ -72,27 +114,18 @@ r.post('/login', (req, res) => {
       admin = db.prepare('SELECT * FROM users WHERE id=?').get(Number(info.lastInsertRowid));
     }
     if (admin.status === 'banned') {
-      logSecurity(admin.id, admin.email, 'blocked_admin_login', ip);
+      logSecurity(admin.id, admin.email, 'blocked_admin_login', ip, null, ua);
       recordAttempt(throttleKey);
+      recordAttempt(emailKey);
       return sendErr(res, 401, 'Invalid admin credentials.');
     }
     clearAttempts(throttleKey);
+    clearAttempts(emailKey);
     db.prepare(`UPDATE users SET role='admin', last_login_at=? WHERE id=?`).run(Date.now(), admin.id);
-    logSecurity(admin.id, admin.email, 'admin_login', ip);
-    startSession(res, admin, ip);
+    logSecurity(admin.id, admin.email, 'admin_login', ip, null, ua);
+    startSession(res, admin, ip, ua);
     return res.json({ user: safe(admin) });
   }
-
-  // Wrong password for a listed admin — count the failure, and
-  // throttle once the bucket is full (the 6th failure within the
-  // 15-minute window answers 429 without recording again).
-  if (!checkRateLimit(throttleKey)) {
-    logSecurity(null, clean, 'admin_login_rate_limited', ip);
-    return sendErr(res, 429, 'Too many attempts. Try again in a few minutes.');
-  }
-  recordAttempt(throttleKey);
-  logSecurity(user?.id || null, clean, 'failed_admin_login', ip);
-  return sendErr(res, 401, 'Invalid admin credentials.');
 });
 
 // GET /api/admin/auth/me
@@ -103,7 +136,7 @@ r.post('/logout', (req, res) => {
   const token = req.cookies?.instasmm_session;
   if (token) {
     const u = currentUser(req);
-    if (u) logSecurity(u.id, u.email, 'admin_logout', clientIp(req));
+    if (u) logSecurity(u.id, u.email, 'admin_logout', clientIp(req), null, req.headers['user-agent']);
     logout(token);
   }
   res.clearCookie('instasmm_session', { path: '/' });

@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isPlaceholderAdmin } from './lib/security.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -16,13 +17,29 @@ function adminAccountsFromEnv() {
     [process.env.ADMIN_EMAIL_3, process.env.ADMIN_PASSWORD_3],
   ];
   const admins = {};
+  const disabled = [];
+  // Explicit NODE_ENV=production only: test suites leave it unset and must keep
+  // their fixture admins. A production host that forgets NODE_ENV=production
+  // still gets the boot warning from index.js, but is not the target case here.
+  const prod = process.env.NODE_ENV === 'production';
   for (const [email, password] of accounts) {
     if (email && password && String(email).includes('@')) {
-      admins[String(email).trim().toLowerCase()] = String(password);
+      const clean = String(email).trim().toLowerCase();
+      if (prod && isPlaceholderAdmin(clean, password)) {
+        disabled.push(clean);
+        continue;
+      }
+      admins[clean] = String(password);
     }
   }
-  return admins;
+  if (disabled.length) {
+    // Never print the password — only the email that was refused.
+    console.warn(`[security] Refused ${disabled.length} admin account(s) with placeholder/test credentials in production: ${disabled.join(', ')}`);
+  }
+  return { admins, disabled };
 }
+
+const adminConfig = adminAccountsFromEnv();
 
 // ---------------------------------------------------------------------------
 // Server configuration. Admin credentials are immutable by design — they can
@@ -36,6 +53,9 @@ export const config = {
   // Where the compiled React SPA lives (produced by `npm run build`)
   clientDir: path.resolve(__dirname, '..', 'client', 'dist'),
   dbFile: process.env.DB_FILE || path.resolve(__dirname, '..', 'data', 'instasmm.db'),
+  // Optional optional admin 2FA: a base-32 TOTP secret (authenticator app).
+  // When set, every admin sign-in also needs the current 6-digit code.
+  adminTotpSecret: String(process.env.ADMIN_TOTP_SECRET || '').replace(/\s+/g, ''),
   sessionSecret: process.env.SESSION_SECRET || 'instasmm-local-dev-secret-change-me',
   sessionTtlMs: parseInt(process.env.SESSION_TTL_MS || String(1000 * 60 * 60 * 24 * 30), 10), // ~30 days persistent
 
@@ -55,7 +75,9 @@ export const config = {
   // Emails on this list are Admins; every other email is a Client. When no
   // accounts are configured the instance boots with NO admins (secure default);
   // you must set these in your shell (local) or Render's environment.
-  admins: adminAccountsFromEnv(),
+  admins: adminConfig.admins,
+  // Emails refused at boot because they used test/placeholder credentials.
+  disabledPlaceholderAdmins: adminConfig.disabled,
 
   // Default settings merged on first boot (admin can tweak via settings table)
   defaultSettings: {

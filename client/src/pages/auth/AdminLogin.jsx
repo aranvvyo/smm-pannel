@@ -12,6 +12,8 @@ export default function AdminLogin() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
+  const [totp, setTotp] = useState('');
+  const [needTotp, setNeedTotp] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -20,11 +22,16 @@ export default function AdminLogin() {
     setErr('');
     setBusy(true);
     try {
-      await adminLogin(email, password);
+      await adminLogin(email, password, needTotp ? totp : undefined);
       toast('Welcome back, Admin.', 'success');
       nav('/admin');
     } catch (x) {
       setErr(x.message);
+      // The server asks for the second factor after a correct password.
+      if (x.code === 'totp_required' || x.code === 'totp_invalid') {
+        setNeedTotp(true);
+        setTotp('');
+      }
     } finally {
       setBusy(false);
     }
@@ -50,6 +57,18 @@ export default function AdminLogin() {
             <Icon name={showPw ? 'eyeOff' : 'eye'} size={17} stroke={1.8} />
           </button>
         </div>
+
+        {needTotp && (
+          <>
+            <label className="label">Authenticator code</label>
+            <input className="input" type="text" inputMode="numeric" autoComplete="one-time-code"
+              maxLength={6} value={totp} onChange={(e) => setTotp(e.target.value.replace(/[^0-9]/g, ''))}
+              placeholder="6-digit code" aria-label="Authenticator code" />
+            <p className="muted" style={{ fontSize: '0.8rem', marginTop: 4 }}>
+              Open your authenticator app and enter the current 6-digit code.
+            </p>
+          </>
+        )}
 
         {err && <div className="field-error"><Icon name="alert" size={15} /> {err}</div>}
 

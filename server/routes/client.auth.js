@@ -5,6 +5,8 @@ import {
   startSession, logout, requireAuth, roleForEmail,
   clientIp, rateLimitIp, logSecurity, currentUser, checkRateLimit, recordAttempt, clearAttempts,
 } from '../middleware/auth.js';
+
+const uaOf = (req) => String(req.headers['user-agent'] || '').slice(0, 255);
 import { notify } from '../lib/notifier.js';
 import { ah, sendErr } from './_helpers.js';
 
@@ -26,7 +28,7 @@ function tryLogin(req, res, treatAsAdmin) {
 
   if (!user || !verifyPassword(password, user.password_hash)) {
     recordAttempt(key);
-    logSecurity(user?.id || null, email, 'failed_login', ip);
+    logSecurity(user?.id || null, email, 'failed_login', ip, null, uaOf(req));
     return sendErr(res, 401, 'Invalid email or password.');
   }
 
@@ -48,8 +50,8 @@ function tryLogin(req, res, treatAsAdmin) {
   clearAttempts(key);
   // Keep role in sync with config — the DB column can never widen privilege.
   db.prepare('UPDATE users SET role=?, last_login_at=? WHERE id=?').run(effectiveRole, Date.now(), user.id);
-  logSecurity(user.id, user.email, 'login', ip);
-  startSession(res, user, ip);
+  logSecurity(user.id, user.email, 'login', ip, null, uaOf(req));
+  startSession(res, user, ip, uaOf(req));
   return res.json({ user: publicUser(user, effectiveRole) });
 }
 
@@ -94,10 +96,10 @@ r.post('/register', (req, res) => {
   ).run(cleanEmail, hashPassword(password), 'client', name || null, now);
   const user = db.prepare('SELECT * FROM users WHERE id=?').get(Number(info.lastInsertRowid));
 
-  logSecurity(user.id, user.email, 'register', clientIp(req));
+  logSecurity(user.id, user.email, 'register', clientIp(req), null, uaOf(req));
   notify(user.id, 'admin', 'Welcome to InstaSMM', 'Your account is ready. Top up your wallet and place your first order!');
   // The session row records the REAL client address — never a literal.
-  startSession(res, user, clientIp(req));
+  startSession(res, user, clientIp(req), uaOf(req));
   return res.json({ user: publicUser(user, 'client') });
 });
 
@@ -112,7 +114,7 @@ r.post('/logout', (req, res) => {
     // deletion currentUser() can no longer see the session.
     const user = currentUser(req);
     logout(token);
-    if (user) logSecurity(user.id, user.email, 'logout', clientIp(req));
+    if (user) logSecurity(user.id, user.email, 'logout', clientIp(req), null, uaOf(req));
   }
   res.clearCookie('instasmm_session', { path: '/' });
   return res.json({ ok: true });
@@ -134,23 +136,30 @@ r.post('/avatar', requireAuth, (req, res) => {
   return res.json({ user: publicUser({ ...req.user, avatar }, req.user.role) });
 });
 
-// POST /api/auth/password — change password WITHOUT the old one (account
-// recovery flow). New password is scrypt-hashed (never stored plain) and ALL
+// POST /api/auth/password — change password. The CURRENT password is required:
+// a stolen session cookie alone must never be enough to take an account over
+// permanently. New password is scrypt-hashed (never stored plain) and ALL
 // existing sessions are revoked so the user signs in again with the new one.
 r.post('/password', requireAuth, (req, res) => {
-  const { new_password, confirm } = req.body || {};
-  if (!new_password || String(new_password).length < 6) {
-    return sendErr(res, 400, 'New password must be at least 6 characters.');
+  const { current_password, new_password, confirm } = req.body || {};
+  if (!new_password || String(new_password).length < 8) {
+    return sendErr(res, 400, 'New password must be at least 8 characters.');
   }
   if (new_password !== confirm) {
     return sendErr(res, 400, 'Passwords do not match.');
+  }
+  // Admin rows created from config carry an empty hash — their sign-in is the
+  // config password, so there is nothing to compare here.
+  if (req.user.password_hash && !verifyPassword(String(current_password || ''), req.user.password_hash)) {
+    logSecurity(req.user.id, req.user.email, 'failed_password_change', clientIp(req), null, uaOf(req));
+    return sendErr(res, 401, 'Your current password is not correct.', 'bad_current_password');
   }
   const db = getDb();
   const newHash = hashPassword(String(new_password));
   db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(newHash, req.user.id);
   // Invalidate every session for this account (including this one).
   db.prepare('DELETE FROM sessions WHERE user_id=?').run(req.user.id);
-  logSecurity(req.user.id, req.user.email, 'password_change', clientIp(req));
+  logSecurity(req.user.id, req.user.email, 'password_change', clientIp(req), null, uaOf(req));
   notify(req.user.id, 'account', 'Password Changed',
     'Your password was updated. Please sign in again with your new password.');
   res.clearCookie('instasmm_session', { path: '/' });
