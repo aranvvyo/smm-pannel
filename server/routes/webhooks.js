@@ -48,7 +48,13 @@ function expressRaw() {
 r.post('/apirone', ah(async (req, res) => {
   const creds = apironeCreds();
   const headerToken = req.headers['x-apirone-token'] || req.headers['authorization']?.replace(/^bearer\s+/i, '');
-  if (creds.webhook_token && !sameToken(headerToken, creds.webhook_token)) {
+  // The callback token is MANDATORY. With no token configured the route refuses
+  // every call before any database write, so an unsigned body can never reach
+  // the database. Apirone retries later once the token is set.
+  if (!creds.webhook_token) {
+    return res.status(503).type('text/plain').send('webhook not configured');
+  }
+  if (!sameToken(headerToken, creds.webhook_token)) {
     logSecurity(null, null, 'apirone_webhook_bad_token', req.ip);
     return res.status(401).send('bad token');
   }

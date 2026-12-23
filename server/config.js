@@ -8,6 +8,23 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const port = parseInt(process.env.PORT || '3000', 10);
 
+// A session secret with a known value can be used to forge a session cookie.
+// In production the server refuses to boot with an empty value or the
+// development default — a misconfigured host fails loudly instead of quietly
+// running with a public secret.
+if (process.env.NODE_ENV === 'production') {
+  const secret = String(process.env.SESSION_SECRET || '').trim();
+  if (!secret || secret === 'instasmm-local-dev-secret-change-me') {
+    throw new Error(
+      '[security] Refusing to start: SESSION_SECRET is missing or still the development default. ' +
+      'Set a random SESSION_SECRET (at least 32 characters) in the host environment.'
+    );
+  }
+  if (secret.length < 32) {
+    console.warn('[security] SESSION_SECRET is shorter than 32 characters. Use a longer random value.');
+  }
+}
+
 // Admin credentials are read from the environment (never hardcoded in this
 // file or committed to git). An account is only enabled when BOTH its email and
 // password are set. Emails are normalized to lowercase to match login handling.
@@ -30,12 +47,18 @@ function adminAccountsFromEnv() {
         disabled.push(clean);
         continue;
       }
+      // Admin credentials are high-value: a password under 12 characters is
+      // refused in production, the same way a placeholder one is.
+      if (prod && String(password).length < 12) {
+        disabled.push(clean);
+        continue;
+      }
       admins[clean] = String(password);
     }
   }
   if (disabled.length) {
     // Never print the password — only the email that was refused.
-    console.warn(`[security] Refused ${disabled.length} admin account(s) with placeholder/test credentials in production: ${disabled.join(', ')}`);
+    console.warn(`[security] Refused ${disabled.length} admin account(s) with a placeholder/test password or fewer than 12 characters in production: ${disabled.join(', ')}`);
   }
   return { admins, disabled };
 }

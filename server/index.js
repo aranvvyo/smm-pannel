@@ -69,10 +69,30 @@ app.get('/healthz', (_req, res) => res.type('text/plain').set('Cache-Control', '
 app.disable('x-powered-by');
 
 // Baseline security headers (dependency-free, applied to every
-// response including static assets). A strict CSP is intentionally
-// NOT set here — the UI uses inline styles throughout and a safe
-// policy needs browser testing; revisit in a hardening pass.
+// response including static assets).
+//
+// The Content-Security-Policy below starts in REPORT-ONLY mode: the browser
+// reports violations in its console but blocks nothing, so the site cannot
+// break. Review the reports, then switch the header name to
+// `Content-Security-Policy` to enforce it. Inline styles and the two inline
+// scripts in client/index.html need 'unsafe-inline' until they are moved out.
+const CSP_REPORT_ONLY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://www.googleadservices.com https://googleads.g.doubleclick.net",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob: https:",
+  "connect-src 'self' https://www.google-analytics.com https://*.google-analytics.com https://www.googletagmanager.com https://googleads.g.doubleclick.net",
+  "frame-src https://www.googletagmanager.com https://td.doubleclick.net",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
 app.use((req, res, next) => {
+  res.setHeader('Content-Security-Policy-Report-Only', CSP_REPORT_ONLY);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'same-origin');

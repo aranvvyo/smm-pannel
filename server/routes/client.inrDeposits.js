@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { getDb } from '../db.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, takeLimit } from '../middleware/auth.js';
 import { createInrDeposit, claimInrDeposit, toClientView } from '../lib/inrDeposits.js';
 import { verifyDepositOnce } from '../lib/inrVerification.js';
 import { ah, sendErr } from './_helpers.js';
@@ -31,6 +31,10 @@ r.use(requireAuth);
 // inclusive total. The operator issues the real UPI invoice (VCGetaway
 // dashboard) out of band until an official API is documented.
 r.post('/', ah(async (req, res) => {
+  // Deposit creation reaches the payment gateway: cap requests per customer.
+  if (!takeLimit(`deposit-inr:${req.user.id}`, 30, 10 * 60 * 1000)) {
+    return sendErr(res, 429, 'Too many deposit requests. Try again in a few minutes.');
+  }
   const blocked = inrMaintenance(res);
   if (blocked) return blocked;
   const invoiceRef = String(req.body?.invoice_ref || '').trim().slice(0, 200) || null;

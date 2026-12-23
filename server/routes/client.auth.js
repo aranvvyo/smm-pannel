@@ -3,7 +3,7 @@ import { getDb } from '../db.js';
 import { hashPassword, verifyPassword, isValidEmail } from '../lib/passwords.js';
 import {
   startSession, logout, requireAuth, roleForEmail,
-  clientIp, rateLimitIp, logSecurity, currentUser, checkRateLimit, recordAttempt, clearAttempts,
+  clientIp, rateLimitIp, logSecurity, currentUser, checkRateLimit, recordAttempt, clearAttempts, takeLimit,
 } from '../middleware/auth.js';
 
 const uaOf = (req) => String(req.headers['user-agent'] || '').slice(0, 255);
@@ -74,6 +74,11 @@ const AVATAR_IDS = ['boy-1', 'boy-2', 'boy-3', 'boy-4', 'girl-1'];
 
 // POST /api/auth/register
 r.post('/register', (req, res) => {
+  // Signup is unauthenticated: cap new accounts per address per window so a
+  // script cannot mass-create accounts. The key is the real client address.
+  if (!takeLimit(`register:${rateLimitIp(req)}`, 10, 10 * 60 * 1000)) {
+    return sendErr(res, 429, 'Too many sign-up attempts. Try again in a few minutes.');
+  }
   const { email, password, confirm, terms, name } = req.body || {};
   if (!terms) return sendErr(res, 400, 'You must accept the Terms & Conditions.');
   if (!isValidEmail(email)) return sendErr(res, 400, 'Please enter a valid email address.');
@@ -141,6 +146,10 @@ r.post('/avatar', requireAuth, (req, res) => {
 // permanently. New password is scrypt-hashed (never stored plain) and ALL
 // existing sessions are revoked so the user signs in again with the new one.
 r.post('/password', requireAuth, (req, res) => {
+  // A logged-in session guessing the current password is throttled per account.
+  if (!takeLimit(`password-change:${req.user.id}`, 10, 15 * 60 * 1000)) {
+    return sendErr(res, 429, 'Too many attempts. Try again in a few minutes.');
+  }
   const { current_password, new_password, confirm } = req.body || {};
   if (!new_password || String(new_password).length < 8) {
     return sendErr(res, 400, 'New password must be at least 8 characters.');

@@ -158,11 +158,37 @@ export function clientIp(req) {
     || 'unknown';
 }
 
-// Unspoofable client address for SECURITY decisions (login
-// throttling). X-Forwarded-For is attacker-controlled and may
-// only ever feed audit logs — never a rate-limit key.
+// Client address for SECURITY decisions (rate limiting). Behind a proxy the
+// socket address is the proxy, so every customer would share one bucket; the
+// first X-Forwarded-For hop is used ONLY when the operator sets
+// ADMIN_TRUST_PROXY_HEADERS=1 (the same switch the admin allowlist uses).
+// Otherwise the header stays attacker-controlled and is never a limit key.
 export function rateLimitIp(req) {
-  return req.socket?.remoteAddress || 'unknown';
+  if (config.trustProxyHeaders) {
+    const first = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
+    if (first) return normalizeIp(first) || first;
+  }
+  return normalizeIp(req.socket?.remoteAddress) || req.socket?.remoteAddress || 'unknown';
+}
+
+// In-memory sliding-window limiter for signup, password change and deposit
+// creation. Per process, like the login throttle: a flood guard, not a durable
+// security boundary. Returns false when the key is over its allowance.
+const limitBuckets = new Map();
+const LIMIT_MAX_KEYS = 5000;
+export function takeLimit(key, max, windowMs) {
+  const now = Date.now();
+  const recent = (limitBuckets.get(key) || []).filter((t) => now - t < windowMs);
+  if (recent.length >= max) { limitBuckets.set(key, recent); return false; }
+  recent.push(now);
+  limitBuckets.set(key, recent);
+  if (limitBuckets.size > LIMIT_MAX_KEYS) {
+    for (const [k, v] of limitBuckets) {
+      if (!v.length || now - v[v.length - 1] > windowMs) limitBuckets.delete(k);
+      if (limitBuckets.size <= LIMIT_MAX_KEYS) break;
+    }
+  }
+  return true;
 }
 
 // `detail` (optional) carries audit context — the stated reason,

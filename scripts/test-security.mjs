@@ -12,7 +12,7 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -179,6 +179,7 @@ await t('production refuses placeholder admin credentials', () => {
       ...process.env,
       NODE_ENV: 'production',
       DOTENV_CONFIG_PATH: '/dev/null',
+      SESSION_SECRET: 'production-test-session-secret-0123456789',
       ADMIN_EMAIL_1: 'admin@example.test',
       ADMIN_PASSWORD_1: 'test-password-only',
       ADMIN_EMAIL_2: '',
@@ -189,6 +190,61 @@ await t('production refuses placeholder admin credentials', () => {
   const res = JSON.parse(out.trim().split('\n').pop());
   assert.deepEqual(res.admins, []);
   assert.deepEqual(res.disabled, ['admin@example.test']);
+});
+
+await t('production refuses a short admin password', () => {
+  const out = execFileSync(process.execPath, ['-e', `
+    import('./server/config.js').then(({ config }) => {
+      console.log(JSON.stringify({ admins: Object.keys(config.admins), disabled: config.disabledPlaceholderAdmins }));
+    });
+  `], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      NODE_ENV: 'production',
+      DOTENV_CONFIG_PATH: '/dev/null',
+      SESSION_SECRET: 'production-test-session-secret-0123456789',
+      ADMIN_EMAIL_1: 'shortpass@instasmm.store',
+      ADMIN_PASSWORD_1: 'short-pass',
+      ADMIN_EMAIL_2: '',
+      ADMIN_PASSWORD_2: '',
+    },
+    encoding: 'utf8',
+  });
+  const res = JSON.parse(out.trim().split('\n').pop());
+  assert.deepEqual(res.admins, []);
+  assert.deepEqual(res.disabled, ['shortpass@instasmm.store']);
+});
+
+await t('production refuses to boot without a real SESSION_SECRET', () => {
+  const env = {
+    ...process.env,
+    NODE_ENV: 'production',
+    DOTENV_CONFIG_PATH: '/dev/null',
+    SESSION_SECRET: '',
+    ADMIN_EMAIL_1: 'owner@instasmm.store',
+    ADMIN_PASSWORD_1: 'Str0ng-Pass-123!',
+  };
+  assert.throws(
+    () => execFileSync(process.execPath, ['-e', "import('./server/config.js')"], { cwd: ROOT, env, stdio: 'pipe' }),
+    (e) => /SESSION_SECRET/.test(String(e.stderr || '')),
+    'the boot error names SESSION_SECRET'
+  );
+});
+
+await t('every admin router is wired to requireAdmin', () => {
+  const routesDir = path.join(ROOT, 'server/routes');
+  const files = readdirSync(routesDir).filter((f) => /^admin\..*\.js$/.test(f));
+  assert.ok(files.length >= 20, `found ${files.length} admin routers`);
+  const missing = files.filter((f) => !/requireAdmin/.test(readFileSync(path.join(routesDir, f), 'utf8')));
+  assert.deepEqual(missing, [], 'admin routers without requireAdmin');
+});
+
+await t('client data routers filter every row by the signed-in user', () => {
+  for (const f of ['client.orders.js', 'client.wallet.js', 'client.tickets.js', 'client.notifications.js', 'client.inrDeposits.js']) {
+    const src = readFileSync(path.join(ROOT, 'server/routes', f), 'utf8');
+    assert.match(src, /user_id\s*=\s*\?/, `${f} must filter by user_id`);
+  }
 });
 
 await t('requireAdmin rejects a DB admin who is not in the config list', () => {

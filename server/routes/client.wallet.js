@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { getDb, getExchangeRate, getSetting } from '../db.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, takeLimit } from '../middleware/auth.js';
 import { config } from '../config.js';
 import { usdToInr, inrToUsd, fmtUsd } from '../lib/money.js';
 import { createCryptoInvoice, isApironeConfigured } from '../lib/apirone.js';
@@ -83,6 +83,10 @@ r.get('/cryptos', requireAuth, (req, res) => {
 
 // POST /api/deposits — create a crypto deposit invoice (USD amount).
 r.post('/deposits', requireAuth, ah(async (req, res) => {
+  // Deposit creation calls the payment gateway: cap invoices per customer.
+  if (!takeLimit(`deposit-crypto:${req.user.id}`, 15, 10 * 60 * 1000)) {
+    return sendErr(res, 429, 'Too many deposit requests. Try again in a few minutes.');
+  }
   // Maintenance gate: no new crypto invoice (and no provider call) while paused.
   // Webhooks and reconciliation of existing invoices are not affected.
   try { assertDepositsOpen('crypto'); }
