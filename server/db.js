@@ -40,9 +40,12 @@ export function getDb() {
       throw new Error(`PostgreSQL database initialization failed: ${err.message}. DATABASE_URL is set, so SQLite fallback is disabled. Fix the database connection and restart.`);
     }
   } else {
-    // ── SQLite (default, zero-dependency, ONLY in development) ──
+    // ── SQLite (default, zero-dependency) ──
+    // A missing DATABASE_URL in production is a configuration warning, not a
+    // crash: the SQLite file may hold live customer data, and refusing to
+    // start would take the whole panel down. PostgreSQL is still recommended.
     if (process.env.NODE_ENV === 'production') {
-      throw new Error('DATABASE_URL is not set in production. PostgreSQL is required. Set DATABASE_URL to a valid postgresql:// connection string.');
+      console.warn(`[instasmm] DATABASE_URL is not set. Using the SQLite file ${config.dbFile}. Keep this folder on persistent storage, and set DATABASE_URL (postgresql://) when you can.`);
     }
     mkdirSync(path.dirname(config.dbFile), { recursive: true });
     db = new DatabaseSync(config.dbFile);
@@ -60,6 +63,17 @@ export function getDb() {
   cleanupDemoProviders();
   enforceAccountSafety();
   return db;
+}
+
+// Cheap liveness/readiness probe: does the database answer one query?
+// Never throws — the HTTP layer turns a false into a 503.
+export function checkDbHealth() {
+  try {
+    const row = getDb().prepare('SELECT 1 AS ok').get();
+    return { ok: Number(row?.ok) === 1, message: '' };
+  } catch (err) {
+    return { ok: false, message: String(err?.message || 'database unavailable').slice(0, 200) };
+  }
 }
 
 // ---------------------------------------------------------------------------

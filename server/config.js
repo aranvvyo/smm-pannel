@@ -1,29 +1,70 @@
 import 'dotenv/config';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { randomBytes } from 'node:crypto';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { isPlaceholderAdmin } from './lib/security.js';
 import { parseAllowlist } from './lib/ipGuard.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(__dirname, '..');
 
 const port = parseInt(process.env.PORT || '3000', 10);
 
-// A session secret with a known value can be used to forge a session cookie.
-// In production the server refuses to boot with an empty value or the
-// development default — a misconfigured host fails loudly instead of quietly
-// running with a public secret.
-if (process.env.NODE_ENV === 'production') {
-  const secret = String(process.env.SESSION_SECRET || '').trim();
-  if (!secret || secret === 'instasmm-local-dev-secret-change-me') {
-    throw new Error(
-      '[security] Refusing to start: SESSION_SECRET is missing or still the development default. ' +
-      'Set a random SESSION_SECRET (at least 32 characters) in the host environment.'
-    );
+// The development default secret is public. A cookie signed with it can be
+// forged, so it is never used in production.
+const DEV_DEFAULT_SECRET = 'instasmm-local-dev-secret-change-me';
+const sessionSecretFile = process.env.SESSION_SECRET_FILE
+  ? path.resolve(process.env.SESSION_SECRET_FILE)
+  : path.resolve(__dirname, '..', 'data', 'session-secret.key');
+
+// Session signing secret, resolved in this order:
+//   1. SESSION_SECRET from the environment (when it is not the dev default)
+//   2. the saved secret file (data/session-secret.key)
+//   3. a new random secret, saved to that file with mode 600
+// A random secret is as safe as a configured one. Only a missing value or the
+// public default is unsafe — and that must NOT stop the server: a boot crash
+// takes the whole panel down for every customer. It is fixed and logged here.
+function resolveSessionSecret() {
+  const isProd = process.env.NODE_ENV === 'production';
+  const fromEnv = String(process.env.SESSION_SECRET || '').trim();
+  if (fromEnv && fromEnv !== DEV_DEFAULT_SECRET) {
+    if (fromEnv.length < 32) {
+      console.warn('[security] SESSION_SECRET is shorter than 32 characters. Use a longer random value.');
+    }
+    return fromEnv;
   }
-  if (secret.length < 32) {
-    console.warn('[security] SESSION_SECRET is shorter than 32 characters. Use a longer random value.');
+  if (!isProd) {
+    if (fromEnv) return fromEnv;
+    return DEV_DEFAULT_SECRET;
+  }
+  if (fromEnv === DEV_DEFAULT_SECRET) {
+    console.warn('[security] SESSION_SECRET is the public development default and is ignored. The server uses a saved random secret instead.');
+  } else {
+    console.warn('[security] SESSION_SECRET is not set. The server uses a saved random secret instead of stopping.');
+  }
+  try {
+    if (existsSync(sessionSecretFile)) {
+      const saved = readFileSync(sessionSecretFile, 'utf8').trim();
+      if (saved.length >= 32 && saved !== DEV_DEFAULT_SECRET) {
+        console.log(`[security] Session secret loaded from ${path.relative(rootDir, sessionSecretFile)}.`);
+        return saved;
+      }
+    }
+    const generated = randomBytes(48).toString('hex');
+    mkdirSync(path.dirname(sessionSecretFile), { recursive: true });
+    writeFileSync(sessionSecretFile, generated + '\n', { mode: 0o600 });
+    try { chmodSync(sessionSecretFile, 0o600); } catch { /* best effort on odd filesystems */ }
+    console.warn(`[security] Generated a random session secret and saved it to ${path.relative(rootDir, sessionSecretFile)} (mode 600). Keep this file: deleting it signs every user out. To manage the secret yourself, set SESSION_SECRET (32+ characters) in the host environment.`);
+    return generated;
+  } catch (err) {
+    console.error('[security] Could not read or write the session secret file:', String(err?.message || '').slice(0, 160));
+    console.warn('[security] This run uses a random in-memory secret. Set SESSION_SECRET (32+ characters) in the host environment so sessions survive a restart.');
+    return randomBytes(48).toString('hex');
   }
 }
+
+const sessionSecret = resolveSessionSecret();
 
 // Admin credentials are read from the environment (never hardcoded in this
 // file or committed to git). An account is only enabled when BOTH its email and
@@ -73,14 +114,15 @@ export const config = {
   nodeEnv: process.env.NODE_ENV || 'production',
   port,
   // Root of the project
-  rootDir: path.resolve(__dirname, '..'),
+  rootDir,
   // Where the compiled React SPA lives (produced by `npm run build`)
   clientDir: path.resolve(__dirname, '..', 'client', 'dist'),
   dbFile: process.env.DB_FILE || path.resolve(__dirname, '..', 'data', 'instasmm.db'),
   // Optional optional admin 2FA: a base-32 TOTP secret (authenticator app).
   // When set, every admin sign-in also needs the current 6-digit code.
   adminTotpSecret: String(process.env.ADMIN_TOTP_SECRET || '').replace(/\s+/g, ''),
-  sessionSecret: process.env.SESSION_SECRET || 'instasmm-local-dev-secret-change-me',
+  sessionSecret,
+  sessionSecretFile,
   sessionTtlMs: parseInt(process.env.SESSION_TTL_MS || String(1000 * 60 * 60 * 24 * 30), 10), // ~30 days persistent
   // Admin sessions are short: 12 hours by default. A stolen admin cookie dies
   // quickly, and the owner signs in again with 2FA.

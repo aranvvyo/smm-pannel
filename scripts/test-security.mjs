@@ -12,7 +12,7 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -216,20 +216,64 @@ await t('production refuses a short admin password', () => {
   assert.deepEqual(res.disabled, ['shortpass@instasmm.store']);
 });
 
-await t('production refuses to boot without a real SESSION_SECRET', () => {
-  const env = {
-    ...process.env,
-    NODE_ENV: 'production',
-    DOTENV_CONFIG_PATH: '/dev/null',
-    SESSION_SECRET: '',
-    ADMIN_EMAIL_1: 'owner@instasmm.store',
-    ADMIN_PASSWORD_1: 'Str0ng-Pass-123!',
-  };
-  assert.throws(
-    () => execFileSync(process.execPath, ['-e', "import('./server/config.js')"], { cwd: ROOT, env, stdio: 'pipe' }),
-    (e) => /SESSION_SECRET/.test(String(e.stderr || '')),
-    'the boot error names SESSION_SECRET'
-  );
+await t('production boots without SESSION_SECRET using one saved random secret (stable across restarts)', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'instasmm-secret-'));
+  const secretFile = path.join(dir, 'session-secret.key');
+  try {
+    const env = {
+      ...process.env,
+      NODE_ENV: 'production',
+      DOTENV_CONFIG_PATH: '/dev/null',
+      SESSION_SECRET: '',
+      SESSION_SECRET_FILE: secretFile,
+      ADMIN_EMAIL_1: 'owner@instasmm.store',
+      ADMIN_PASSWORD_1: 'Str0ng-Pass-123!',
+    };
+    const readSecret = () => JSON.parse(execFileSync(process.execPath, ['-e', `
+      import('./server/config.js').then(({ config }) => {
+        console.log(JSON.stringify({ secret: config.sessionSecret }));
+      });
+    `], { cwd: ROOT, env, encoding: 'utf8' }).trim().split('\n').pop()).secret;
+
+    const first = readSecret();
+    assert.ok(first.length >= 32, 'generated secret is long');
+    assert.notEqual(first, 'instasmm-local-dev-secret-change-me', 'never the dev default');
+    assert.ok(existsSync(secretFile), 'secret file is saved');
+    assert.equal(statSync(secretFile).mode & 0o777, 0o600, 'secret file is owner-only');
+    const second = readSecret();
+    assert.equal(second, first, 'a restart reuses the saved secret, so sessions stay valid');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+await t('production ignores the public dev default SESSION_SECRET', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'instasmm-secret-'));
+  const secretFile = path.join(dir, 'session-secret.key');
+  try {
+    const out = execFileSync(process.execPath, ['-e', `
+      import('./server/config.js').then(({ config }) => {
+        console.log(JSON.stringify({ secret: config.sessionSecret }));
+      });
+    `], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        NODE_ENV: 'production',
+        DOTENV_CONFIG_PATH: '/dev/null',
+        SESSION_SECRET: 'instasmm-local-dev-secret-change-me',
+        SESSION_SECRET_FILE: secretFile,
+        ADMIN_EMAIL_1: 'owner@instasmm.store',
+        ADMIN_PASSWORD_1: 'Str0ng-Pass-123!',
+      },
+    });
+    const secret = JSON.parse(out.trim().split('\n').pop()).secret;
+    assert.notEqual(secret, 'instasmm-local-dev-secret-change-me', 'the public default is never used in production');
+    assert.ok(secret.length >= 32);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 await t('every admin router is wired to requireAdmin', () => {

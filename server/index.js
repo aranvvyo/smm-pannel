@@ -3,7 +3,7 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import { existsSync } from 'node:fs';
 import { config } from './config.js';
-import { getDb, getSetting, setSetting } from './db.js';
+import { getDb, getSetting, setSetting, checkDbHealth } from './db.js';
 import { createHash } from 'node:crypto';
 import { startOrderTicker } from './lib/orderRouter.js';
 import { startProviderAutoSync } from './lib/providerAutoSync.js';
@@ -49,6 +49,7 @@ import { applyRuntime as applyStudioProviderRuntime } from './lib/studioProvider
 import { setSecurityListener } from './middleware/auth.js';
 import { onSecurityEvent, startDiscordWorker, encryptStoredTokenIfPlain } from './lib/discordLogs.js';
 import { getBackupService } from './lib/dbBackupRuntime.js';
+import { installStartupGuard } from './lib/startupGuard.js';
 import { startKeepAlive } from './lib/keepAlive.js';
 import { applySeo, readIndexHtml } from './lib/seoMeta.js';
 import adminWithdrawRoutes from './routes/admin.withdraw.js';
@@ -65,7 +66,19 @@ import autoInrWebhook from './routes/autoInr.js';
 import { initializeAutoInr, startAutoInrReconciler } from './lib/autoInr.js';
 
 const app = express();
+// Registered before any database or service starts: a fatal error becomes one
+// readable log line and a repeat-start check flags a crash loop.
+const startupGuard = installStartupGuard({ stateFile: `${config.rootDir}/data/startup-state.json` });
 app.get('/healthz', (_req, res) => res.type('text/plain').set('Cache-Control', 'no-store').send('ok'));
+// Readiness: the process is up AND the database answers. A failing database
+// returns 503 so the host's health check sees the difference.
+app.get('/readyz', (_req, res) => {
+  const health = checkDbHealth();
+  res.status(health.ok ? 200 : 503)
+    .type('text/plain')
+    .set('Cache-Control', 'no-store')
+    .send(health.ok ? 'ready' : 'database unavailable');
+});
 app.disable('x-powered-by');
 
 // Baseline security headers (dependency-free, applied to every
@@ -311,8 +324,17 @@ startInrVerificationPoller();
 // FamGateway: settle paid orders whose webhook was delayed or lost.
 startAutoInrReconciler();
 
-app.listen(config.port, process.env.HOST || '127.0.0.1', () => {
+const server = app.listen(config.port, process.env.HOST || '127.0.0.1', () => {
+  startupGuard.markReady();
   console.log(`\n  ${config.brand.name} ready  →  http://localhost:${config.port}`);
   console.log(`     Client UI & API on the same origin. Admin at /admin`);
   console.log(`     Bound to ${process.env.HOST || '127.0.0.1'}:${config.port}\n`);
+});
+
+// A port that is already in use (or a bad bind address) is a startup failure.
+// Say so plainly instead of printing an unhandled 'error' event.
+server.on('error', (err) => {
+  console.error(`[startup] FATAL (http server): ${String(err?.message || err).slice(0, 300)}`);
+  console.error(`[startup] The server could not listen on port ${config.port}. Free the port or change PORT, then restart.`);
+  process.exit(1);
 });
