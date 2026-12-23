@@ -212,10 +212,16 @@ const rupees = (paise) => `₹${(Number(paise) / 100).toFixed(2)}`;
 
 // Credit exactly once. Reference claim, status transition and wallet
 // arithmetic share one transaction.
-function creditDeposit(db, binding, utr, transactionId, now = Date.now()) {
+function creditDeposit(db, binding, utr, transactionId, now = Date.now(), paidPaise = null) {
   const deposit = db.prepare('SELECT * FROM inr_deposits WHERE id=?').get(binding.deposit_id);
   if (!deposit) return { status: 404, error: 'Deposit not found.', credited: false, state: 'not-found' };
-  const credit = Number(deposit.credit_paise);
+  let credit = Number(deposit.credit_paise);
+  // Paid a little less than asked: credit the same share of the wallet amount,
+  // never more than was requested.
+  const underpaid = paidPaise !== null && paidPaise < Number(binding.payable_paise);
+  if (underpaid && Number.isSafeInteger(credit) && credit > 0 && Number(deposit.total_paise) > 0) {
+    credit = Math.floor((credit * paidPaise) / Number(deposit.total_paise));
+  }
   if (!Number.isSafeInteger(credit) || credit <= 0 || Number(deposit.total_paise) !== Number(binding.amount_paise)) {
     return { status: 409, error: 'Payment does not match the deposit.', credited: false, state: 'requires-review' };
   }
@@ -244,7 +250,7 @@ function creditDeposit(db, binding, utr, transactionId, now = Date.now()) {
     const user = db.prepare('SELECT wallet_balance FROM users WHERE id=?').get(deposit.user_id);
     db.prepare("INSERT INTO transactions (user_id,type,amount_inr,balance_after,ref_id,meta_json,created_at) VALUES (?,'deposit',?,?,?,?,?)")
       .run(deposit.user_id, credit, Number(user.wallet_balance), deposit.id,
-        JSON.stringify({ method: 'auto_inr', order_id: binding.order_id, utr, gateway_txn_id: transactionId || undefined, total_paise: Number(binding.amount_paise) }), now);
+        JSON.stringify({ method: 'auto_inr', order_id: binding.order_id, utr, gateway_txn_id: transactionId || undefined, total_paise: Number(binding.amount_paise), ...(underpaid ? { paid_paise: paidPaise, underpaid: true } : {}) }), now);
     db.exec('COMMIT');
     return { status: 200, received: true, credited: true, state: 'credited', inr: credit };
   } catch (e) { db.exec('ROLLBACK'); throw e; }
@@ -286,7 +292,9 @@ async function settle(db, binding, { claimUtr } = {}, settings = autoInrSettings
     return { status: 409, error: 'Gateway reported no amount.', credited: false, state: 'requires-review' };
   }
   const expected = [Number(binding.payable_paise), Number(binding.amount_paise)];
-  if (!expected.includes(paid)) {
+  // A customer who pays a little less than asked is credited what they paid.
+  const shortPay = paid < Number(binding.payable_paise) && paid >= 100;
+  if (!expected.includes(paid) && !shortPay) {
     flagReview(db, binding.deposit_id, `Gateway reports ${rupees(paid)} paid for ${binding.order_id}; expected ${rupees(binding.payable_paise)}. Not credited.`);
     try { logSecurity(null, null, 'auto_inr_amount_mismatch', 'auto-inr', `order ${binding.order_id}; got ${paid}; expected ${binding.payable_paise}`); } catch { /* best effort */ }
     return { status: 409, error: 'Amount does not match.', credited: false, state: 'requires-review' };
@@ -299,7 +307,7 @@ async function settle(db, binding, { claimUtr } = {}, settings = autoInrSettings
   if (claimUtr && String(claimUtr).trim() !== utr) {
     return { status: 409, error: 'Payment reference mismatch.', credited: false, state: 'reference-mismatch' };
   }
-  return creditDeposit(db, binding, utr, st.transactionId, now);
+  return creditDeposit(db, binding, utr, st.transactionId, now, shortPay ? paid : null);
 }
 
 export async function processAutoWebhook(db, raw, signature, settings = autoInrSettings(), transport = fetch) {

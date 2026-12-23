@@ -93,7 +93,7 @@ r0 = await processAutoWebhook(db, raw, sig, settings, statusTransport);
 assert.equal(r0.credited, false);
 assert.equal(bal(), 500);
 // gateway confirms but reports another amount -> review, no credit
-status = { status: 'success', order_id: 'OID1', utr: '123456789012', payable_amount: '5.00' };
+status = { status: 'success', order_id: 'OID1', utr: '123456789012', payable_amount: '150.00' };
 r0 = await processAutoWebhook(db, raw, sig, settings, statusTransport);
 assert.equal(r0.state, 'requires-review');
 assert.equal(bal(), 500);
@@ -183,5 +183,27 @@ assert.equal(sum.checked, 0);
 assert.equal(autoInrSettings({}).enabled, false);
 const view = JSON.stringify(db.prepare('SELECT * FROM auto_inr_payments').all());
 assert.ok(!view.includes(KEY));
+// --- paid a little less than asked: credit what was paid, in proportion ---
+{
+  db.prepare("INSERT INTO inr_deposits (id,user_id,order_id,total_paise,credit_paise,status) VALUES (20,1,'ORD-20',10100,10000,'pending'),(21,1,'ORD-21',10100,10000,'pending')").run();
+  const mk = (id, oid) => db.prepare("INSERT INTO auto_inr_payments (order_id,deposit_id,upi_intent,amount_paise,payable_paise,expires_at,created_at) VALUES (?,?,'upi://pay?pa=x@y&am=1',10100,10100,?,?)").run(oid, id, Date.now() + 1e6, Date.now());
+  mk(20, 'SHORT20'); mk(21, 'TINY21');
+  const before = bal();
+  const one = async (oid, amt, utr) => {
+    const ev2 = { event: 'payment.success', status: 'success', order_id: oid, utr, payable_amount: amt };
+    const [raw2, sig2] = sign(ev2);
+    status = { status: 'success', order_id: oid, utr, payable_amount: amt };
+    return processAutoWebhook(db, raw2, sig2, settings, statusTransport);
+  };
+  const r = await one('SHORT20', '100.98', '923456789012');   // 2 paise short
+  assert.equal(r.credited, true);
+  assert.equal(bal() - before, Math.floor((10000 * 10098) / 10100));
+  assert.equal(JSON.parse(db.prepare("SELECT meta_json FROM transactions ORDER BY rowid DESC LIMIT 1").get().meta_json).underpaid, true);
+  assert.equal((await one('SHORT20', '100.98', '923456789012')).credited, false);   // replay
+  const r2 = await one('TINY21', '0.50', '923456789013');       // below the INR 1 floor
+  assert.equal(r2.credited, false);
+  assert.equal(dep(21).status, 'pending');
+}
+
 db.close();
 console.log('Automatic INR checks passed (mocked): verify-order parsing, signatures, pending/expired, amount and reference guards, single credit, replay, polling, reconciliation, paused credit.');
