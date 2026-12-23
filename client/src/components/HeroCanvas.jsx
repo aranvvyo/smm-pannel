@@ -169,7 +169,16 @@ function CameraRig({ still, scroll, stepCount }) {
     // hero frame so each badge has room to travel toward the viewer. The range
     // is deliberately shallow — any closer and the badge clips the viewport.
     const p = localProgress(scroll, stepCount);
-    const z = scroll ? 7.4 - p * 1.25 : 5.4;
+    // Fit to the canvas: on a narrow (phone) canvas the horizontal field of view
+    // is small, so the camera backs off until the whole badge, including its
+    // turn and bevel, fits the width. Wide canvases keep the original framing.
+    const cam = state.camera;
+    const halfFov = (cam.fov * Math.PI) / 360;
+    const aspect = state.size.width / Math.max(1, state.size.height);
+    const fitZ = 3.9 / (2 * Math.tan(halfFov) * Math.max(0.2, aspect));
+    const base = scroll ? 7.4 : 5.4;
+    const fit = Math.max(1, fitZ / base);
+    const z = (scroll ? 7.4 - p * 1.25 : 5.4) * fit;
     state.camera.position.x = cur.current.x;
     state.camera.position.z += (z - state.camera.position.z) * Math.min(1, dt * 6);
     state.camera.position.y = 0.3 + cur.current.y + (scroll ? p * 0.25 : 0);
