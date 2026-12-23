@@ -1,1 +1,2 @@
-PLACEHOLDER_REVERT
+// ------------------------------------------------------
+// Hourly PostgreSQL backup → Discord.
