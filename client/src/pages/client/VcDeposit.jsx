@@ -9,6 +9,7 @@ import {
 import { useDepositMaintenance, isDepositMaintenanceError } from '../../lib/depositMaintenance.js';
 import { playChime, primeSound } from '../../lib/sound.js';
 import DepositMaintenanceBanner from '../../lib/DepositMaintenanceBanner.jsx';
+import { useAuth } from '../../contexts/AuthContext.jsx';
 
 // ---------------------------------------------------------------------------
 // INSTA SMM GATEWAY — INR deposit page (customer side).
@@ -100,7 +101,9 @@ function useReducedMotion() {
 
 export default function VcDeposit() {
   const toast = useToast();
+  const { refresh: refreshUser } = useAuth();
   const reduced = useReducedMotion();
+  const lastStatus = useRef(null);
   const [rupees, setRupees] = useState('');
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const cardRef = useRef(null);
@@ -150,8 +153,9 @@ export default function VcDeposit() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // While a non-terminal request is open, poll the server — an admin
-  // may verify (or deny) the payment while the customer is here.
+  // While a gateway request is open, ask the server every 5 seconds. The
+  // server checks FamGateway and credits the wallet itself, so a payment is
+  // confirmed even if the signed notice is late.
   useEffect(() => {
     if (!active || !['pending', 'awaiting_verification'].includes(active.status)) return undefined;
     const id = setInterval(async () => {
@@ -160,10 +164,23 @@ export default function VcDeposit() {
         setActive(d.deposit);
         setHist((h) => h.map((x) => (x.id === d.deposit.id ? d.deposit : x)));
       } catch { /* transient — retry next tick */ }
-    }, 8000);
+    }, 5000);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active?.id, active?.status]);
+
+  // The moment a payment becomes verified: tell the customer and reload the
+  // account (wallet balance) without a logout.
+  useEffect(() => {
+    const prev = lastStatus.current;
+    lastStatus.current = active?.status || null;
+    if (prev && prev !== 'verified' && active?.status === 'verified') {
+      playChime('success');
+      toast(`Payment confirmed — ${fmtInr(Number(active.credit_paise))} added to your wallet.`, 'success');
+      refreshUser();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active?.status, active?.id]);
 
   // Render the QR from the UPI URI the SERVER built for this order. The URI
   // is only ever read from the server response; it is never assembled here.
@@ -191,6 +208,14 @@ export default function VcDeposit() {
     e.preventDefault();
     primeSound();
     if (inrOff) return;
+    // One open request at a time: no duplicate invoices, no double payment.
+    if (active && ['pending', 'awaiting_verification'].includes(active.status)) {
+      const stillOpen = active.auto ? Date.now() < Number(active.auto_expires_at || 0) : !active.expired;
+      if (stillOpen) {
+        setErr('You already have an open payment request. Pay it, or wait for its payment window to close.');
+        return;
+      }
+    }
     if (!valid) {
       setErr(creditPaise > 0
         ? `The minimum INR deposit is ${fmtInr(INR_MIN_CREDIT_PAISE)}.`
@@ -470,8 +495,9 @@ export default function VcDeposit() {
                 ) : (
                   <div className="vc-status" role="alert" style={{ marginTop: 14 }}>
                     <span>
-                      This payment request has expired. If you already paid, wait a minute and refresh — it will be credited
-                      automatically; otherwise create a new deposit request.
+                      The payment window for this request has closed, so its QR can no longer be used. If you already
+                      paid, keep this page open or check back — the gateway still confirms that payment and credits your
+                      wallet. Otherwise create a new deposit request.
                     </span>
                   </div>
                 )

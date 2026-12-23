@@ -27,6 +27,7 @@ export default function InrDeposits() {
   const [paymentRef, setPaymentRef] = useState('');
   const [invoiceRef, setInvoiceRef] = useState('');
   const [busyId, setBusyId] = useState(null);
+  const [recheckId, setRecheckId] = useState(null);
 
   const load = async () => {
     setError('');
@@ -103,6 +104,22 @@ export default function InrDeposits() {
     } catch (x) { toast(x.message, 'error'); } finally { setBusyId(null); }
   };
 
+  // Ask FamGateway again about this deposit's payment. The gateway's answer
+  // decides: a confirmed payment is credited once, anything else changes
+  // nothing. Manual status changes are not possible here.
+  const recheck = async (d) => {
+    setRecheckId(d.id);
+    try {
+      const r = await post(`/api/admin/deposits/inr/${d.id}/recheck`);
+      if (r.credited) toast(`Gateway confirmed the payment — credited ${fmtInr(r.deposit.credit_paise)}.`, 'success');
+      else if (r.state === 'pending') toast('Gateway says this payment is still pending.', 'info');
+      else if (r.state === 'expired') toast('The gateway order expired without a payment.', 'info');
+      else if (r.state === 'requires-review') toast(r.deposit.verify_note || 'The gateway answer needs a review. Nothing was credited.', 'error');
+      else toast(`Gateway answer: ${r.state}. Nothing was credited.`, 'info');
+      load();
+    } catch (x) { toast(x.message, 'error'); } finally { setRecheckId(null); }
+  };
+
   const st = (s) => {
     const [cls, dot, label] = INR_STATUS[s] || ['badge-muted', 'var(--faint)', s || '—'];
     return (
@@ -140,7 +157,7 @@ export default function InrDeposits() {
               <thead>
                 <tr>
                   <th>Client</th><th>Wallet credit</th><th>Surcharge</th><th>Total paid</th>
-                  <th>Status</th><th>Created (IST)</th><th></th>
+                  <th>Status</th><th>Gateway</th><th>Created (IST)</th><th></th>
                 </tr>
               </thead>
               <tbody>
@@ -151,10 +168,26 @@ export default function InrDeposits() {
                     <td>{fmtInr(d.surcharge_paise)}</td>
                     <td>{fmtInr(d.total_paise)}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>{st(d.status)}</td>
+                    <td style={{ whiteSpace: 'nowrap', fontSize: '0.78rem' }}>
+                      {d.auto ? (
+                        <>
+                          <div className="mono faint">{d.auto.order_id}</div>
+                          <div className="faint">
+                            {d.auto.last_status || 'not checked'}
+                            {d.auto.utr ? ` · UTR ${d.auto.utr}` : ''}
+                            {d.auto.credited_at ? ' · credited' : ''}
+                          </div>
+                        </>
+                      ) : <span className="faint">manual</span>}
+                    </td>
                     <td className="faint" style={{ whiteSpace: 'nowrap' }}>{d.created_ist}</td>
                     <td>
                       {['pending', 'awaiting_verification'].includes(d.status) && (
                         <div className="flex" style={{ gap: 6, flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
+                          {d.auto && (
+                            <button className="btn btn-sm btn-outline" disabled={recheckId === d.id}
+                              onClick={() => recheck(d)}>{recheckId === d.id ? 'Checking…' : 'Recheck'}</button>
+                          )}
                           <button className="btn btn-sm btn-success" disabled={busyId === d.id}
                             onClick={() => openVerify(d, 'approve')}>Approve</button>
                           <button className="btn btn-sm btn-outline" disabled={busyId === d.id}
@@ -183,6 +216,26 @@ export default function InrDeposits() {
             <div className="flex between"><span className="row-label">Total paid</span><span className="row-value">{fmtInr(verify.total_paise)}</span></div>
             <div className="flex between"><span className="row-label">Status</span>{st(verify.status)}</div>
             <div className="flex between"><span className="row-label">Created</span><span className="row-value">{verify.created_ist}</span></div>
+            <div className="flex between"><span className="row-label">Expected amount</span><span className="row-value">{fmtInr(verify.total_paise)}</span></div>
+            {verify.auto && (
+              <>
+                <div className="divider" />
+                <div className="flex between"><span className="row-label">Gateway payment ID</span><span className="mono faint">{verify.auto.order_id}</span></div>
+                <div className="flex between"><span className="row-label">Gateway amount</span><span className="row-value">{fmtInr(verify.auto.paid_paise)}</span></div>
+                <div className="flex between"><span className="row-label">FamPay txn ID</span><span className="mono faint">{verify.auto.transaction_id || '—'}</span></div>
+                <div className="flex between"><span className="row-label">Bank RRN / UTR</span><span className="mono faint">{verify.auto.utr || '—'}</span></div>
+                <div className="flex between"><span className="row-label">Gateway status</span><span className="row-value">{verify.auto.last_status || 'not checked'}</span></div>
+                <div className="flex between"><span className="row-label">Wallet credit</span>
+                  <span className="row-value">{verify.auto.credited_at ? `credited ${new Date(verify.auto.credited_at).toLocaleString()}` : 'not credited'}</span></div>
+                <div className="flex between"><span className="row-label">Last gateway check</span><span className="row-value faint">{verify.auto.checked_ist || 'never'}</span></div>
+                {verify.auto.last_error && (
+                  <div className="flex between" style={{ alignItems: 'flex-start' }}>
+                    <span className="row-label">Gateway failure</span>
+                    <span className="faint" style={{ maxWidth: '60%', textAlign: 'right', fontSize: '0.8rem' }}>{verify.auto.last_error}</span>
+                  </div>
+                )}
+              </>
+            )}
             {verify.invoice_ref && (
               <div className="flex between"><span className="row-label">Invoice ref</span><span className="mono faint">{verify.invoice_ref}</span></div>
             )}

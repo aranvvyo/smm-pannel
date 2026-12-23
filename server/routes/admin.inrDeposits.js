@@ -7,6 +7,7 @@ import { fmtInr } from '../lib/money.js';
 import { config } from '../config.js';
 import { fmtIST } from '../lib/ist.js';
 import { receivingUpiId } from '../lib/receivingUpi.js';
+import { autoPaymentFor, recheckAutoDeposit } from '../lib/autoInr.js';
 import { ah, sendErr } from './_helpers.js';
 
 const r = Router();
@@ -17,10 +18,12 @@ r.get('/', (req, res) => {
   const rows = getDb().prepare(
     `SELECT d.*, u.email FROM inr_deposits d JOIN users u ON u.id=d.user_id ORDER BY d.created_at DESC LIMIT 300`
   ).all();
+  const db = getDb();
   return res.json({
     deposits: rows.map((d) => ({
       ...toClientView(d), email: d.email, verify_note: d.verify_note,
       verified_by: d.verified_by, created_ist: fmtIST(d.created_at),
+      auto: gatewayInfo(db, d.id),
     })),
   });
 });
@@ -35,9 +38,50 @@ r.get('/:id', (req, res) => {
     deposit: {
       ...toClientView(d), email: d.email, user_name: d.user_name,
       verify_note: d.verify_note, verified_by: d.verified_by, created_ist: fmtIST(d.created_at),
+      auto: gatewayInfo(getDb(), d.id),
     },
   });
 });
+
+// The gateway side of one deposit, for the admin table and modal.
+// Read-only: it reports what the gateway row holds, it never changes money.
+function gatewayInfo(db, depositId) {
+  const p = autoPaymentFor(db, depositId);
+  if (!p) return null;
+  return {
+    order_id: p.order_id,
+    utr: p.utr || null,
+    transaction_id: p.gateway_txn_id || null,
+    paid_paise: Number(p.payable_paise),
+    credited_at: p.credited_at ? Number(p.credited_at) : null,
+    last_status: p.last_status || null,
+    last_checked_at: p.last_checked_at ? Number(p.last_checked_at) : null,
+    last_error: p.last_error || null,
+    checked_ist: p.last_checked_at ? fmtIST(Number(p.last_checked_at)) : null,
+  };
+}
+
+// POST /api/admin/deposits/inr/:id/recheck — ask FamGateway again about this
+// deposit's payment (authenticated verify-order call). It cannot credit an
+// unverified payment and cannot change a status by hand: the gateway's answer
+// alone decides, exactly as the automatic path does.
+r.post('/:id/recheck', ah(async (req, res) => {
+  const row = getDb().prepare('SELECT id, status FROM inr_deposits WHERE id=?').get(req.params.id);
+  if (!row) return sendErr(res, 404, 'Deposit not found.');
+  if (['verified', 'denied'].includes(row.status)) {
+    return sendErr(res, 409, 'This deposit is already decided. Nothing was changed.');
+  }
+  const out = await recheckAutoDeposit(getDb(), row.id);
+  if (out.credited) {
+    logSecurity(req.user.id, req.user.email, 'auto_inr_recheck_credited', clientIp(req),
+      `admin; inr deposit #${row.id}; gateway confirmed; wallet credited`);
+  }
+  return res.json({
+    state: out.state || 'unknown',
+    credited: out.credited === true,
+    deposit: { ...toClientView(getDb().prepare('SELECT * FROM inr_deposits WHERE id=?').get(row.id)), auto: gatewayInfo(getDb(), row.id) },
+  });
+}));
 
 // POST /api/admin/deposits/inr/:id/verify — MANUAL verification of the
 // ACTUAL payment (against the VCGetaway dashboard / UPI confirmation).

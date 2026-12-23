@@ -60,7 +60,7 @@ import discordInteractionRoutes from './routes/discordInteractions.js';
 import youpiWebhook from './routes/youpi.js';
 import { initializeYoupi } from './lib/youpi.js';
 import autoInrWebhook from './routes/autoInr.js';
-import { initializeAutoInr } from './lib/autoInr.js';
+import { initializeAutoInr, startAutoInrReconciler } from './lib/autoInr.js';
 
 const app = express();
 app.get('/healthz', (_req, res) => res.type('text/plain').set('Cache-Control', 'no-store').send('ok'));
@@ -239,6 +239,8 @@ setupApironeMonitor();
 // Returns null unless automatic INR crediting is allowed (contract confirmed AND
 // autoCreditEnabled). Today it always returns null, so no poll runs.
 startInrVerificationPoller();
+// FamGateway: settle paid orders whose webhook was delayed or lost.
+startAutoInrReconciler();
 
 app.listen(config.port, process.env.HOST || '127.0.0.1', () => {
   console.log(`\n  ${config.brand.name} ready  →  http://localhost:${config.port}`);
