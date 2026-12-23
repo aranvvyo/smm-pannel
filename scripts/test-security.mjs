@@ -35,6 +35,9 @@ const adminAuth = (await import('../server/routes/admin.auth.js')).default;
 const adminSecurity = (await import('../server/routes/admin.security.js')).default;
 const { startSession, currentUser, requireAdmin } = await import('../server/middleware/auth.js');
 const { verifyTotp, totpCode, isPlaceholderAdmin } = await import('../server/lib/security.js');
+const {
+  parseAllowlist, ipAllowed, banIp, unbanIp, activeBan, listBans, maybeAutoBan, normalizeIp,
+} = await import('../server/lib/ipGuard.js');
 
 getDb();
 
@@ -202,6 +205,97 @@ await t('requireAdmin rejects a DB admin who is not in the config list', () => {
   let code = 0;
   requireAdmin(req, { status(c) { code = c; return this; }, json() { return this; } }, () => { code = 200; });
   assert.equal(code, 403);
+});
+
+await t('the admin IP allowlist matches exact, prefix and CIDR rules', () => {
+  const list = parseAllowlist('112.79.12.215, 10.0.0.0/8, 192.168.*, 172.16.');
+  assert.equal(list.length, 4);
+  assert.ok(ipAllowed('112.79.12.215', list));
+  assert.ok(!ipAllowed('112.79.12.216', list));
+  assert.ok(ipAllowed('10.4.5.6', list));
+  assert.ok(!ipAllowed('11.4.5.6', list));
+  assert.ok(ipAllowed('192.168.1.9', list));
+  assert.ok(ipAllowed('172.16.0.4', list));
+  assert.ok(ipAllowed('203.0.113.7', []) , 'an empty allowlist allows every address');
+  assert.equal(normalizeIp('::ffff:112.79.12.215'), '112.79.12.215');
+});
+
+await t('ADMIN_IP_ALLOWLIST is read from the environment', () => {
+  const out = execFileSync(process.execPath, ['-e', `
+    import('./server/config.js').then(({ config }) => {
+      console.log(JSON.stringify({
+        allow: config.adminIpAllowlist.map((r) => r.raw),
+        adminSessionHours: Math.round(config.adminSessionTtlMs / 3600000),
+      }));
+    });
+  `], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      DOTENV_CONFIG_PATH: '/dev/null',
+      ADMIN_IP_ALLOWLIST: '112.79.12.215, 10.0.0.0/8',
+    },
+    encoding: 'utf8',
+  });
+  const res = JSON.parse(out.trim().split('\n').pop());
+  assert.deepEqual(res.allow, ['112.79.12.215', '10.0.0.0/8']);
+  assert.equal(res.adminSessionHours, 12);
+});
+
+await t('a blocked address cannot sign in and is refused an admin session', async () => {
+  const db = getDb();
+  const login = await call('POST', '/api/admin/auth/login', {
+    email: 'security-admin@test.invalid', password: 'Str0ng-Pass-123!',
+  });
+  assert.equal(login.status, 200);
+  const out = banIp(db, '127.0.0.1', { minutes: 60, reason: 'test block', by: 'test' });
+  assert.equal(out.ip, '127.0.0.1');
+  const blocked = await call('POST', '/api/admin/auth/login', {
+    email: 'security-admin@test.invalid', password: 'Str0ng-Pass-123!',
+  });
+  assert.equal(blocked.status, 403);
+  // The ban ended the existing session too, so the old cookie is dead (401).
+  const afterBan = await call('GET', '/api/admin/security', null, login.cookie);
+  assert.equal(afterBan.status, 401, JSON.stringify(afterBan.data));
+  assert.equal(unbanIp(db, '127.0.0.1'), 1);
+  assert.equal(activeBan(db, '127.0.0.1'), null);
+  assert.deepEqual(listBans(db), []);
+});
+
+await t('repeated failures ban the address automatically', async () => {
+  const db = getDb();
+  for (let i = 0; i < 10; i += 1) {
+    const r = await call('POST', '/api/admin/auth/login', {
+      email: 'security-admin@test.invalid', password: `wrong-${i}`,
+    });
+    assert.equal([401, 403, 429].includes(r.status), true, `unexpected ${r.status}`);
+  }
+  const ban = activeBan(db, '127.0.0.1');
+  assert.ok(ban, 'the loopback address is blocked after 10 failures');
+  assert.equal(ban.ip, '127.0.0.1');
+  unbanIp(db, '127.0.0.1');
+  // The helper itself is deterministic and does not depend on the loop above.
+  assert.equal(maybeAutoBan(db, '198.51.100.4'), null, 'a clean address is never banned');
+});
+
+await t('an admin can block and unblock an address, but not their own', async () => {
+  unbanIp(getDb(), '127.0.0.1');
+  const login = await call('POST', '/api/admin/auth/login', {
+    email: 'security-admin@test.invalid', password: 'Str0ng-Pass-123!',
+  });
+  assert.equal(login.status, 200, JSON.stringify(login.data));
+  const own = await call('POST', '/api/admin/security/ip-bans', { ip: '127.0.0.1', minutes: 60 }, login.cookie);
+  assert.equal(own.status, 400, 'must refuse to lock the current address out');
+  const bad = await call('POST', '/api/admin/security/ip-bans', { ip: 'not-an-ip!!' }, login.cookie);
+  assert.equal(bad.status, 400);
+  const ok = await call('POST', '/api/admin/security/ip-bans', { ip: '203.0.113.9', minutes: 60, reason: 'abuse' }, login.cookie);
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  const view = await call('GET', '/api/admin/security', null, login.cookie);
+  assert.ok(view.data.banned_ips.some((b) => b.ip === '203.0.113.9'));
+  assert.equal(view.data.ip_allowlist_on, false);
+  const gone = await call('DELETE', '/api/admin/security/ip-bans/203.0.113.9', null, login.cookie);
+  assert.equal(gone.status, 200);
+  assert.ok(!(await call('GET', '/api/admin/security', null, login.cookie)).data.banned_ips.some((b) => b.ip === '203.0.113.9'));
 });
 
 server.close();

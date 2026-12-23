@@ -51,6 +51,7 @@ export function getDb() {
     db.exec(readFileSync(path.join(config.rootDir, 'server', 'schema.sql'), 'utf8'));
   }
   ensureColumns();
+  ensureIpBans();
   ensureSocialAccounts();
   ensureOrderIdempotency();
   backfillPricingCost();
@@ -76,6 +77,20 @@ function backfillPricingCost() {
   } else {
     db.exec('UPDATE services SET cost_checked_at = (SELECT p.last_sync_at FROM providers p WHERE p.id = services.provider_id) WHERE cost_checked_at IS NULL AND (SELECT p.last_sync_at FROM providers p WHERE p.id = services.provider_id) IS NOT NULL');
   }
+}
+
+// Blocked admin network addresses (server/lib/ipGuard.js). Portable DDL so it
+// is created on SQLite and PostgreSQL alike; existing rows are untouched.
+function ensureIpBans() {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS admin_ip_bans (
+      ip         TEXT PRIMARY KEY,
+      reason     TEXT,
+      created_by TEXT,
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER
+    )
+  `);
 }
 
 // Creator Studio connections. Idempotent: existing data is untouched.
@@ -452,6 +467,19 @@ function enforceAccountSafety() {
     note(u.id, u.email, 'admin_disabled_insecure_credentials',
       'Placeholder/test admin credentials were refused in production; account disabled.');
     console.warn(`[security] Admin account disabled (test credentials in production): ${u.email}`);
+  }
+
+  // 3) A row that claims admin but is not on the config list can never sign in
+  //    (requireAdmin enforces that). Demote it in production so no phantom
+  //    admin stays visible, and end its sessions. The row is kept as evidence.
+  const strays = db.prepare("SELECT id, email FROM users WHERE role='admin'").all()
+    .filter((u) => !Object.hasOwn(config.admins, String(u.email || '').toLowerCase()));
+  for (const u of strays) {
+    db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id);
+    db.prepare("UPDATE users SET role='client' WHERE id=?").run(u.id);
+    note(u.id, u.email, 'admin_removed_not_configured',
+      'This account claimed the admin role but is not in the configured admin list; it was demoted.');
+    console.warn(`[security] Admin role removed from an account that is not configured: ${u.email}`);
   }
 
   const demo = db.prepare("SELECT id, email, password_hash, status FROM users WHERE email='demo@instasmm.store'").get();

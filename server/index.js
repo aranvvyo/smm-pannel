@@ -240,6 +240,12 @@ if (config.adminTotpSecret) {
 } else {
   console.log('[security] Admin two-factor authentication is OFF. Set ADMIN_TOTP_SECRET to turn it on.');
 }
+if (config.adminIpAllowlist.length) {
+  console.log(`[security] Admin IP allowlist is ON (${config.adminIpAllowlist.length} rule(s)).`);
+} else {
+  console.warn('[security] Admin IP allowlist is OFF. Set ADMIN_IP_ALLOWLIST=<your address> to restrict admin access.');
+}
+console.log(`[security] Admin sessions end after ${Math.round(config.adminSessionTtlMs / 3600000)} hour(s).`);
 // ScrapeCreators key saved in the admin panel (encrypted) takes effect at boot,
 // before any Creator Studio request. Falls back to SCRAPECREATORS_API_KEY.
 try { applyStudioProviderRuntime(getDb()); }

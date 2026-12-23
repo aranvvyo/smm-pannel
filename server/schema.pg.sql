@@ -265,6 +265,16 @@ CREATE TABLE IF NOT EXISTS security_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_sec_logs ON security_logs(created_at);
 
+-- Blocked network addresses for admin access (server/lib/ipGuard.js).
+-- expires_at NULL = blocked until an admin removes it.
+CREATE TABLE IF NOT EXISTS admin_ip_bans (
+  ip         TEXT PRIMARY KEY,
+  reason     TEXT,
+  created_by TEXT,
+  created_at BIGINT NOT NULL,
+  expires_at BIGINT
+);
+
 CREATE TABLE IF NOT EXISTS settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL

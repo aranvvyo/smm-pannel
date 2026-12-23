@@ -5,8 +5,10 @@ import { config } from '../config.js';
 import {
   currentUser, requireAdmin, clientIp, rateLimitIp, logSecurity,
   startSession, logout, checkRateLimit, recordAttempt, clearAttempts,
+  adminIpDenial, requestIp,
 } from '../middleware/auth.js';
 import { verifyTotp, isValidTotpSecret } from '../lib/security.js';
+import { maybeAutoBan } from '../lib/ipGuard.js';
 import { sendErr } from './_helpers.js';
 
 const r = Router();
@@ -48,14 +50,35 @@ r.post('/login', (req, res) => {
 
   const throttled = () => !checkRateLimit(throttleKey) || !checkRateLimit(emailKey, EMAIL_WINDOW_MAX);
 
+  // Network gate first: a blocked address, or an address outside the
+  // allowlist, learns nothing about the credentials.
+  const denied = adminIpDenial(db, requestIp(req));
+  if (denied) {
+    logSecurity(null, clean, 'admin_ip_blocked', ip, denied.reason, ua);
+    return sendErr(res, 403, denied.reason);
+  }
+
+  // One place for a failed attempt: audit it, then ban the address when it
+  // reached the automatic-ban threshold.
+  const autoBan = () => {
+    const banned = maybeAutoBan(db, ip);
+    if (banned) logSecurity(null, clean, 'admin_ip_banned', ip, banned.reason, ua);
+    return banned;
+  };
+  const noteFailure = (action) => {
+    logSecurity(user?.id || null, clean, action, ip, null, ua);
+    autoBan();
+  };
+
   if (!listed) {
     if (throttled()) {
       logSecurity(null, clean, 'admin_login_rate_limited', ip, null, ua);
+      autoBan();
       return sendErr(res, 429, 'Too many attempts. Try again in a few minutes.');
     }
     recordAttempt(throttleKey);
     recordAttempt(emailKey);
-    logSecurity(user?.id || null, clean, 'failed_admin_login', ip, null, ua);
+    noteFailure('failed_admin_login');
     return sendErr(res, 403, 'Forbidden.');
   }
 
@@ -72,11 +95,12 @@ r.post('/login', (req, res) => {
   if (!passwordOk) {
     if (throttled()) {
       logSecurity(null, clean, 'admin_login_rate_limited', ip, null, ua);
+      autoBan();
       return sendErr(res, 429, 'Too many attempts. Try again in a few minutes.');
     }
     recordAttempt(throttleKey);
     recordAttempt(emailKey);
-    logSecurity(user?.id || null, clean, 'failed_admin_login', ip, null, ua);
+    noteFailure('failed_admin_login');
     return sendErr(res, 401, 'Invalid admin credentials.');
   }
 
@@ -90,11 +114,12 @@ r.post('/login', (req, res) => {
       const missing = !String(totp || '').trim();
       if (!throttled()) {
         logSecurity(null, clean, 'admin_login_rate_limited', ip, null, ua);
+        autoBan();
         return sendErr(res, 429, 'Too many attempts. Try again in a few minutes.');
       }
       recordAttempt(throttleKey);
       recordAttempt(emailKey);
-      logSecurity(user?.id || null, clean, 'failed_admin_totp', ip, null, ua);
+      noteFailure('failed_admin_totp');
       return missing
         ? sendErr(res, 401, 'Enter the 6-digit code from your authenticator app.', 'totp_required')
         : sendErr(res, 401, 'That authenticator code is not valid.', 'totp_invalid');
@@ -121,9 +146,16 @@ r.post('/login', (req, res) => {
     }
     clearAttempts(throttleKey);
     clearAttempts(emailKey);
+    // A sign-in from an address this admin never used before is worth an
+    // alert. Computed BEFORE the new admin_login row is written.
+    const seenBefore = db.prepare("SELECT 1 AS x FROM security_logs WHERE action='admin_login' AND email=? LIMIT 1").get(admin.email);
+    const seenIp = db.prepare("SELECT 1 AS x FROM security_logs WHERE action='admin_login' AND email=? AND ip=? LIMIT 1").get(admin.email, ip);
     db.prepare(`UPDATE users SET role='admin', last_login_at=? WHERE id=?`).run(Date.now(), admin.id);
     logSecurity(admin.id, admin.email, 'admin_login', ip, null, ua);
-    startSession(res, admin, ip, ua);
+    if (seenBefore && !seenIp) {
+      logSecurity(admin.id, admin.email, 'admin_login_new_ip', ip, `First sign-in from ${ip}`, ua);
+    }
+    startSession(res, admin, ip, ua, config.adminSessionTtlMs);
     return res.json({ user: safe(admin) });
   }
 });

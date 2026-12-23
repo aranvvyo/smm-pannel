@@ -40,6 +40,17 @@ services:
         sync: false
       - key: ADMIN_PASSWORD_2
         sync: false
+      # Optional admin second factor (base-32 TOTP secret).
+      - key: ADMIN_TOTP_SECRET
+        sync: false
+      # Restrict admin access to your own address(es): exact IP, CIDR or prefix.
+      - key: ADMIN_IP_ALLOWLIST
+        sync: false
+      # Set to "1" only when this host's proxy sets/overwrites X-Forwarded-For
+      # with the real client address (Render does). Without it, IP checks use
+      # the socket address, which is the proxy itself behind a proxy.
+      - key: ADMIN_TRUST_PROXY_HEADERS
+        sync: false
       # Encrypts the saved Discord bot token and database-backup token (AES-256-GCM).
       # Generate once (32+ characters), keep a copy in your password manager, and never change
       # it: a changed key makes saved tokens unreadable until they are entered again.

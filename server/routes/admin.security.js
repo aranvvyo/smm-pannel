@@ -3,7 +3,11 @@ import { getDb } from '../db.js';
 import { config } from '../config.js';
 import {
   requireAdmin, logSecurity, clientIp, currentSessionId, sessionId, SESSION_COOKIE,
+  requestIp,
 } from '../middleware/auth.js';
+import {
+  banIp, unbanIp, listBans, activeBan, ipAllowed, normalizeIp,
+} from '../lib/ipGuard.js';
 import { fmtIST } from '../lib/ist.js';
 
 const r = Router();
@@ -36,6 +40,8 @@ const AUTH_ACTIONS = [
   'failed_admin_totp', 'admin_login_rate_limited', 'admin_totp_misconfigured',
   'admin_disabled_insecure_credentials', 'revoke_session', 'revoke_all_sessions',
   'password_change', 'failed_password_change',
+  'admin_login_new_ip', 'admin_ip_blocked', 'admin_ip_banned', 'admin_ip_unbanned',
+  'admin_api_blocked_ip',
 ];
 
 const placeholders = AUTH_ACTIONS.map(() => '?').join(',');
@@ -138,10 +144,25 @@ r.get('/', (req, res) => {
      WHERE action IN (${placeholders}) ORDER BY created_at DESC LIMIT 100`
   ).all(...AUTH_ACTIONS).map((e) => ({ ...e, created_ist: fmtIST(Number(e.created_at)) }));
 
+  const nowIp = requestIp(req);
+  const bans = listBans(getDb()).map((b) => ({
+    ...b,
+    created_ist: fmtIST(b.created_at),
+    expires_ist: b.expires_at ? fmtIST(b.expires_at) : null,
+  })).filter((b) => !b.expired);
+
   return res.json({
     totp_enabled: Boolean(config.adminTotpSecret),
     placeholder_guard: process.env.NODE_ENV === 'production',
     session_hours: Math.round(config.sessionTtlMs / 3600000),
+    admin_session_hours: Math.round(config.adminSessionTtlMs / 3600000),
+    // Network controls for the admin panel.
+    ip_allowlist: config.adminIpAllowlist.map((rule) => rule.raw),
+    ip_allowlist_on: config.adminIpAllowlist.length > 0,
+    your_ip: nowIp,
+    you_are_allowed: ipAllowed(nowIp, config.adminIpAllowlist) && !activeBan(getDb(), nowIp),
+    banned_ips: bans,
+    auto_ban: { max_failures: 10, window_minutes: 15, ban_hours: 24 },
     current_sid: meSid,
     admins,
     sessions,
@@ -192,6 +213,35 @@ r.post('/sessions/:sid/revoke', (req, res) => {
   if (sessionId(req.cookies?.[SESSION_COOKIE]) === sid) {
     res.clearCookie(SESSION_COOKIE, { path: '/' });
   }
+  return res.json({ ok: true });
+});
+
+// POST /api/admin/security/ip-bans — block a network address. minutes=0 means
+// until an admin removes it. A banned address loses its sessions at once.
+r.post('/ip-bans', (req, res) => {
+  const raw = String(req.body?.ip || '').trim();
+  const ip = normalizeIp(raw);
+  if (!ip || !/^[0-9a-f:.]{3,64}$/.test(ip)) {
+    return res.status(400).json({ error: 'Enter a valid IP address, for example 203.0.113.9.' });
+  }
+  if (ip === requestIp(req)) {
+    return res.status(400).json({ error: 'That is the address you are using now. Banning it would lock you out.' });
+  }
+  const minutes = Math.max(0, Math.min(60 * 24 * 365, parseInt(req.body?.minutes || '0', 10) || 0));
+  const reason = String(req.body?.reason || '').slice(0, 300);
+  const out = banIp(getDb(), ip, { minutes, reason: reason || 'Blocked by an admin.', by: req.user.email });
+  logSecurity(req.user.id, req.user.email, 'admin_ip_banned', clientIp(req),
+    `Blocked ${ip}${minutes ? ` for ${minutes} minutes` : ' until removed'} — ${reason || 'no reason given'}; ${out.sessions_revoked} session(s) ended`, req.headers['user-agent']);
+  return res.json({ ok: true, ...out });
+});
+
+// DELETE /api/admin/security/ip-bans/:ip — remove a block.
+r.delete('/ip-bans/:ip', (req, res) => {
+  const ip = normalizeIp(req.params.ip);
+  const removed = unbanIp(getDb(), ip);
+  if (!removed) return res.status(404).json({ error: 'That address is not blocked.' });
+  logSecurity(req.user.id, req.user.email, 'admin_ip_unbanned', clientIp(req),
+    `Unblocked ${ip}`, req.headers['user-agent']);
   return res.json({ ok: true });
 });
 

@@ -2,6 +2,7 @@ import 'dotenv/config';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isPlaceholderAdmin } from './lib/security.js';
+import { parseAllowlist } from './lib/ipGuard.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -58,6 +59,17 @@ export const config = {
   adminTotpSecret: String(process.env.ADMIN_TOTP_SECRET || '').replace(/\s+/g, ''),
   sessionSecret: process.env.SESSION_SECRET || 'instasmm-local-dev-secret-change-me',
   sessionTtlMs: parseInt(process.env.SESSION_TTL_MS || String(1000 * 60 * 60 * 24 * 30), 10), // ~30 days persistent
+  // Admin sessions are short: 12 hours by default. A stolen admin cookie dies
+  // quickly, and the owner signs in again with 2FA.
+  adminSessionTtlMs: parseInt(process.env.ADMIN_SESSION_TTL_MS || String(1000 * 60 * 60 * 12), 10),
+  // Optional admin network allowlist (ADMIN_IP_ALLOWLIST=112.79.12.215,10.0.0.0/8).
+  // When it is not empty, admin sign-in and every admin API call must come
+  // from a listed address. Empty = no restriction.
+  adminIpAllowlist: parseAllowlist(process.env.ADMIN_IP_ALLOWLIST || ''),
+  // Set ADMIN_TRUST_PROXY_HEADERS=1 when the host is behind a proxy (Render,
+  // nginx) so the real client address is read from X-Forwarded-For for the
+  // allowlist and ban checks. Off by default: a header is attacker-controlled.
+  trustProxyHeaders: process.env.ADMIN_TRUST_PROXY_HEADERS === '1',
 
   // Public base URL — used for Apirone callback URLs and QR codes.
   publicBaseUrl: (process.env.PUBLIC_BASE_URL || `http://localhost:${port}`).replace(/\/+$/, ''),

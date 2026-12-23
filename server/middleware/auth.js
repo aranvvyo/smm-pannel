@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { config } from '../config.js';
 import { getDb } from '../db.js';
+import { activeBan, ipAllowed, normalizeIp } from '../lib/ipGuard.js';
 
 const COOKIE_NAME = 'instasmm_session';
 export const SESSION_COOKIE = COOKIE_NAME;
@@ -30,19 +31,20 @@ export function currentSessionId(req) {
 
 // One session per account: a new sign-in replaces the old one, so a stolen
 // cookie stops working as soon as the owner signs in again.
-export function startSession(res, user, ip, userAgent) {
+export function startSession(res, user, ip, userAgent, ttlMs = config.sessionTtlMs) {
   const db = getDb();
   const token = randomBytes(32).toString('hex');
-  const expires = Date.now() + config.sessionTtlMs;
+  const ttl = Number.isFinite(Number(ttlMs)) && Number(ttlMs) > 0 ? Number(ttlMs) : config.sessionTtlMs;
+  const expires = Date.now() + ttl;
   const ua = String(userAgent || '').slice(0, 255) || null;
   db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
   db.prepare('INSERT INTO sessions (token_hash, user_id, ip, user_agent, expires_at, created_at) VALUES (?,?,?,?,?,?)')
-    .run(tokenHash(token), user.id, ip, ua, expires, Date.now());
+    .run(tokenHash(token), user.id, normalizeIp(ip) || ip, ua, expires, Date.now());
   res.cookie(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'strict',
     secure: process.env.NODE_ENV === 'production',
-    maxAge: config.sessionTtlMs,
+    maxAge: ttl,
     path: '/',
   });
 }
@@ -87,8 +89,44 @@ export function requireAdmin(req, res, next) {
   if (user.role !== 'admin' || !Object.hasOwn(config.admins, String(user.email || '').toLowerCase())) {
     return res.status(403).json({ error: 'Forbidden.' });
   }
+  // Network gate: a banned address, or an address outside the allowlist when
+  // one is configured, cannot use an admin session even with a valid cookie.
+  const denial = adminIpDenial(getDb(), requestIp(req));
+  if (denial) {
+    if (denial.banned) {
+      logSecurity(user.id, user.email, 'admin_api_blocked_ip', requestIp(req),
+        'Admin API refused: address is blocked.', req.headers?.['user-agent']);
+    }
+    return res.status(denial.code).json({ error: denial.reason, code: denial.code === 403 && denial.banned ? 'ip_blocked' : undefined });
+  }
   req.user = user;
   next();
+}
+
+// The client address used for network decisions. Behind a proxy the socket
+// address is the proxy, so the platform header is used only when the host
+// explicitly asks for it (ADMIN_TRUST_PROXY_HEADERS=1).
+export function requestIp(req) {
+  if (!req) return '';
+  if (config.trustProxyHeaders) {
+    const first = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
+    if (first) return normalizeIp(first);
+  }
+  const socketIp = req.socket?.remoteAddress;
+  if (socketIp) return normalizeIp(socketIp);
+  return req.headers ? normalizeIp(clientIp(req)) : '';
+}
+
+// { code, reason, banned } when this address may not use the admin panel,
+// otherwise null. A ban always wins over the allowlist.
+export function adminIpDenial(db, ip) {
+  const value = normalizeIp(ip);
+  const ban = activeBan(db, value);
+  if (ban) return { code: 403, banned: true, reason: 'This network address is blocked for admin access.' };
+  if (!ipAllowed(value, config.adminIpAllowlist)) {
+    return { code: 403, banned: false, reason: 'This network address is not allowed to use the admin panel.' };
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------
