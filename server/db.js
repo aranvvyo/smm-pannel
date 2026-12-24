@@ -473,27 +473,22 @@ function enforceAccountSafety() {
     } catch { /* audit failure must not stop the boot */ }
   };
 
+  // Warn only. A refused admin credential is a HOST CONFIGURATION problem,
+  // not proof that the customer account is unsafe. Admin access is decided by
+  // the config list alone (requireAdmin), so this email simply cannot use the
+  // admin panel. Banning or demoting the row would lock the owner out of the
+  // whole site — a boot must never do that.
   for (const email of config.disabledPlaceholderAdmins || []) {
-    const u = db.prepare('SELECT id, email FROM users WHERE email=?').get(email);
-    if (!u) continue;
-    db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id);
-    db.prepare("UPDATE users SET role='client', status='banned' WHERE id=?").run(u.id);
-    note(u.id, u.email, 'admin_disabled_insecure_credentials',
-      'Placeholder/test admin credentials were refused in production; account disabled.');
-    console.warn(`[security] Admin account disabled (test credentials in production): ${u.email}`);
+    console.warn(`[security] Admin sign-in is OFF for ${email}: the host password is a test/placeholder value or shorter than 12 characters. Set ADMIN_PASSWORD_1 to a strong password (12+ characters) and restart. Nothing in the database was changed.`);
   }
 
   // 3) A row that claims admin but is not on the config list can never sign in
-  //    (requireAdmin enforces that). Demote it in production so no phantom
-  //    admin stays visible, and end its sessions. The row is kept as evidence.
+  //    (requireAdmin enforces that). Inform only: no demotion, no session
+  //    removal, so a host misconfiguration cannot damage the owner's account.
   const strays = db.prepare("SELECT id, email FROM users WHERE role='admin'").all()
     .filter((u) => !Object.hasOwn(config.admins, String(u.email || '').toLowerCase()));
   for (const u of strays) {
-    db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id);
-    db.prepare("UPDATE users SET role='client' WHERE id=?").run(u.id);
-    note(u.id, u.email, 'admin_removed_not_configured',
-      'This account claimed the admin role but is not in the configured admin list; it was demoted.');
-    console.warn(`[security] Admin role removed from an account that is not configured: ${u.email}`);
+    console.warn(`[security] ${u.email} has role='admin' in the database but is not on the configured admin list. It cannot use the admin panel. Add its email to ADMIN_EMAIL_1 if it should be an admin. Nothing in the database was changed.`);
   }
 
   const demo = db.prepare("SELECT id, email, password_hash, status FROM users WHERE email='demo@instasmm.store'").get();

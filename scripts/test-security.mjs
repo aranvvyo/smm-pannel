@@ -398,6 +398,89 @@ await t('an admin can block and unblock an address, but not their own', async ()
   assert.ok(!(await call('GET', '/api/admin/security', null, login.cookie)).data.banned_ips.some((b) => b.ip === '203.0.113.9'));
 });
 
+await t('no admin configured: sign-in says which variable to set (503, not a bare Forbidden)', () => {
+  const bootDir = mkdtempSync(path.join(tmpdir(), 'instasmm-noadmin-'));
+  try {
+    const out = execFileSync(process.execPath, ['-e', `
+      (async () => {
+        const express = (await import('express')).default;
+        const cookieParser = (await import('cookie-parser')).default;
+        const app = express();
+        app.use(cookieParser());
+        app.use(express.json());
+        app.use('/api/admin/auth', (await import('./server/routes/admin.auth.js')).default);
+        const s = app.listen(0, '127.0.0.1');
+        await new Promise((ok) => s.once('listening', ok));
+        const res = await fetch('http://127.0.0.1:' + s.address().port + '/api/admin/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'owner@instasmm.store', password: 'Str0ng-Pass-123!' }),
+        });
+        const data = await res.json().catch(() => null);
+        s.close();
+        console.log('RESULT ' + JSON.stringify({ status: res.status, data }));
+      })().catch((e) => { console.error(e); process.exit(1); });
+    `], {
+      cwd: ROOT,
+      env: {
+        ...process.env,
+        NODE_ENV: 'production',
+        DOTENV_CONFIG_PATH: '/dev/null',
+        SESSION_SECRET: 'production-test-session-secret-0123456789',
+        DB_FILE: path.join(bootDir, 'app.db'),
+        ADMIN_EMAIL_1: '',
+        ADMIN_PASSWORD_1: '',
+        ADMIN_EMAIL_2: '',
+        ADMIN_PASSWORD_2: '',
+      },
+      encoding: 'utf8',
+    });
+    const res = JSON.parse(out.trim().split('\n').pop().replace(/^RESULT /, ''));
+    assert.equal(res.status, 503);
+    assert.equal(res.data.code, 'no_admin_configured');
+    assert.match(res.data.error, /ADMIN_EMAIL_1/);
+  } finally {
+    rmSync(bootDir, { recursive: true, force: true });
+  }
+});
+
+await t('production boot never bans or demotes an admin row it does not recognise', () => {
+  const bootDir = mkdtempSync(path.join(tmpdir(), 'instasmm-strayadmin-'));
+  const dbFile = path.join(bootDir, 'app.db');
+  const env = {
+    ...process.env,
+    DOTENV_CONFIG_PATH: '/dev/null',
+    SESSION_SECRET: 'production-test-session-secret-0123456789',
+    DB_FILE: dbFile,
+    ADMIN_EMAIL_1: '',
+    ADMIN_PASSWORD_1: '',
+    ADMIN_EMAIL_2: '',
+    ADMIN_PASSWORD_2: '',
+  };
+  try {
+    execFileSync(process.execPath, ['-e', `
+      (async () => {
+        const { getDb } = await import('./server/db.js');
+        const db = getDb();
+        db.prepare("INSERT INTO users (email, password_hash, role, name, wallet_balance, total_spent_inr, status, no_profit, created_at) VALUES ('owner@instasmm.store','','admin','Owner',0,0,'active',0,?)").run(Date.now());
+      })().catch((e) => { console.error(e); process.exit(1); });
+    `], { cwd: ROOT, env: { ...env, NODE_ENV: 'test' }, encoding: 'utf8' });
+    const out = execFileSync(process.execPath, ['-e', `
+      (async () => {
+        const { getDb } = await import('./server/db.js');
+        const db = getDb();
+        const row = db.prepare("SELECT role, status FROM users WHERE email='owner@instasmm.store'").get();
+        console.log('RESULT ' + JSON.stringify(row));
+      })().catch((e) => { console.error(e); process.exit(1); });
+    `], { cwd: ROOT, env: { ...env, NODE_ENV: 'production' }, encoding: 'utf8' });
+    const row = JSON.parse(out.trim().split('\n').pop().replace(/^RESULT /, ''));
+    assert.equal(row.role, 'admin', 'the row keeps its role');
+    assert.equal(row.status, 'active', 'the owner is never banned by a boot');
+  } finally {
+    rmSync(bootDir, { recursive: true, force: true });
+  }
+});
+
 server.close();
 rmSync(dir, { recursive: true, force: true });
 console.log(`\n${pass} passed, ${fail} failed`);

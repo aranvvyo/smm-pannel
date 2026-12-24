@@ -264,6 +264,10 @@ try {
 // Security posture at boot. Never prints a password — only the status.
 if (!Object.keys(config.admins).length) {
   console.error('[security] No admin account is configured. Set ADMIN_EMAIL_1 / ADMIN_PASSWORD_1 in the host environment.');
+} else {
+  // Emails only, never a password. The owner can see which address the panel
+  // accepts; any other email gets 403 Forbidden at sign-in.
+  console.log(`[security] Admin sign-in is enabled for: ${Object.keys(config.admins).join(', ')}`);
 }
 if (config.disabledPlaceholderAdmins?.length) {
   console.error(`[security] ${config.disabledPlaceholderAdmins.length} admin account(s) were refused because they used test/placeholder credentials: ${config.disabledPlaceholderAdmins.join(', ')}. Set a real email and a strong password.`);
@@ -275,6 +279,9 @@ if (config.adminTotpSecret) {
 }
 if (config.adminIpAllowlist.length) {
   console.log(`[security] Admin IP allowlist is ON (${config.adminIpAllowlist.length} rule(s)).`);
+  if (!config.trustProxyHeaders) {
+    console.warn('[security] The admin IP allowlist is ON but ADMIN_TRUST_PROXY_HEADERS is not 1. Behind nginx every request looks like the proxy address, so admin sign-in answers 403 not allowed. Set ADMIN_TRUST_PROXY_HEADERS=1 and make sure nginx sends X-Forwarded-For.');
+  }
 } else {
   console.warn('[security] Admin IP allowlist is OFF. Set ADMIN_IP_ALLOWLIST=<your address> to restrict admin access.');
 }

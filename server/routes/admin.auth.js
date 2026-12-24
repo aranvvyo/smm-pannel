@@ -58,6 +58,16 @@ r.post('/login', (req, res) => {
     return sendErr(res, 403, denied.reason);
   }
 
+  // When the host has no admin account at all, every email gets the same
+  // answer. This leaks nothing about who is an admin, and it tells the owner
+  // exactly which variable to set instead of a bare "Forbidden."
+  if (!Object.keys(config.admins).length) {
+    logSecurity(null, clean, 'admin_login_no_admin_configured', ip, null, ua);
+    return sendErr(res, 503,
+      'No admin account is configured on this server. Set ADMIN_EMAIL_1 and ADMIN_PASSWORD_1 (12 or more characters) in the host environment, then restart.',
+      'no_admin_configured');
+  }
+
   // One place for a failed attempt: audit it, then ban the address when it
   // reached the automatic-ban threshold.
   const autoBan = () => {
