@@ -62,6 +62,10 @@ r.post('/login', (req, res) => {
   // answer. This leaks nothing about who is an admin, and it tells the owner
   // exactly which variable to set instead of a bare "Forbidden."
   if (!Object.keys(config.admins).length) {
+    if (refusedAdminPasswordMatches(clean, password)) {
+      logSecurity(null, clean, 'admin_login_refused_weak_password', ip, null, ua);
+      return sendErr(res, 403, 'This admin password is too short or a test password, so production refuses it. Set ADMIN_PASSWORD_1 to at least 12 characters in the server environment and restart.', 'weak_admin_password');
+    }
     logSecurity(null, clean, 'admin_login_no_admin_configured', ip, null, ua);
     return sendErr(res, 503,
       'No admin account is configured on this server. Set ADMIN_EMAIL_1 and ADMIN_PASSWORD_1 (12 or more characters) in the host environment, then restart.',
