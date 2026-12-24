@@ -1,2 +1,1 @@
-// ------------------------------------------------------
-// Hourly PostgreSQL backup → Discord.
+// PLACEHOLDER
