@@ -50,7 +50,7 @@ export default function AdminLogin() {
 
         <label className="label">Password</label>
         <div className="pw-shell">
-          <input className="input pw-input" type={showPw ? 'text' : 'password'} autoComplete="current-password"
+          <input className="input pw-input" type={showPw ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="off" autoCorrect="off" spellCheck={false}
             value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" required />
           <button type="button" className="pw-toggle" onClick={() => setShowPw((v) => !v)}
             aria-label={showPw ? 'Hide password' : 'Show password'}>
