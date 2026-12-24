@@ -30,6 +30,8 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { readSecret, secretKeyConfigured } from './secretBox.js';
+import { nodePgDump, verifyNodeDump, openPgQuery } from './nodePgDump.js';
+import { wantsSsl } from './pgDialect.js';
 
 export const FREQUENCIES_HOURS = Object.freeze([1, 2, 3, 6, 12, 24]);
 export const FOOTER_TEXT = 'PostgreSQL archive · Hourly protection · InstaSMM';
@@ -40,7 +42,7 @@ const DISCORD_TIMEOUT_MS = 60 * 1000;
 const DISCORD_MAX_UPLOAD_BYTES = 10 * 1024 * 1024 - 256 * 1024; // default bot limit, minus payload margin
 const RETRY_AFTER_CAP_MS = 30 * 1000;
 const TMP_MAX_AGE_MS = 60 * 60 * 1000;
-const FILE_RE = /^(instasmm-db-[0-9TZ-]+-(automatic|manual)|instasmm-\d{8}-\d{6})\.dump$/;
+const FILE_RE = /^(instasmm-db-[0-9TZ-]+-(automatic|manual)|instasmm-\d{8}-\d{6})\.(dump|sql\.gz)$/;
 
 import { DEFAULT_API_BASE, USER_AGENT, describeDiscordStatus, validChannelId, validBotToken } from './discordClient.js';
 export { DEFAULT_API_BASE, describeDiscordStatus, validChannelId, validBotToken };
@@ -174,6 +176,7 @@ export function createDbBackupService(deps) {
     pgDumpBin = 'pg_dump',
     pgRestoreBin = 'pg_restore',
     psqlBin = 'psql',
+    openDumpQuery = (url) => openPgQuery(url, { wantsSsl: wantsSsl(url) }),
     timezone = 'Asia/Kolkata',
     now = () => Date.now(),
     log = (m) => console.log(m),
@@ -391,6 +394,19 @@ export function createDbBackupService(deps) {
       '--lock-wait-timeout=10000', '--file', filePath], { env: minimalEnv(pgEnv), timeout: DUMP_TIMEOUT_MS });
   }
 
+  // The PostgreSQL client tools are missing on some hosts (a Pterodactyl Node
+  // egg, for one). Then the dump is made in Node and stored as plain SQL (gzip).
+  async function pgToolsAvailable() {
+    try { await runProcess(pgDumpBin, ['--version'], { timeout: 10_000 }); return true; }
+    catch (e) { if (/not installed on this server/.test(String(e?.message))) return false; throw e; }
+  }
+
+  async function nodeDumpTo(filePath) {
+    const conn = await openDumpQuery(databaseUrl);
+    try { return await nodePgDump({ query: conn.query, filePath }); }
+    finally { await conn.close(); }
+  }
+
   async function listArchive(filePath) {
     const { stdout } = await runProcess(pgRestoreBin, ['--list', filePath], { timeout: LIST_TIMEOUT_MS });
     return stdout;
@@ -509,10 +525,18 @@ export function createDbBackupService(deps) {
       stage = 'dump';
       const pgEnv = requirePg();
       secrets = [...secrets, pgEnv.PGPASSWORD].filter(Boolean);
-      const expectedTables = await countPublicTables(pgEnv);
-
-      partialPath = path.join(tmpDir, `.partial-${randomBytes(8).toString('hex')}.dump`);
-      await dumpTo(partialPath, pgEnv);
+      const useTools = await pgToolsAvailable();
+      const ext = useTools ? 'dump' : 'sql.gz';
+      let expectedTables = null;
+      let nodeStats = null;
+      partialPath = path.join(tmpDir, `.partial-${randomBytes(8).toString('hex')}.${ext}`);
+      if (useTools) {
+        expectedTables = await countPublicTables(pgEnv);
+        await dumpTo(partialPath, pgEnv);
+      } else {
+        log('[db-backup] pg_dump is not installed here; using the built-in Node dump');
+        nodeStats = await nodeDumpTo(partialPath);
+      }
       // The dump holds every table, including supplier keys and password hashes: owner-only.
       chmodSync(partialPath, 0o600);
 
@@ -520,14 +544,18 @@ export function createDbBackupService(deps) {
       const size = statSync(partialPath).size;
       if (!(size > 0)) throw new Error('Dump produced an empty file.');
       if (size > maxLocalBytes) throw new Error(`The dump is ${formatSize(size)}, above the local backup limit of ${formatSize(maxLocalBytes)}. It was not kept.`);
-      const listing = await listArchive(partialPath);
-      const tableEntries = (listing.match(/\bTABLE DATA\s+public\b/g) || []).length;
-      if (tableEntries !== expectedTables) {
-        throw new Error(`Archive contains ${tableEntries} table data entries but the database has ${expectedTables} public tables.`);
+      if (useTools) {
+        const listing = await listArchive(partialPath);
+        const tableEntries = (listing.match(/\bTABLE DATA\s+public\b/g) || []).length;
+        if (tableEntries !== expectedTables) {
+          throw new Error(`Archive contains ${tableEntries} table data entries but the database has ${expectedTables} public tables.`);
+        }
+      } else {
+        await verifyNodeDump(partialPath, nodeStats);
       }
 
       stage = 'finalize';
-      fileName = `instasmm-${utcFileStamp(startedAt).replace('Z', '').replace('-', '-')}.dump`;
+      fileName = `instasmm-${utcFileStamp(startedAt).replace('Z', '')}.${ext}`;
       finalPath = path.join(backupDir, fileName);
       renameSync(partialPath, finalPath);
       chmodSync(finalPath, 0o600);
