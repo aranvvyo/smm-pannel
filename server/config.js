@@ -69,6 +69,18 @@ const sessionSecret = resolveSessionSecret();
 // Admin credentials are read from the environment (never hardcoded in this
 // file or committed to git). An account is only enabled when BOTH its email and
 // password are set. Emails are normalized to lowercase to match login handling.
+// Refused admin credentials stay private to this module. They are only ever
+// compared with a typed password (see refusedAdminPasswordMatches) so the owner
+// gets a clear message instead of a bare "Forbidden".
+const refusedAdminPasswords = new Map();
+export function refusedAdminPasswordMatches(email, password) {
+  const stored = refusedAdminPasswords.get(String(email || '').trim().toLowerCase());
+  if (typeof stored !== 'string' || typeof password !== 'string' || stored.length !== password.length) return false;
+  let diff = 0;
+  for (let i = 0; i < stored.length; i++) diff |= stored.charCodeAt(i) ^ password.charCodeAt(i);
+  return diff === 0;
+}
+
 function adminAccountsFromEnv() {
   const accounts = [
     [process.env.ADMIN_EMAIL_1 || process.env.ADMIN_EMAIL, process.env.ADMIN_PASSWORD_1 || process.env.ADMIN_PASSWORD],
@@ -81,20 +93,29 @@ function adminAccountsFromEnv() {
   // their fixture admins. A production host that forgets NODE_ENV=production
   // still gets the boot warning from index.js, but is not the target case here.
   const prod = process.env.NODE_ENV === 'production';
-  for (const [email, password] of accounts) {
+  // Hosting panels often keep stray spaces or wrapping quotes from a pasted value.
+  const tidy = (v) => String(v ?? '').trim().replace(/^(["'])(.*)\1$/s, '$2').trim();
+  for (const [rawEmail, rawPassword] of accounts) {
+    const email = tidy(rawEmail);
+    const password = tidy(rawPassword);
     if (email && password && String(email).includes('@')) {
       const clean = String(email).trim().toLowerCase();
       if (prod && isPlaceholderAdmin(clean, password)) {
         disabled.push(clean);
+        refusedAdminPasswords.set(clean, String(password));
         continue;
       }
       // Admin credentials are high-value: a password under 12 characters is
       // refused in production, the same way a placeholder one is.
       if (prod && String(password).length < 12) {
         disabled.push(clean);
+        refusedAdminPasswords.set(clean, String(password));
         continue;
       }
       admins[clean] = String(password);
+      // Host log only: which admins are enabled and how long each password is,
+      // so a mismatch with what you type can be spotted. Never the password.
+      console.log(`[security] Admin enabled: ${clean} (password length ${String(password).length})`);
     }
   }
   if (disabled.length) {

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { timingSafeEqual } from 'node:crypto';
 import { getDb } from '../db.js';
-import { config } from '../config.js';
+import { config, refusedAdminPasswordMatches } from '../config.js';
 import {
   currentUser, requireAdmin, clientIp, rateLimitIp, logSecurity,
   startSession, logout, checkRateLimit, recordAttempt, clearAttempts,
@@ -81,6 +81,12 @@ r.post('/login', (req, res) => {
   };
 
   if (!listed) {
+    // The right password for an account that production refused (too short or a
+    // test password): say why. Someone without the password still gets 403 only.
+    if (refusedAdminPasswordMatches(clean, password)) {
+      logSecurity(null, clean, 'admin_login_refused_weak_password', ip, null, ua);
+      return sendErr(res, 403, 'This admin password is too short or a test password, so production refuses it. Set ADMIN_PASSWORD_1 (or _2/_3) to at least 12 characters in the server environment and restart.');
+    }
     if (throttled()) {
       logSecurity(null, clean, 'admin_login_rate_limited', ip, null, ua);
       autoBan();
