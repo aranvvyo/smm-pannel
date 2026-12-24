@@ -602,8 +602,13 @@ export function createDbBackupService(deps) {
         try {
           const { token: rToken, channelId: rChannel } = resolveDelivery();
           const recoveryMsg = {
-            content: `✅ InstaSMM database backup recovered. Backups are working again.\nTime: <t:${Math.floor(now() / 1000)}:F>\nDatabase: ${databaseUrl ? 'PostgreSQL' : 'SQLite'}`,
-            allowed_mentions: { parse: [] },
+            title: '✅ InstaSMM database backup recovered',
+            description: 'Backups are working again.',
+            color: 0x22C55E,
+            fields: [
+              { name: 'Time', value: `<t:${Math.floor(now() / 1000)}:F>`, inline: false },
+              { name: 'Database', value: databaseUrl ? 'PostgreSQL' : 'SQLite', inline: false },
+            ],
           };
           await postToChannel({ token: rToken, channelId: rChannel, embed: recoveryMsg, maxAttempts: 1 });
         } catch (err) {
@@ -653,8 +658,14 @@ export function createDbBackupService(deps) {
         return;
       }
       const notice = {
-        content: `⚠️ InstaSMM database backup failed. Check the backup service logs.\nTime: <t:${Math.floor(Number(startedAt) / 1000)}:F>\nDatabase: ${databaseUrl ? 'PostgreSQL' : 'SQLite'}\nReason: ${signature}`,
-        allowed_mentions: { parse: [] },
+        title: '⚠️ InstaSMM database backup failed',
+        description: 'Check the backup service logs.',
+        color: 0xEF4444,
+        fields: [
+          { name: 'Time', value: `<t:${Math.floor(Number(startedAt) / 1000)}:F>`, inline: false },
+          { name: 'Database', value: databaseUrl ? 'PostgreSQL' : 'SQLite', inline: false },
+          { name: 'Reason', value: String(signature).slice(0, 900) || 'Unknown', inline: false },
+        ],
       };
       await postToChannel({ token, channelId, embed: notice, maxAttempts: 1 });
       setSetting('backup_last_failure_notice_at', nowTs);
