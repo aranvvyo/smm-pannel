@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import os
 import tempfile
@@ -15,6 +16,8 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parents[1] / '.env')
 load_dotenv(Path(__file__).resolve().parents[1] / '.backup.env', override=True)
 CHANNEL_ID = int(os.environ.get('BACKUP_CHANNEL_ID', '1562321155103395942'))
+FAILURE_NOTICE_COOLDOWN_SECONDS = int(os.environ.get('BACKUP_FAILURE_NOTICE_COOLDOWN_SECONDS', str(4 * 60 * 60)))
+STATE_FILE = Path(__file__).resolve().parents[1] / 'data' / 'backup_notify_state.json'
 logger = logging.getLogger('instasmm.backup')
 
 
@@ -74,6 +77,7 @@ class BackupClient(discord.Client):
         self.tree = app_commands.CommandTree(self)
         self.backup_lock = asyncio.Lock()
         self.destination = None
+        self.notify_state = self._load_notify_state()
 
     async def setup_hook(self):
         self.destination = await self.fetch_channel(CHANNEL_ID)
@@ -103,21 +107,77 @@ class BackupClient(discord.Client):
                 finally:
                     attachment.close()
                 logger.info('Backup uploaded: %s (%s bytes)', message.id, size)
+                await self._maybe_send_recovery()
                 return message
+
+    def _load_notify_state(self):
+        try:
+            if STATE_FILE.exists():
+                data = json.loads(STATE_FILE.read_text())
+                if isinstance(data, dict):
+                    return {
+                        'last_notice_at': float(data.get('last_notice_at') or 0),
+                        'last_signature': str(data.get('last_signature') or ''),
+                        'incident_open': bool(data.get('incident_open')),
+                    }
+        except Exception:
+            logger.exception('Could not load backup notify state')
+        return {'last_notice_at': 0.0, 'last_signature': '', 'incident_open': False}
+
+    def _save_notify_state(self):
+        try:
+            STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            STATE_FILE.write_text(json.dumps(self.notify_state))
+        except Exception:
+            logger.exception('Could not persist backup notify state')
+
+    async def _maybe_send_recovery(self):
+        if not self.notify_state.get('incident_open'):
+            return
+        try:
+            await self.destination.send(
+                '✅ InstaSMM database backup recovered. Backups are working again.\n'
+                f'Time: <t:{int(datetime.now(timezone.utc).timestamp())}:F>\nDatabase: PostgreSQL',
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        except discord.HTTPException:
+            logger.exception('Could not deliver recovery notice')
+        self.notify_state['incident_open'] = False
+        self.notify_state['last_signature'] = ''
+        self._save_notify_state()
+
+    async def _notify_failure(self, exc):
+        now_ts = datetime.now(timezone.utc).timestamp()
+        last_notice = float(self.notify_state.get('last_notice_at') or 0)
+        last_sig = str(self.notify_state.get('last_signature') or '')
+        incident_open = bool(self.notify_state.get('incident_open'))
+        signature = str(exc).strip()[:300] or 'unknown error'
+        if incident_open and last_sig == signature and (now_ts - last_notice) < FAILURE_NOTICE_COOLDOWN_SECONDS:
+            logger.info('Backup failure notice skipped (cooldown)')
+            return
+        if last_notice > 0 and (now_ts - last_notice) < FAILURE_NOTICE_COOLDOWN_SECONDS:
+            logger.info('Backup failure notice skipped (cooldown)')
+            return
+        try:
+            await self.destination.send(
+                '⚠️ InstaSMM database backup failed. Check the backup service logs.\n'
+                f'Time: <t:{int(now_ts)}:F>\nDatabase: PostgreSQL\nReason: {signature}',
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+            self.notify_state['last_notice_at'] = now_ts
+            self.notify_state['last_signature'] = signature
+            self.notify_state['incident_open'] = True
+            self._save_notify_state()
+        except discord.HTTPException:
+            logger.exception('Could not deliver backup failure notice')
 
     @tasks.loop(hours=1)
     async def hourly_backup(self):
         try:
             await self.send_backup('Automatic · every hour')
-        except Exception:
+        except Exception as exc:
             logger.exception('Hourly database backup failed')
-            try:
-                await self.destination.send(
-                    '⚠️ InstaSMM database backup failed. Check the backup service logs.',
-                    allowed_mentions=discord.AllowedMentions.none(),
-                )
-            except discord.HTTPException:
-                logger.exception('Could not deliver backup failure notice')
+            await self._notify_failure(exc)
 
     @hourly_backup.before_loop
     async def before_backups(self):

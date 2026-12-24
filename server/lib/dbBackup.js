@@ -30,6 +30,8 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { readSecret, secretKeyConfigured } from './secretBox.js';
+import { nodePgDump, verifyNodeDump, openPgQuery } from './nodePgDump.js';
+import { wantsSsl } from './pgDialect.js';
 
 export const FREQUENCIES_HOURS = Object.freeze([1, 2, 3, 6, 12, 24]);
 export const FOOTER_TEXT = 'PostgreSQL archive · Hourly protection · InstaSMM';
@@ -40,7 +42,7 @@ const DISCORD_TIMEOUT_MS = 60 * 1000;
 const DISCORD_MAX_UPLOAD_BYTES = 10 * 1024 * 1024 - 256 * 1024; // default bot limit, minus payload margin
 const RETRY_AFTER_CAP_MS = 30 * 1000;
 const TMP_MAX_AGE_MS = 60 * 60 * 1000;
-const FILE_RE = /^(instasmm-db-[0-9TZ-]+-(automatic|manual)|instasmm-\d{8}-\d{6})\.dump$/;
+const FILE_RE = /^(instasmm-db-[0-9TZ-]+-(automatic|manual)|instasmm-\d{8}-\d{6})\.(dump|sql\.gz)$/;
 
 import { DEFAULT_API_BASE, USER_AGENT, describeDiscordStatus, validChannelId, validBotToken } from './discordClient.js';
 export { DEFAULT_API_BASE, describeDiscordStatus, validChannelId, validBotToken };
@@ -174,6 +176,7 @@ export function createDbBackupService(deps) {
     pgDumpBin = 'pg_dump',
     pgRestoreBin = 'pg_restore',
     psqlBin = 'psql',
+    openDumpQuery = (url) => openPgQuery(url, { wantsSsl: wantsSsl(url) }),
     timezone = 'Asia/Kolkata',
     now = () => Date.now(),
     log = (m) => console.log(m),
@@ -184,6 +187,8 @@ export function createDbBackupService(deps) {
     keepFailedMs = 72 * 60 * 60 * 1000,
     retentionRows = 500,
     maxUploadBytes = DISCORD_MAX_UPLOAD_BYTES,
+    // Minimum time between repeated failure alerts for one unresolved incident.
+    failureNoticeCooldownMs = 4 * 60 * 60 * 1000,
     // Local disk limits. A run refuses to dump when free space is below
     // minFreeBytes or when the local folder already holds maxLocalBytes.
     minFreeBytes = 2 * 1024 ** 3,
@@ -389,6 +394,19 @@ export function createDbBackupService(deps) {
       '--lock-wait-timeout=10000', '--file', filePath], { env: minimalEnv(pgEnv), timeout: DUMP_TIMEOUT_MS });
   }
 
+  // The PostgreSQL client tools are missing on some hosts (a Pterodactyl Node
+  // egg, for one). Then the dump is made in Node and stored as plain SQL (gzip).
+  async function pgToolsAvailable() {
+    try { await runProcess(pgDumpBin, ['--version'], { timeout: 10_000 }); return true; }
+    catch (e) { if (/not installed on this server/.test(String(e?.message))) return false; throw e; }
+  }
+
+  async function nodeDumpTo(filePath) {
+    const conn = await openDumpQuery(databaseUrl);
+    try { return await nodePgDump({ query: conn.query, filePath }); }
+    finally { await conn.close(); }
+  }
+
   async function listArchive(filePath) {
     const { stdout } = await runProcess(pgRestoreBin, ['--list', filePath], { timeout: LIST_TIMEOUT_MS });
     return stdout;
@@ -466,7 +484,7 @@ export function createDbBackupService(deps) {
   async function testDiscord() {
     const { token, channelId } = resolveDelivery();
     try {
-      const me = await discordRequest('GET', '/users/@me', token);
+      const me = await discordRequest('GET', `/users/@me`, token);
       const ch = await discordRequest('GET', `/channels/${encodeURIComponent(channelId)}`, token);
       return {
         ok: true,
@@ -507,10 +525,18 @@ export function createDbBackupService(deps) {
       stage = 'dump';
       const pgEnv = requirePg();
       secrets = [...secrets, pgEnv.PGPASSWORD].filter(Boolean);
-      const expectedTables = await countPublicTables(pgEnv);
-
-      partialPath = path.join(tmpDir, `.partial-${randomBytes(8).toString('hex')}.dump`);
-      await dumpTo(partialPath, pgEnv);
+      const useTools = await pgToolsAvailable();
+      const ext = useTools ? 'dump' : 'sql.gz';
+      let expectedTables = null;
+      let nodeStats = null;
+      partialPath = path.join(tmpDir, `.partial-${randomBytes(8).toString('hex')}.${ext}`);
+      if (useTools) {
+        expectedTables = await countPublicTables(pgEnv);
+        await dumpTo(partialPath, pgEnv);
+      } else {
+        log('[db-backup] pg_dump is not installed here; using the built-in Node dump');
+        nodeStats = await nodeDumpTo(partialPath);
+      }
       // The dump holds every table, including supplier keys and password hashes: owner-only.
       chmodSync(partialPath, 0o600);
 
@@ -518,14 +544,18 @@ export function createDbBackupService(deps) {
       const size = statSync(partialPath).size;
       if (!(size > 0)) throw new Error('Dump produced an empty file.');
       if (size > maxLocalBytes) throw new Error(`The dump is ${formatSize(size)}, above the local backup limit of ${formatSize(maxLocalBytes)}. It was not kept.`);
-      const listing = await listArchive(partialPath);
-      const tableEntries = (listing.match(/\bTABLE DATA public\b/g) || []).length;
-      if (tableEntries !== expectedTables) {
-        throw new Error(`Archive contains ${tableEntries} table data entries but the database has ${expectedTables} public tables.`);
+      if (useTools) {
+        const listing = await listArchive(partialPath);
+        const tableEntries = (listing.match(/\bTABLE DATA\s+public\b/g) || []).length;
+        if (tableEntries !== expectedTables) {
+          throw new Error(`Archive contains ${tableEntries} table data entries but the database has ${expectedTables} public tables.`);
+        }
+      } else {
+        await verifyNodeDump(partialPath, nodeStats);
       }
 
       stage = 'finalize';
-      fileName = `instasmm-${utcFileStamp(startedAt).replace('Z', '').replace('-', '-')}.dump`;
+      fileName = `instasmm-${utcFileStamp(startedAt).replace('Z', '')}.${ext}`;
       finalPath = path.join(backupDir, fileName);
       renameSync(partialPath, finalPath);
       chmodSync(finalPath, 0o600);
@@ -566,6 +596,22 @@ export function createDbBackupService(deps) {
         });
         log(`[db-backup] backup #${rowId} created but Discord delivery failed: ${msg}`);
       }
+      // Recovery notice: if a previous incident was open, tell the channel that
+      // backups are working again. Sent only once per recovered incident.
+      if (delivery && getSetting('backup_incident_open') === '1') {
+        try {
+          const { token: rToken, channelId: rChannel } = resolveDelivery();
+          const recoveryMsg = {
+            content: `✅ InstaSMM database backup recovered. Backups are working again.\nTime: <t:${Math.floor(now() / 1000)}:F>\nDatabase: ${databaseUrl ? 'PostgreSQL' : 'SQLite'}`,
+            allowed_mentions: { parse: [] },
+          };
+          await postToChannel({ token: rToken, channelId: rChannel, embed: recoveryMsg, maxAttempts: 1 });
+        } catch (err) {
+          log(`[db-backup] could not send the recovery notice for #${rowId}: ${scrub(err.message)}`);
+        }
+        setSetting('backup_incident_open', '0');
+        setSetting('backup_last_failure_signature', '');
+      }
       pruneRows();
       return { id: rowId, status: rowToView(db.prepare('SELECT * FROM db_backups WHERE id=?').get(rowId)).status };
     } catch (err) {
@@ -581,14 +627,39 @@ export function createDbBackupService(deps) {
   }
 
   // Best effort: tell the channel that a backup did not happen. One attempt,
-  // no retries, and any failure here is only logged.
+  // no retries, and any failure here is only logged. Repeated alerts for the
+  // same unresolved incident are suppressed by a cooldown so the channel is
+  // not flooded; a recovery notice is sent once a later backup succeeds.
   async function notifyCreationFailure({ rowId, trigger, startedAt, message, secrets }) {
     try {
       const c = readConfig();
       if (!c.configured) return;
-      const { token, channelId, frequencyHours } = resolveDelivery();
-      const embed = BACKUP_FAILED_NOTICE;
-      await postToChannel({ token, channelId, embed, maxAttempts: 1 });
+      const { token, channelId } = resolveDelivery();
+      const nowTs = now();
+      const lastNotice = Number(getSetting('backup_last_failure_notice_at') || 0);
+      const lastSig = String(getSetting('backup_last_failure_signature') || '');
+      const signature = scrub(message, secrets);
+      const incidentOpen = getSetting('backup_incident_open') === '1';
+      // Suppress duplicates: same failure while an incident is already open and
+      // within the cooldown window.
+      if (incidentOpen && lastSig === signature && (nowTs - lastNotice) < failureNoticeCooldownMs) {
+        log(`[db-backup] failure notice skipped (cooldown) for #${rowId}`);
+        return;
+      }
+      // Suppress any alert that arrives within the cooldown window, even for a
+      // different reason, so one unresolved incident cannot flood the channel.
+      if (lastNotice > 0 && (nowTs - lastNotice) < failureNoticeCooldownMs) {
+        log(`[db-backup] failure notice skipped (cooldown) for #${rowId}`);
+        return;
+      }
+      const notice = {
+        content: `⚠️ InstaSMM database backup failed. Check the backup service logs.\nTime: <t:${Math.floor(Number(startedAt) / 1000)}:F>\nDatabase: ${databaseUrl ? 'PostgreSQL' : 'SQLite'}\nReason: ${signature}`,
+        allowed_mentions: { parse: [] },
+      };
+      await postToChannel({ token, channelId, embed: notice, maxAttempts: 1 });
+      setSetting('backup_last_failure_notice_at', nowTs);
+      setSetting('backup_last_failure_signature', signature);
+      setSetting('backup_incident_open', '1');
     } catch (err) {
       log(`[db-backup] could not send the failure notice for #${rowId}: ${scrub(err.message, secrets)}`);
     }
@@ -742,7 +813,7 @@ export function createDbBackupService(deps) {
   }
 
   // Exactly one scheduler per service instance. Starting it again is a no-op.
-  function start({ initialDelayMs = 2 * 60 * 1000 } = {}) {
+  function start({ initialDelayMs = 2 * 60 * 60 * 1000 } = {}) {
     if (started) return false;
     started = true;
     try { ensureDirs(); } catch (err) { log(`[db-backup] cannot create backup folder: ${scrub(err.message)}`); }
@@ -799,4 +870,3 @@ export function createDbBackupService(deps) {
     _state: () => ({ started, hasTimer: Boolean(timer), inFlight: Boolean(inFlight) }),
   };
 }
-

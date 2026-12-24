@@ -19,6 +19,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { psqlSession } from './support/psqlSession.mjs';
 import { createDbBackupService, BackupError, pgEnvFromUrl, scrub, buildBackupEmbed, formatSize } from '../server/lib/dbBackup.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -255,6 +256,20 @@ resetMock();
   check('restored database has the same public table count as the source', restoreOk && psqlOn(restoredUrl, "SELECT count(*) FROM pg_tables WHERE schemaname='public'") === psqlOn(srcUrl, "SELECT count(*) FROM pg_tables WHERE schemaname='public'"));
 }
 
+console.log('\nno PostgreSQL client tools on the host (built-in Node dump)');
+resetMock();
+{
+  const nodeSvc = makeService({ pgDumpBin: '/nonexistent/bin/pg_dump', openDumpQuery: async () => { const s = psqlSession(pgUrlWithPassword); return { query: s.query, close: async () => s.close() }; } });
+  nodeSvc.saveConfig({ channel_id: CHANNEL, token: BOT_TOKEN, frequency_hours: 1, enabled: true });
+  const acc = nodeSvc.startManual();
+  await acc.done;
+  await waitFor(() => settledRow(nodeSvc));
+  const row = nodeSvc.history(1)[0];
+  check('backup succeeds without pg_dump', row.status === 'delivered', `(status=${row.status}, error=${row.error || ''})`);
+  check('file is a verified .sql.gz archive', /^instasmm-\d{8}-\d{6}\.sql\.gz$/.test(row.file_name || '') && row.size_bytes > 0, `(${row.file_name})`);
+  check('exactly one success message was posted', posts().length === 1);
+}
+
 console.log('\nno secret in any surface');
 {
   const surfaces = allSecretSurfaces() + logs.join('\n') + JSON.stringify(mock.requests.map((r) => ({ url: r.url, payload: r.payload })));
@@ -347,11 +362,11 @@ console.log('\ncreation failures are recorded and do not lose state');
   check('failure notice sent to Discord has no password', posts().every((p) => !JSON.stringify(p.payload).includes(PG_PASSWORD)));
   check('a single failure notice (no retry loop)', posts().length <= 1, `(posts=${posts().length})`);
 
-  const noTool = makeService({ pgDumpBin: '/nonexistent-dir/pg_dump' });
+  const noTool = makeService({ pgDumpBin: '/nonexistent-dir/pg_dump', openDumpQuery: async () => { throw new Error('connect ECONNREFUSED 127.0.0.1:1'); } });
   const toolRun = noTool.startManual();
   await toolRun.done;
   const toolRow = noTool.history(1)[0];
-  check('missing pg_dump binary is reported clearly (not a generic failure)', toolRow.status === 'failed' && /pg_dump is not installed on this server/.test(toolRow.error || ''), `(${toolRow.error})`);
+  check('without pg_dump the built-in dump runs and a connection failure is reported', toolRow.status === 'failed' && /ECONNREFUSED/.test(toolRow.error || ''), `(${toolRow.error})`);
 
   const noUrl = makeService({ databaseUrl: '' });
   let noUrlErr = null;
