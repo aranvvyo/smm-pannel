@@ -158,11 +158,14 @@ r.post('/login', (req, res) => {
       ).run(clean, '', 'admin', 'Admin', now);
       admin = db.prepare('SELECT * FROM users WHERE id=?').get(Number(info.lastInsertRowid));
     }
-    if (admin.status === 'banned') {
-      logSecurity(admin.id, admin.email, 'blocked_admin_login', ip, null, ua);
-      recordAttempt(throttleKey);
-      recordAttempt(emailKey);
-      return sendErr(res, 401, 'Invalid admin credentials.');
+    // The password just matched the host environment, which alone decides who
+    // an admin is. A leftover 'banned' flag on the row (an older production boot
+    // used to set it on the owner's own account) must not lock the owner out:
+    // restore it, and leave a security record of the change.
+    if (admin.status !== 'active') {
+      db.prepare("UPDATE users SET status='active' WHERE id=?").run(admin.id);
+      logSecurity(admin.id, admin.email, 'admin_status_restored', ip, `Account was "${String(admin.status).slice(0, 20)}"; restored after a correct admin password.`, ua);
+      admin = db.prepare('SELECT * FROM users WHERE id=?').get(admin.id);
     }
     clearAttempts(throttleKey);
     clearAttempts(emailKey);
