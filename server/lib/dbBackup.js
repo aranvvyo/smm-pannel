@@ -335,7 +335,13 @@ export function createDbBackupService(deps) {
     const info = db.prepare(
       `INSERT INTO db_backups (started_at, trigger, status, delivery_status) VALUES (?, ?, ?, ?)`
     ).run(fields.started_at, fields.trigger, fields.status, fields.delivery_status);
-    return Number(info.lastInsertRowid);
+    let id = Number(info.lastInsertRowid);
+    if (!(id > 0)) {
+      // Some drivers do not report the new id; find the row we just made.
+      const r = db.prepare('SELECT id FROM db_backups WHERE started_at=? ORDER BY id DESC LIMIT 1').get(fields.started_at);
+      id = Number(r && r.id);
+    }
+    return id;
   }
 
   function pruneRows() {
@@ -618,7 +624,8 @@ export function createDbBackupService(deps) {
         setSetting('backup_last_failure_signature', '');
       }
       pruneRows();
-      return { id: rowId, status: rowToView(db.prepare('SELECT * FROM db_backups WHERE id=?').get(rowId)).status };
+      const finalRow = db.prepare('SELECT * FROM db_backups WHERE id=?').get(rowId);
+      return { id: rowId, status: finalRow ? rowToView(finalRow).status : (delivery ? 'delivered' : 'created') };
     } catch (err) {
       const message = scrub(err.message, secrets);
       const stageLabel = stage === 'dump' ? 'Backup creation failed' : (stage === 'validate' ? 'Backup validation failed' : 'Backup failed');

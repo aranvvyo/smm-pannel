@@ -220,5 +220,18 @@ await t('PG_ID_TABLES covers every id-bearing table (and only those)', () => {
   }
 });
 
+await t('every identity-id table in schema.pg.sql reports its insert id (db_backups regression)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const sql = readFileSync(new URL('../server/schema.pg.sql', import.meta.url), 'utf8');
+  const missing = [];
+  let cur = null;
+  for (const line of sql.split('\n')) {
+    const m = /^CREATE TABLE IF NOT EXISTS (\w+)/.exec(line);
+    if (m) cur = m[1];
+    if (cur && /^\s+id\s+\w+.*(IDENTITY|SERIAL)/i.test(line) && !PG_ID_TABLES.has(cur)) missing.push(cur);
+  }
+  assert.deepStrictEqual(missing, []);
+});
+
 console.log(`\npg-dialect: ${pass} passed, ${fail} failed`);
 if (fail > 0) process.exitCode = 1;

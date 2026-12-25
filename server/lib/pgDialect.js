@@ -24,6 +24,13 @@ export const PG_ID_TABLES = new Set([
   'users', 'categories', 'providers', 'services', 'orders', 'transactions', 'refund_candidates', 'supplier_transactions',
   'deposits', 'coupons', 'coupon_uses', 'notifications', 'tickets',
   'ticket_replies', 'security_logs', 'withdrawals', 'inr_deposits',
+  // Every other table whose id is an identity column, so lastInsertRowid is
+  // never silently 0 on PostgreSQL (db_backups relied on it: its row was then
+  // never found again and each backup ended with a false "failed" notice).
+  'service_health_events', 'db_backups', 'recovered_orders', 'provider_payment_events',
+  'order_refills', 'discord_outbox', 'discord_activity', 'discord_interaction_log',
+  'polygon_deposits', 'order_financial_snapshots', 'pricing_events', 'purchase_conversions',
+  'social_accounts', 'order_idempotency', 'order_tracking_snapshots',
 ]);
 
 export function isPragma(sql) {
